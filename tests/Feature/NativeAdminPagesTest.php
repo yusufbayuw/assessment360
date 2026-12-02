@@ -7,17 +7,37 @@ use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
 use App\Filament\Pages\CompletionProgress;
 use App\Filament\Pages\ImportData;
+use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Pages\MapReviewers;
+use App\Filament\Pages\ProcessResults;
+use App\Filament\Pages\ReportFiles;
 use App\Filament\Pages\RolePermissions;
+use App\Filament\Pages\Settings;
 use App\Filament\Pages\UnitAnalytics;
+use App\Filament\Resources\AggregateResultResource;
+use App\Filament\Resources\AssessmentPeriodResource;
+use App\Filament\Resources\AuditEntryResource;
+use App\Filament\Resources\DevelopmentPlanResource;
+use App\Filament\Resources\DocumentTemplateResource;
+use App\Filament\Resources\EmployeeResource;
+use App\Filament\Resources\InstrumentTemplateResource;
+use App\Filament\Resources\InstrumentVersionResource;
+use App\Filament\Resources\OrganizationalUnitResource;
+use App\Filament\Resources\PositionResource;
+use App\Filament\Resources\ReviewerAccountResource;
+use App\Filament\Resources\ReviewerCategoryResource;
+use App\Filament\Resources\ScoringPolicyResource;
+use App\Filament\Resources\UserResource;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\ReviewerAccount;
 use App\Models\User;
 use App\Services\Assessment\CompletionMonitoring;
+use App\Services\Assessment\ReviewerCredentials;
 use Database\Seeders\AssessmentDemoSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -117,6 +137,71 @@ class NativeAdminPagesTest extends TestCase
             ->filterTable('progress', 'pending')
             ->assertCanSeeTableRecords($pending)
             ->assertCanNotSeeTableRecords($completed);
+    }
+
+    public function test_admin_resource_routes_enforce_role_matrix_with_populated_data(): void
+    {
+        $this->seed(AssessmentDemoSeeder::class);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $admin = AdminRole::SuperAdministrator;
+        $hr = AdminRole::HumanResources;
+        $analyst = AdminRole::Analyst;
+        $monitor = AdminRole::Monitor;
+        $all = [$admin, $hr, $analyst, $monitor];
+        $operators = [$admin, $hr];
+        $results = [$admin, $hr, $analyst];
+        $matrix = [
+            CompletionProgress::class => [$admin, $hr, $monitor],
+            ImportData::class => $operators,
+            IssueReviewerAccounts::class => [$hr],
+            MapReviewers::class => [$hr],
+            ProcessResults::class => $operators,
+            ReportFiles::class => $all,
+            RolePermissions::class => [$admin],
+            Settings::class => [$admin],
+            UnitAnalytics::class => $results,
+            AggregateResultResource::class => $results,
+            AssessmentPeriodResource::class => $operators,
+            AuditEntryResource::class => [$admin],
+            DevelopmentPlanResource::class => $operators,
+            DocumentTemplateResource::class => [$admin],
+            EmployeeResource::class => $all,
+            InstrumentTemplateResource::class => $operators,
+            InstrumentVersionResource::class => $operators,
+            OrganizationalUnitResource::class => $all,
+            PositionResource::class => $all,
+            ReviewerAccountResource::class => $operators,
+            ReviewerCategoryResource::class => $all,
+            ScoringPolicyResource::class => $operators,
+            UserResource::class => [$admin],
+        ];
+
+        foreach ($all as $role) {
+            $user = User::factory()->create(['role' => $role, 'active' => true]);
+            $this->actingAs($user, 'web')->get('/admin')->assertOk();
+            foreach ($matrix as $page => $allowed) {
+                $response = $this->get($page::getUrl(panel: 'admin'));
+                $this->assertSame(in_array($role, $allowed, true) ? 200 : 403, $response->getStatusCode(), $role->value.': '.$page);
+            }
+        }
+    }
+
+    public function test_only_hr_can_see_named_reviewer_recipient(): void
+    {
+        $this->seed(AssessmentDemoSeeder::class);
+        $hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
+        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
+        $period = AssessmentPeriod::where('status', PeriodStatus::Open->value)->firstOrFail();
+        $entry = app(ReviewerCredentials::class)->issue($hr, $period->id, [
+            'type' => 'external_named', 'recipient_name' => 'Penerima Sintetis Rahasia', 'quantity' => 1,
+        ], (string) Str::uuid())[0];
+        $url = ReviewerAccountResource::getUrl(panel: 'admin');
+
+        $this->actingAs($hr, 'web')->get($url)->assertOk()
+            ->assertSee('Penerima Sintetis Rahasia')->assertDontSee($entry['password']);
+        $this->actingAs($admin, 'web')->get($url)->assertOk()
+            ->assertSee($entry['account']->username)->assertDontSee('Penerima Sintetis Rahasia')->assertDontSee($entry['password']);
+        $this->get(route('admin.letters.print', $entry['account']))->assertForbidden();
     }
 
     public function test_monitor_cannot_access_published_results_or_role_matrix(): void
