@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\PeriodStatus;
+use App\Enums\RecipientType;
+use App\Models\ApplicationSetting;
+use App\Models\AssessmentPeriod;
+use App\Models\DocumentTemplate;
+use App\Models\Employee;
+use App\Models\ReviewerAccount;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+
+class IssueReviewerAccounts extends Page
+{
+    protected static ?string $title = 'Surat Penugasan';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
+
+    protected string $view = 'filament.pages.issue-reviewer-accounts';
+
+    public static function canAccess(): bool
+    {
+        return Gate::allows('create', ReviewerAccount::class);
+    }
+
+    protected function getViewData(): array
+    {
+        Gate::authorize('create', ReviewerAccount::class);
+        $account = request()->integer('account') ? ReviewerAccount::findOrFail(request()->integer('account')) : null;
+        if ($account !== null) {
+            Gate::authorize('update', $account);
+        }
+        $periods = AssessmentPeriod::query()->whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
+            ->where('ends_at', '>', now())->latest('starts_at')->get();
+        $period = $periods->firstWhere('id', request()->integer('period', (int) $periods->first()?->id));
+
+        return [
+            'account' => $account,
+            'period' => $period,
+            'periods' => $periods,
+            'employees' => Employee::where('active', true)->orderBy('full_name')->get(['id', 'full_name', 'employee_number']),
+            'templates' => DocumentTemplate::orderBy('name')->pluck('name', 'id'),
+            'types' => RecipientType::cases(),
+            'canMap' => ApplicationSetting::enabled('assignments'),
+            'requestId' => (string) Str::uuid(),
+        ];
+    }
+}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ReviewerAccount;
 use App\Models\User;
 
 return [
@@ -42,6 +43,10 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'reviewer' => [
+            'driver' => 'session',
+            'provider' => 'reviewer_accounts',
+        ],
     ],
 
     /*
@@ -65,6 +70,10 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+        'reviewer_accounts' => [
+            'driver' => 'eloquent',
+            'model' => ReviewerAccount::class,
         ],
 
         // 'users' => [

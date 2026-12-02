@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Services\Assessment;
+
+use App\Enums\PeriodStatus;
+use App\Enums\RecipientType;
+use App\Models\AssessmentPeriod;
+use App\Models\AuditEntry;
+use App\Models\Employee;
+use App\Models\ReviewerAccount;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class ReviewerCredentials
+{
+    private const string USERNAME_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+    /**
+     * @return list<array{account: ReviewerAccount, password: string}>
+     */
+    public function issue(User $actor, int $periodId, array $details, string $requestId): array
+    {
+        Gate::forUser($actor)->authorize('create', ReviewerAccount::class);
+        $data = Validator::make([...$details, 'request_id' => $requestId], [
+            'request_id' => ['required', 'uuid'],
+            'type' => ['required', Rule::enum(RecipientType::class)],
+            'quantity' => ['required', 'integer', 'min:1', 'max:100'],
+            'employee_id' => ['required_if:type,internal', 'nullable', 'integer', 'exists:employees,id'],
+            'recipient_name' => ['required_if:type,external_named', 'nullable', 'string', 'max:200'],
+            'expires_at' => ['nullable', 'date', 'after:now'],
+        ])->validate();
+        $type = RecipientType::from($data['type']);
+        $this->require($type === RecipientType::UnidentifiedExternal || $data['quantity'] == 1, 'Penerima bernama hanya dapat dibuat satu per permintaan.');
+
+        return DB::transaction(function () use ($actor, $periodId, $data, $type): array {
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
+            $this->ensureIssuable($period);
+            $employeeId = null;
+
+            if ($type === RecipientType::Internal) {
+                $employeeId = Employee::whereKey($data['employee_id'])->where('active', true)->firstOrFail()->id;
+                $this->require(! DB::table('reviewer_recipients')->where('assessment_period_id', $period->id)
+                    ->where('employee_id', $employeeId)->exists(), 'Pegawai sudah memiliki akun untuk periode ini.');
+            }
+
+            $reserved = DB::table('reviewer_issuances')->insertOrIgnore([
+                'id' => $data['request_id'],
+                'assessment_period_id' => $period->id,
+                'issued_by' => $actor->id,
+                'created_at' => now(),
+            ]);
+            $this->require($reserved === 1, 'Permintaan penerbitan telah diproses. Gunakan atur ulang bila kredensial perlu diterbitkan kembali.');
+
+            $entries = [];
+            for ($index = 0; $index < $data['quantity']; $index++) {
+                $password = $this->password();
+                $account = $this->createAccount($period, $password, $data['expires_at'] ?? null);
+                $account->recipient()->create([
+                    'assessment_period_id' => $period->id,
+                    'type' => $type,
+                    'employee_id' => $employeeId,
+                    'recipient_name' => $type === RecipientType::NamedExternal ? $data['recipient_name'] : null,
+                ]);
+                AuditEntry::record('reviewer.issued', $account, $actor, ['period_id' => $period->id]);
+                $entries[] = ['account' => $account, 'password' => $password];
+            }
+
+            return $entries;
+        }, 3);
+    }
+
+    public function reset(User $actor, ReviewerAccount $account): array
+    {
+        return DB::transaction(function () use ($actor, $account): array {
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($account->assessment_period_id);
+            $account = ReviewerAccount::lockForUpdate()->findOrFail($account->id);
+            Gate::forUser($actor)->authorize('update', $account);
+            $this->ensureIssuable($period);
+            $this->require($account->usable(), 'Akun dicabut atau kedaluwarsa.');
+            $password = $this->password();
+            $account->forceFill(['password' => $password, 'credential_version' => $account->credential_version + 1])->save();
+            AuditEntry::record('reviewer.password_reset', $account, $actor);
+
+            return ['account' => $account, 'password' => $password];
+        }, 3);
+    }
+
+    public function revoke(User $actor, ReviewerAccount $account): void
+    {
+        DB::transaction(function () use ($actor, $account): void {
+            $account = ReviewerAccount::lockForUpdate()->findOrFail($account->id);
+            Gate::forUser($actor)->authorize('update', $account);
+            if ($account->revoked_at !== null) {
+                return;
+            }
+            $account->forceFill(['revoked_at' => now(), 'credential_version' => $account->credential_version + 1])->save();
+            AuditEntry::record('reviewer.revoked', $account, $actor);
+        }, 3);
+    }
+
+    private function createAccount(AssessmentPeriod $period, #[\SensitiveParameter] string $password, ?string $expiration): ReviewerAccount
+    {
+        for ($attempt = 0; $attempt < 8; $attempt++) {
+            $username = 'RV-';
+            foreach (str_split(random_bytes(8)) as $byte) {
+                $username .= self::USERNAME_ALPHABET[ord($byte) & 31];
+            }
+            $account = ReviewerAccount::createOrFirst(['username' => $username], [
+                'assessment_period_id' => $period->id, 'password' => $password, 'expires_at' => $expiration,
+            ]);
+            if ($account->wasRecentlyCreated) {
+                return $account;
+            }
+        }
+
+        throw new \RuntimeException('Nama pengguna unik tidak dapat dibuat.');
+    }
+
+    private function ensureIssuable(AssessmentPeriod $period): void
+    {
+        $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at, 'Jadwalkan periode aktif terlebih dahulu.');
+    }
+
+    private function password(): string
+    {
+        return rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');
+    }
+
+    private function require(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw ValidationException::withMessages(['issuance' => $message]);
+        }
+    }
+}

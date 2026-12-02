@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Filament\Pages\IssueReviewerAccounts;
+use App\Filament\Resources\Pages\ListReviewerAccounts;
+use App\Models\ApplicationSetting;
+use App\Models\ReviewerAccount;
+use App\Services\Assessment\ReviewerCredentials;
+use Filament\Actions\Action;
+use Filament\Resources\Resource;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+
+class ReviewerAccountResource extends Resource
+{
+    protected static ?string $model = ReviewerAccount::class;
+
+    protected static ?string $modelLabel = 'Akun Penilai';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
+
+    public static function table(Table $table): Table
+    {
+        return $table->modifyQueryUsing(fn ($query) => $query->with('period')->withCount('assignments'))
+            ->columns([
+                TextColumn::make('username')->label('Nama Pengguna')->searchable(),
+                TextColumn::make('period.name')->label('Periode')->searchable(),
+                TextColumn::make('assignments_count')->label('Penugasan')->sortable(),
+                TextColumn::make('recipient_display')->label('Penerima')
+                    ->visible(fn (): bool => Auth::guard('web')->user()?->hasPermission('recipients') ?? false)
+                    ->state(fn (ReviewerAccount $record): ?string => Auth::guard('web')->user()->hasPermission('recipients') ? $record->recipient?->displayName() : null),
+                TextColumn::make('access')->label('Akses')->badge()
+                    ->state(fn (ReviewerAccount $record): string => $record->revoked_at !== null ? 'Dicabut' : ($record->usable() ? 'Aktif' : 'Kedaluwarsa')),
+                TextColumn::make('expires_at')->label('Batas Akses')
+                    ->state(fn (ReviewerAccount $record) => $record->expires_at?->min($record->period->ends_at) ?? $record->period->ends_at)
+                    ->dateTime(timezone: ApplicationSetting::current()->timezone),
+            ])->recordActions([
+                Action::make('print')->label('Cetak Ulang')->authorize('print')
+                    ->url(fn (ReviewerAccount $record): string => route('admin.letters.print', $record)),
+                Action::make('reset')->label('Atur Ulang Kata Sandi')->authorize('update')
+                    ->visible(fn (ReviewerAccount $record): bool => $record->usable())
+                    ->url(fn (ReviewerAccount $record): string => IssueReviewerAccounts::getUrl(['account' => $record->id])),
+                Action::make('revoke')->label('Cabut Akses')->color('danger')->authorize('update')->requiresConfirmation()
+                    ->visible(fn (ReviewerAccount $record): bool => $record->revoked_at === null)
+                    ->action(fn (ReviewerAccount $record) => app(ReviewerCredentials::class)->revoke(Auth::guard('web')->user(), $record)),
+            ])->defaultSort('id', 'desc');
+    }
+
+    public static function getPages(): array
+    {
+        return ['index' => ListReviewerAccounts::route('/')];
+    }
+}

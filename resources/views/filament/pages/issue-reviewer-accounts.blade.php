@@ -1,0 +1,100 @@
+<x-filament-panels::page>
+    <x-filament::section>
+        @if($errors->any())
+            <ul class="mb-4 list-inside list-disc text-danger-600 dark:text-danger-400" role="alert">
+                @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+            </ul>
+        @endif
+
+        @if($account)
+            <form method="post" action="{{ route('admin.letters.reset', $account) }}" class="space-y-4">
+                @csrf
+                <p>Atur ulang kata sandi <strong>{{ $account->username }}</strong>. Sesi yang masih aktif akan berakhir dan surat baru akan diunduh.</p>
+                <x-filament::button type="submit" color="danger">Atur Ulang dan Unduh Surat</x-filament::button>
+            </form>
+        @elseif($period)
+            <form method="get" class="mb-6 flex flex-wrap items-end gap-3">
+                <label class="grid gap-1">
+                    <span class="text-sm font-medium">Periode Penilaian</span>
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select name="period">
+                            @foreach($periods as $option)
+                                <option value="{{ $option->id }}" @selected($option->is($period))>{{ $option->name }}</option>
+                            @endforeach
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </label>
+                <x-filament::button type="submit" color="gray">Pilih Periode</x-filament::button>
+            </form>
+            <form method="post" action="{{ route('admin.letters.issue') }}" class="grid gap-5">
+                @csrf
+                <input type="hidden" name="period_id" value="{{ $period->id }}">
+                <input type="hidden" name="request_id" value="{{ $requestId }}">
+                <div class="grid gap-4 md:grid-cols-2">
+                    <label class="grid gap-1">
+                        <span class="text-sm font-medium">Jenis Penerima</span>
+                        <x-filament::input.wrapper>
+                            <x-filament::input.select name="type" required>
+                                @foreach(array_reverse($types) as $type)
+                                    <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                                @endforeach
+                            </x-filament::input.select>
+                        </x-filament::input.wrapper>
+                    </label>
+                    <label class="grid gap-1">
+                        <span class="text-sm font-medium">Jumlah Akun (maksimal 100 untuk penerima tanpa nama)</span>
+                        <x-filament::input.wrapper><x-filament::input name="quantity" type="number" min="1" max="100" value="1" required /></x-filament::input.wrapper>
+                    </label>
+                    <label class="grid gap-1">
+                        <span class="text-sm font-medium">Pegawai Penerima (untuk internal)</span>
+                        <x-filament::input.wrapper>
+                            <x-filament::input.select name="employee_id">
+                                <option value="">Pilih pegawai</option>
+                                @foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->full_name }} · {{ $employee->employee_number }}</option>@endforeach
+                            </x-filament::input.select>
+                        </x-filament::input.wrapper>
+                    </label>
+                    <label class="grid gap-1">
+                        <span class="text-sm font-medium">Nama Penerima (untuk eksternal bernama)</span>
+                        <x-filament::input.wrapper><x-filament::input name="recipient_name" maxlength="200" autocomplete="off" /></x-filament::input.wrapper>
+                    </label>
+                </div>
+                @if($canMap)
+                    <fieldset class="grid gap-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                        <legend class="px-1 text-sm font-medium">Penugasan Langsung (Opsional)</legend>
+                        <label class="grid gap-1">
+                            <span class="text-sm font-medium">Kategori Penilai</span>
+                            <x-filament::input.wrapper>
+                                <x-filament::input.select name="category_id">
+                                    <option value="">Pilih kategori</option>
+                                    @foreach($period->frozen_scoring_policy['categories'] as $id => $category)<option value="{{ $id }}">{{ $category['name'] }}</option>@endforeach
+                                </x-filament::input.select>
+                            </x-filament::input.wrapper>
+                        </label>
+                        <label class="grid gap-1">
+                            <span class="text-sm font-medium">Pegawai yang Dinilai</span>
+                            <select name="participant_ids[]" multiple size="5" class="block w-full rounded-lg border border-gray-300 bg-transparent p-2 text-sm dark:border-gray-700">
+                                @foreach($period->participants()->get() as $participant)
+                                    <option value="{{ $participant->id }}">{{ $participant->identity_snapshot['name'] }} · {{ $participant->identity_snapshot['unit'] }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    </fieldset>
+                @endif
+                <label class="grid gap-1">
+                    <span class="text-sm font-medium">Templat Dokumen</span>
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select name="template_id">
+                            <option value="">Bawaan</option>
+                            @foreach($templates as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </label>
+                <p class="text-sm text-gray-600 dark:text-gray-400">Kata sandi hanya muncul pada surat yang diunduh saat penerbitan. Bagikan surat secara rahasia.</p>
+                <div><x-filament::button type="submit">Terbitkan dan Unduh Surat Rahasia</x-filament::button></div>
+            </form>
+        @else
+            <p>Jadwalkan periode sebelum menerbitkan akun penilai.</p>
+        @endif
+    </x-filament::section>
+</x-filament-panels::page>

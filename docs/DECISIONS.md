@@ -19,3 +19,9 @@ Persist UTC and use Asia/Jakarta as the initial display timezone. Enforce deadli
 ## Frozen inputs
 
 Scheduling validates the scoring policy, participant scope and rule coverage. It freezes versioned JSON instruments with checksums, membership labels, and scoring rules. Hierarchy and labels can change in master data without changing the scheduled cohort.
+
+## Credential issuance and response separation
+
+A dedicated reviewer guard authenticates period-specific accounts. Passwords are generated and hashed during issuance. Dompdf streams the confidential letter from memory with local assets only. Reprints have no password. Each issuance request has a unique idempotency token.
+
+The draft is encrypted and attached to its assignment. A single transaction inserts an encrypted response into its cohort, marks the assignment complete, and removes the draft. The submitted row uses a random UUID and contains neither a reviewer nor an assignment key. Row locks and revisions prevent concurrent changes or duplicate submission.

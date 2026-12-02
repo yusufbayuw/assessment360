@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Services\Assessment;
+
+use App\Enums\PeriodStatus;
+use App\Models\AssessmentAssignment;
+use App\Models\AssessmentPeriod;
+use App\Models\AuditEntry;
+use App\Models\ReviewerAccount;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+class AssignmentMapping
+{
+    public function preview(User $actor, int $periodId, array $rows): array
+    {
+        Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
+        $period = AssessmentPeriod::findOrFail($periodId);
+
+        return $this->prepare($period, $rows);
+    }
+
+    public function confirm(User $actor, int $periodId, array $rows): int
+    {
+        Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
+
+        return DB::transaction(function () use ($actor, $periodId, $rows): int {
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
+            $this->lockReviewers($period, array_column($rows, 'reviewer_account_id'));
+            $plan = $this->prepare($period, $rows);
+            $created = 0;
+            foreach ($plan as $item) {
+                if ($item['existing']) {
+                    continue;
+                }
+                $assignment = AssessmentAssignment::create($item['attributes']);
+                AuditEntry::record('assignment.created', $assignment, $actor, ['period_id' => $period->id]);
+                $created++;
+            }
+
+            return $created;
+        }, 3);
+    }
+
+    private function lockReviewers(AssessmentPeriod $period, array $reviewers): void
+    {
+        ReviewerAccount::where('assessment_period_id', $period->id)->whereKey($reviewers)->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
+    private function prepare(AssessmentPeriod $period, array $rows): array
+    {
+        $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at, 'Periode belum siap atau sudah berakhir.');
+        $rows = Validator::make(['rows' => $rows], [
+            'rows' => ['required', 'array', 'min:1', 'max:1000'],
+            'rows.*.reviewer_account_id' => ['required', 'integer', 'min:1'],
+            'rows.*.period_employee_id' => ['required', 'integer', 'min:1'],
+            'rows.*.reviewer_category_id' => ['required', 'integer', 'min:1'],
+        ])->validate()['rows'];
+        $reviewers = ReviewerAccount::where('assessment_period_id', $period->id)
+            ->whereKey(array_column($rows, 'reviewer_account_id'))->with('recipient')->get()->keyBy('id');
+        $participants = $period->participants()->whereKey(array_column($rows, 'period_employee_id'))->get()->keyBy('id');
+        $rules = $period->instrumentRules()->with('version')->get()->keyBy(fn ($rule): string => $rule->position_id.':'.$rule->reviewer_category_id);
+        $existing = AssessmentAssignment::where('assessment_period_id', $period->id)
+            ->whereIn('reviewer_account_id', $reviewers->keys())->whereIn('period_employee_id', $participants->keys())
+            ->get(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id'])
+            ->keyBy(fn (AssessmentAssignment $assignment): string => $assignment->reviewer_account_id.':'.$assignment->period_employee_id);
+
+        $categories = $period->frozen_scoring_policy['categories'];
+        $plan = [];
+        foreach ($rows as $row) {
+            $reviewer = $reviewers->get($row['reviewer_account_id']);
+            $participant = $participants->get($row['period_employee_id']);
+            $category = $categories[$row['reviewer_category_id']] ?? null;
+            $this->require($reviewer !== null && $reviewer->usable() && $participant !== null && $category !== null, 'Penilai, pegawai atau kategori tidak sesuai dengan periode.');
+            $isSelf = $reviewer->recipient?->employee_id === $participant->employee_id;
+            $this->require($isSelf === $category['is_self'], 'Penilaian diri memerlukan akun internal milik pegawai dan kategori penilaian diri.');
+            $rule = $rules->get($participant->position_id.':'.$row['reviewer_category_id']);
+            $this->require($rule?->version?->frozen_at !== null, 'Tidak ada versi instrumen beku untuk jabatan dan kategori tersebut.');
+
+            $key = $reviewer->id.':'.$participant->id;
+            $previous = $existing->get($key)?->reviewer_category_id ?? $plan[$key]['attributes']['reviewer_category_id'] ?? null;
+            $this->require($previous === null || (int) $previous === (int) $row['reviewer_category_id'], 'Pasangan penilai dan pegawai sudah menggunakan kategori lain.');
+            $plan[$key] = [
+                'attributes' => [
+                    'assessment_period_id' => $period->id,
+                    'reviewer_account_id' => $reviewer->id,
+                    'period_employee_id' => $participant->id,
+                    'reviewer_category_id' => (int) $row['reviewer_category_id'],
+                    'instrument_version_id' => $rule->instrument_version_id,
+                ],
+                'username' => $reviewer->username,
+                'employee' => $participant->identity_snapshot['name'],
+                'category' => $category['name'],
+                'version' => $rule->version->version,
+                'existing' => $existing->has($key),
+            ];
+        }
+
+        return array_values($plan);
+    }
+
+    private function require(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw ValidationException::withMessages(['rows' => $message]);
+        }
+    }
+}

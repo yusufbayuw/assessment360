@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Services\Assessment;
+
+use App\Models\ApplicationSetting;
+use App\Models\DocumentTemplate;
+use App\Models\ReviewerAccount;
+use Illuminate\Support\Facades\Storage;
+
+class AssignmentLetters
+{
+    public const array PLACEHOLDERS = [
+        'organization', 'application', 'document_number', 'recipient', 'username', 'application_url',
+        'period', 'deadline', 'employees', 'instructions', 'confidentiality', 'signatory',
+    ];
+
+    public function __construct(private PdfRenderer $pdf) {}
+
+    public function render(#[\SensitiveParameter] array $entries, ?DocumentTemplate $template): string
+    {
+        $settings = ApplicationSetting::current();
+        $logo = $this->logo($settings);
+        $letters = [];
+        foreach ($entries as $entry) {
+            /** @var ReviewerAccount $account */
+            $account = $entry['account']->loadMissing(['recipient.employee', 'period', 'assignments.participant']);
+            $period = $account->period;
+            $deadline = $account->expires_at?->lessThan($period->ends_at) ? $account->expires_at : $period->ends_at;
+            $employees = $account->assignments->map(fn ($assignment): string => $assignment->participant->identity_snapshot['name'].' — '.$period->frozen_scoring_policy['categories'][$assignment->reviewer_category_id]['name'])->all();
+            $values = [
+                'organization' => $settings->organization_name,
+                'application' => $settings->application_name,
+                'document_number' => "{$settings->document_prefix}/{$period->year}/{$account->id}",
+                'recipient' => $account->recipient?->displayName() ?? 'Penilai',
+                'username' => $account->username,
+                'application_url' => rtrim(config('app.url'), '/').'/',
+                'period' => $period->name,
+                'deadline' => $deadline->timezone($settings->timezone)->format('d/m/Y H:i T'),
+                'employees' => implode(', ', $employees),
+                'instructions' => $settings->instructions ?? 'Masuk ke portal, pilih pegawai yang ditugaskan, lalu tinjau dan kirim penilaian sebelum tenggat.',
+                'confidentiality' => $settings->confidentiality_notice ?? 'Surat ini bersifat rahasia. Simpan kredensial dan jangan bagikan dengan siapa pun.',
+                'signatory' => $settings->signatory ?? 'Bagian Sumber Daya Manusia',
+            ];
+
+            $letters[] = [
+                ...$values,
+                'employee_list' => $employees,
+                'password' => $entry['password'] ?? null,
+                'body' => $template === null ? null : preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', fn (array $match): string => $values[$match[1]] ?? $match[0], $template->body),
+            ];
+        }
+
+        return $this->pdf->render('documents.assignment-letter', ['settings' => $settings, 'letters' => $letters, 'logo' => $logo]);
+    }
+
+    private function logo(ApplicationSetting $settings): ?string
+    {
+        $path = $settings->logo_path;
+        if (! is_string($path) || ! preg_match('~^branding/[a-z0-9_-]+\.(png|jpe?g|webp)$~iD', $path)) {
+            return null;
+        }
+        $disk = Storage::disk('local');
+        if (! $disk->exists($path) || $disk->size($path) > 1048576) {
+            return null;
+        }
+        $mime = $disk->mimeType($path);
+
+        return in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)
+            ? 'data:'.$mime.';base64,'.base64_encode($disk->get($path))
+            : null;
+    }
+}
