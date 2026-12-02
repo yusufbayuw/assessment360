@@ -7,27 +7,18 @@
         ['page' => \App\Filament\Pages\CompletionProgress::class, 'title' => 'Monitoring Pengisian', 'detail' => 'Lihat progres dan penugasan yang masih terbuka.', 'icon' => 'heroicon-o-chart-bar'],
     ])->filter(fn (array $shortcut): bool => $shortcut['page']::canAccess());
 @endphp
-<div class="assessment-admin-dashboard">
-    <section class="assessment-admin-hero" aria-labelledby="workspace-title">
-        <div>
-            <p>{{ $settings->organization_name }}</p>
-            <h2 id="workspace-title">Ruang kerja penilaian</h2>
-            <p>Kelola instrumen, penugasan, dan progres penilaian pegawai.</p>
-        </div>
-        @svg('heroicon-o-clipboard-document-check', 'assessment-admin-hero-icon')
-    </section>
+<x-filament::section heading="Ruang Kerja Penilaian" :description="$settings->organization_name" icon="heroicon-o-clipboard-document-check">
+    <p class="text-sm text-gray-600 dark:text-gray-400">Kelola instrumen, penugasan, dan progres penilaian pegawai.</p>
+
     @if($shortcuts->isNotEmpty())
-        <section class="assessment-admin-quick-links" aria-labelledby="shortcuts-heading">
-            <h2 id="shortcuts-heading">Akses cepat</h2>
-            <div class="assessment-admin-shortcuts">
-                @foreach($shortcuts as $shortcut)
-                    <a class="assessment-admin-shortcut" href="{{ $shortcut['page']::getUrl() }}">
-                        <span class="assessment-admin-shortcut-icon">@svg($shortcut['icon'])</span>
-                        <span><strong>{{ $shortcut['title'] }}</strong><small>{{ $shortcut['detail'] }}</small></span>
-                        @svg('heroicon-o-arrow-up-right', 'assessment-admin-shortcut-arrow')
-                    </a>
-                @endforeach
-            </div>
-        </section>
+        <x-filament::grid :default="1" :md="2" :xl="4" class="gap-3">
+            @foreach($shortcuts as $shortcut)
+                <x-filament::section compact :heading="$shortcut['title']" :description="$shortcut['detail']" :icon="$shortcut['icon']">
+                    <x-filament::button tag="a" :href="$shortcut['page']::getUrl()" color="gray" icon="heroicon-o-arrow-up-right">
+                        Buka
+                    </x-filament::button>
+                </x-filament::section>
+            @endforeach
+        </x-filament::grid>
     @endif
-</div>
+</x-filament::section>

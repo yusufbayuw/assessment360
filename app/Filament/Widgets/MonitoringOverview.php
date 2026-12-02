@@ -14,7 +14,7 @@ class MonitoringOverview extends StatsOverviewWidget
 {
     protected ?string $heading = 'Monitoring Pengisian';
 
-    protected ?string $pollingInterval = null;
+    protected ?string $pollingInterval = '30s';
 
     #[Locked]
     public ?int $periodId = null;
@@ -28,7 +28,7 @@ class MonitoringOverview extends StatsOverviewWidget
     {
         abort_unless(static::canView(), 403);
         $period = $this->periodId !== null
-            ? AssessmentPeriod::findOrFail($this->periodId)
+            ? AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->findOrFail($this->periodId)
             : AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->latest('starts_at')->first();
         if ($period === null) {
             return [Stat::make('Periode', 'Belum tersedia')];
@@ -38,12 +38,12 @@ class MonitoringOverview extends StatsOverviewWidget
         $remaining = $minutes >= 1440 ? intdiv($minutes, 1440).' hari' : ($minutes >= 60 ? intdiv($minutes, 60).' jam' : "{$minutes} menit");
 
         return [
-            Stat::make('Pegawai Peserta', $data['participants'])->description($period->name),
-            Stat::make('Akun Penilai', $data['reviewers']),
-            Stat::make('Penugasan', $data['assignments'])->description($data['incomplete'].' belum selesai'),
+            Stat::make('Pegawai Peserta', $data['participants'])->description($period->name)->icon('heroicon-o-user-group'),
+            Stat::make('Akun Penilai', $data['reviewers'])->icon('heroicon-o-identification'),
+            Stat::make('Penugasan', $data['assignments'])->description($data['incomplete'].' belum selesai')->icon('heroicon-o-clipboard-document-list'),
             Stat::make('Selesai', $data['complete'])->description(number_format($data['percentage'], 1, ',', '.').'%')->color('success'),
-            Stat::make('Kelompok di Bawah Ambang', $data['below_threshold']),
-            Stat::make('Sisa Waktu', $remaining),
+            Stat::make('Kelompok di Bawah Ambang', $data['below_threshold'])->color($data['below_threshold'] > 0 ? 'warning' : 'success')->icon('heroicon-o-shield-check'),
+            Stat::make('Sisa Waktu', $remaining)->icon('heroicon-o-clock'),
         ];
     }
 }

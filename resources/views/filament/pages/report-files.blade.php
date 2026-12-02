@@ -1,11 +1,10 @@
 <x-filament-panels::page>
-    <x-filament::section heading="Buat Dokumen">
+    <x-filament::section heading="Buat Dokumen" description="Ekspor diproses dalam antrean. Unduh setelah status siap.">
         <form wire:submit="requestExport" class="space-y-4">
             {{ $this->form }}
-            <x-filament::button type="submit">Buat Ekspor</x-filament::button>
+            <x-filament::button type="submit" icon="heroicon-o-document-arrow-down">Buat Ekspor</x-filament::button>
         </form>
     </x-filament::section>
-    <div wire:poll.15s>
-        {{ $this->table }}
-    </div>
+
+    {{ $this->table }}
 </x-filament-panels::page>

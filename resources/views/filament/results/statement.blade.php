@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div class="grid gap-4 md:grid-cols-2">
+    <x-filament::grid :default="1" :md="2" class="gap-4">
         <x-filament::section heading="Pegawai">
             <p class="text-xl font-semibold">{{ $result->participant->identity_snapshot['name'] }}</p>
             <p class="mt-1 text-sm">{{ $result->participant->identity_snapshot['position'] }} · {{ $result->participant->identity_snapshot['unit'] }}</p>
@@ -7,12 +7,12 @@
         </x-filament::section>
         <x-filament::section heading="Skor Agregat">
             <p class="text-xl font-semibold">{{ $report['overall']['score'] === null ? '—' : number_format($report['overall']['score'], 2, ',', '.') }}</p>
-            <p class="mt-2 text-sm">{{ \App\Enums\ResultStatus::from($report['overall']['status'])->label() }}</p>
+            <x-filament::badge :color="$report['overall']['status'] === 'valid' ? 'success' : 'gray'">{{ \App\Enums\ResultStatus::from($report['overall']['status'])->label() }}</x-filament::badge>
             @if($report['self_gap'] !== null)
                 <p class="mt-2 text-sm">Selisih penilaian diri terhadap agregat {{ number_format($report['self_gap'], 2, ',', '.') }} poin</p>
             @endif
         </x-filament::section>
-    </div>
+    </x-filament::grid>
     @if($report['overall']['dimensions'])
         <x-filament::section heading="Dimensi dan Indikator">
             <dl class="grid gap-3 md:grid-cols-2">
@@ -31,8 +31,7 @@
     <x-filament::section heading="Perbandingan Kategori Penilai">
         <div class="grid gap-4 md:grid-cols-2">
             @foreach($report['categories'] as $category)
-                <article class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                    <h3 class="font-semibold">{{ $category['name'] }}</h3>
+                <x-filament::section :heading="$category['name']" compact>
                     @if($category['attributable_self'])<p class="text-sm">Penilaian diri dapat dikaitkan dengan pegawai.</p>@endif
                     <p class="mt-1 text-sm">{{ $category['score'] === null ? \App\Enums\ResultStatus::from($category['status'])->label() : number_format($category['score'], 2, ',', '.') }}</p>
                     @if($category['dimensions'])
@@ -47,9 +46,9 @@
                             </dl>
                         </details>
                     @endif
-                </article>
+                </x-filament::section>
             @endforeach
-        </div>
+        </x-filament::grid>
     </x-filament::section>
     @if($history->isNotEmpty())
         <x-filament::section heading="Riwayat yang Sebanding">

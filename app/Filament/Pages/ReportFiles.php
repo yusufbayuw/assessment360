@@ -49,7 +49,7 @@ class ReportFiles extends Page implements HasTable
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('type')->label('Jenis Dokumen')->options(static::types())->required()->live(),
+            Select::make('type')->label('Jenis Dokumen')->options(static::types())->required()->searchable()->preload()->live(),
             Select::make('format')->label('Format')->options(['xlsx' => 'Excel (XLSX)', 'pdf' => 'PDF'])->required(),
             Select::make('period_id')->label('Periode')->searchable()->required()
                 ->visible(fn (Get $get): bool => in_array($get('type'), ReportCatalog::PERIOD_TYPES, true))
@@ -81,22 +81,30 @@ class ReportFiles extends Page implements HasTable
         abort_unless(static::canAccess(), 403);
 
         return $table->query(ReportExport::where('requested_by', Auth::guard('web')->id())->whereIn('type', array_keys(static::types())))
-            ->columns([
-                TextColumn::make('type')->label('Dokumen')->formatStateUsing(fn (string $state): string => ReportCatalog::LABELS[$state]),
-                TextColumn::make('format')->label('Format')->formatStateUsing(fn (string $state): string => strtoupper($state)),
+            ->heading('Riwayat Dokumen Anda')->poll('15s')->columns([
+                TextColumn::make('type')->label('Dokumen')->sortable()->formatStateUsing(fn (string $state): string => ReportCatalog::LABELS[$state]),
+                TextColumn::make('format')->label('Format')->badge()->color('gray')->sortable()->formatStateUsing(fn (string $state): string => strtoupper($state)),
                 TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state, ReportExport $record): string => match (true) {
                     $record->expires_at <= now() => 'Kedaluwarsa',
                     $state === 'ready' => 'Siap',
                     $record->failure_code === 'pdf_size' => 'Terlalu besar untuk PDF. Gunakan XLSX.',
                     $state === 'failed' => 'Gagal',
                     default => 'Dalam antrean',
+                })->color(fn (string $state, ReportExport $record): string => match (true) {
+                    $record->expires_at <= now() => 'gray',
+                    $state === 'ready' => 'success',
+                    $state === 'failed' => 'danger',
+                    default => 'warning',
                 }),
-                TextColumn::make('expires_at')->label('Batas Unduhan')->dateTime(timezone: ApplicationSetting::current()->timezone),
+                TextColumn::make('expires_at')->label('Batas Unduhan')->sortable()->dateTime(timezone: ApplicationSetting::current()->timezone),
+            ])->filters([
+                \Filament\Tables\Filters\SelectFilter::make('type')->label('Jenis Dokumen')->options(fn (): array => static::types()),
+                \Filament\Tables\Filters\SelectFilter::make('format')->label('Format')->options(['xlsx' => 'Excel', 'pdf' => 'PDF']),
             ])->recordActions([
                 Action::make('download')->label('Unduh')->visible(fn (ReportExport $record): bool => $record->ready())
                     ->authorize(fn (ReportExport $record): bool => Gate::allows('view', $record))
                     ->url(fn (ReportExport $record): string => route('admin.report-download', $record)),
-            ])->defaultSort('created_at', 'desc');
+            ])->defaultSort('created_at', 'desc')->emptyStateHeading('Belum ada dokumen yang diminta');
     }
 
     private static function types(): array

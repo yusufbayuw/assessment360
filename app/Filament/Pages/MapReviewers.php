@@ -8,18 +8,28 @@ use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\AssignmentMapping;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
-class MapReviewers extends Page
+class MapReviewers extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     protected static ?string $title = 'Mapping Penilai';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
@@ -117,6 +127,7 @@ class MapReviewers extends Page
 
         $this->preview = $mapping->preview(Auth::guard('web')->user(), $periodId, $rows);
         $this->previewPeriod = $periodId;
+        $this->resetTable();
     }
 
     public function confirmMapping(AssignmentMapping $mapping): void
@@ -126,7 +137,41 @@ class MapReviewers extends Page
         $count = $mapping->confirm(Auth::guard('web')->user(), $this->previewPeriod, array_column($this->preview, 'attributes'));
         $this->preview = [];
         $this->previewPeriod = null;
+        $this->resetTable();
         Notification::make()->success()->title("{$count} penugasan ditambahkan")->send();
+    }
+
+    public function table(Table $table): Table
+    {
+        Gate::authorize('create', AssessmentAssignment::class);
+
+        return $table->heading('Pratinjau Penugasan')
+            ->description(fn (): string => count($this->preview).' pasangan tervalidasi. Konfirmasi akan menerapkan seluruh pasangan, bukan hanya halaman ini.')
+            ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection, int $page, int $recordsPerPage): LengthAwarePaginator {
+                Gate::authorize('create', AssessmentAssignment::class);
+                $rows = collect($this->preview)->mapWithKeys(fn (array $row, int $index): array => [$index + 1 => [
+                    'username' => $row['username'], 'employee' => $row['employee'], 'category' => $row['category'],
+                    'version' => $row['version'], 'status' => $row['existing'] ? 'Sudah Ada' : 'Baru',
+                ]])->when(filled($search), fn (Collection $items): Collection => $items->filter(fn (array $row): bool => Str::contains(Str::lower(implode(' ', $row)), Str::lower($search))))
+                    ->when(in_array($sortColumn, ['username', 'employee', 'category', 'version', 'status'], true), fn (Collection $items): Collection => $items->sortBy($sortColumn, SORT_REGULAR, $sortDirection === 'desc'));
+
+                return new LengthAwarePaginator($rows->forPage($page, $recordsPerPage), $rows->count(), $recordsPerPage, $page);
+            })
+            ->columns([
+                TextColumn::make('username')->label('Akun Penilai')->sortable(),
+                TextColumn::make('employee')->label('Pegawai')->sortable()->wrap(),
+                TextColumn::make('category')->label('Kategori')->sortable(),
+                TextColumn::make('version')->label('Versi')->sortable(),
+                TextColumn::make('status')->label('Status')->badge()->sortable()->color(fn (string $state): string => $state === 'Baru' ? 'success' : 'gray'),
+            ])
+            ->headerActions([
+                Action::make('confirmMapping')->label('Konfirmasi Mapping')->icon('heroicon-o-check-circle')
+                    ->visible(fn (): bool => $this->preview !== [])
+                    ->requiresConfirmation()->modalDescription('Terapkan seluruh pasangan pada pratinjau?')
+                    ->action(fn () => $this->confirmMapping(app(AssignmentMapping::class))),
+            ])
+            ->searchable()->paginated([10, 25, 50, 100])->defaultPaginationPageOption(25)
+            ->emptyStateHeading('Belum ada pratinjau penugasan');
     }
 
     private function reviewers(int|string|null $periodId): array

@@ -1,22 +1,20 @@
 <div class="space-y-5">
     <p class="font-semibold">{{ $version->instrumentTemplate->name }} · {{ __('Versi') }} {{ $version->version }}</p>
     @foreach ($version->definition as $dimension)
-        <section class="space-y-3">
-            <h3 class="font-semibold">{{ $dimension['label'] }} ({{ $dimension['weight'] }}%)</h3>
+        <x-filament::section :heading="$dimension['label']" :description="'Bobot dimensi: '.$dimension['weight'].'%'" collapsible>
             @foreach ($dimension['indicators'] as $indicator)
-                <div class="space-y-2">
-                    <h4 class="font-medium">{{ $indicator['label'] }} ({{ $indicator['weight'] }}%)</h4>
+                <x-filament::section :heading="$indicator['label']" :description="'Bobot indikator: '.$indicator['weight'].'%'" compact collapsible>
                     <ul class="list-inside list-disc text-sm">
                         @foreach ($indicator['questions'] as $question)
                             @continue(! $question['active'])
                             <li>
                                 {{ $question['label'] }}
-                                <span class="text-gray-500">· {{ \App\Enums\QuestionType::from($question['type'])->label() }}</span>
+                                <x-filament::badge color="gray">{{ \App\Enums\QuestionType::from($question['type'])->label() }}</x-filament::badge>
                             </li>
                         @endforeach
                     </ul>
-                </div>
+                </x-filament::section>
             @endforeach
-        </section>
+        </x-filament::section>
     @endforeach
 </div>

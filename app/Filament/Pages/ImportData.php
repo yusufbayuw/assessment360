@@ -8,12 +8,17 @@ use App\Models\AssessmentPeriod;
 use App\Services\Assessment\AssignmentSpreadsheet;
 use App\Services\Assessment\MasterSpreadsheet;
 use App\Services\Assessment\Workbook;
+use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -23,8 +28,10 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
-class ImportData extends Page
+class ImportData extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     protected static ?string $title = 'Impor Excel';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
@@ -41,6 +48,9 @@ class ImportData extends Page
 
     #[Locked]
     public int $previewCount = 0;
+
+    #[Locked]
+    public ?string $previewKind = null;
 
     public static function canAccess(): bool
     {
@@ -82,6 +92,7 @@ class ImportData extends Page
         $this->previewToken = (string) Str::uuid();
         Cache::put($this->key(), Crypt::encryptString(json_encode(['kind' => $kind, 'period' => $periodId, 'rows' => $rows], JSON_THROW_ON_ERROR)), now()->addMinutes(15));
         $this->previewCount = count($plan);
+        $this->previewKind = $kind;
         $this->previewRows = array_map(
             fn (array $item): array => $isAssignment ? [
                 $item['username'], $item['employee'], $item['category'], $item['existing'] ? 'Sudah Ada' : 'Baru',
@@ -90,6 +101,7 @@ class ImportData extends Page
             ],
             array_slice($plan, 0, 25),
         );
+        $this->resetTable();
     }
 
     public function applyImport(MasterSpreadsheet $master, AssignmentSpreadsheet $assignments): void
@@ -106,8 +118,42 @@ class ImportData extends Page
             : $master->apply($actor, $data['kind'], $data['rows']);
 
         $this->resetPreview();
+        $this->resetTable();
         $this->form->fill();
         Notification::make()->success()->title("{$count} baris diterapkan")->send();
+    }
+
+    public function table(Table $table): Table
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return $table->heading('Pratinjau Impor')
+            ->description(fn (): string => count($this->previewRows).' dari '.$this->previewCount.' baris ditampilkan. Konfirmasi menerapkan semua baris yang telah divalidasi.')
+            ->records(function (): array {
+                abort_unless(static::canAccess(), 403);
+                abort_if($this->previewKind !== null && ! array_key_exists($this->previewKind, static::types()), 403);
+
+                return collect($this->previewRows)->mapWithKeys(fn (array $row, int $index): array => [$index + 1 => [
+                    'key' => $row[0], 'label' => $row[1], 'detail' => $row[2], 'operation' => $row[3],
+                ]])->all();
+            })
+            ->columns([
+                TextColumn::make('key')->label(fn (): string => $this->previewKind === 'assignments' ? 'Akun Penilai' : 'Kode / Identitas')->wrap(),
+                TextColumn::make('label')->label(fn (): string => $this->previewKind === 'assignments' ? 'Pegawai' : 'Nama')->wrap(),
+                TextColumn::make('detail')->label(fn (): string => $this->previewKind === 'assignments' ? 'Kategori' : 'Baris'),
+                TextColumn::make('operation')->label('Operasi')->badge()->color(fn (string $state): string => match ($state) {
+                    'Buat', 'Baru' => 'success',
+                    'Perbarui' => 'warning',
+                    default => 'gray',
+                }),
+            ])
+            ->headerActions([
+                Action::make('confirmImport')->label('Konfirmasi Impor')->icon('heroicon-o-check-circle')
+                    ->visible(fn (): bool => $this->previewToken !== null)
+                    ->requiresConfirmation()->modalDescription('Terapkan seluruh baris yang telah divalidasi?')
+                    ->action(fn () => $this->applyImport(app(MasterSpreadsheet::class), app(AssignmentSpreadsheet::class))),
+            ])
+            ->paginated(false)->emptyStateHeading('Belum ada pratinjau impor');
     }
 
     public static function types(): array
@@ -134,5 +180,6 @@ class ImportData extends Page
         $this->previewToken = null;
         $this->previewRows = [];
         $this->previewCount = 0;
+        $this->previewKind = null;
     }
 }

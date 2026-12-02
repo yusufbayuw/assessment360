@@ -55,7 +55,7 @@ class CompletionMonitoring
             'units' => $units->map(fn ($items, $id): array => [
                 'name' => $items->first()->identity_snapshot['unit'],
                 'total' => (int) $byUnit->get($id, collect())->sum('count'),
-                'complete' => (int) $byUnit->get($id, collect())->where('status', AssignmentStatus::Completed)->sum('count'),
+                'complete' => (int) $byUnit->get($id, collect())->filter(fn (AssessmentAssignment $row): bool => $row->status === AssignmentStatus::Completed)->sum('count'),
             ])->values()->all(),
             'categories' => collect($categories)->map(fn (array $item, $id): array => [
                 'name' => $item['name'],
