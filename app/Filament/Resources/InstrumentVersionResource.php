@@ -35,7 +35,7 @@ class InstrumentVersionResource extends Resource
     {
         return $schema->components([
             Select::make('instrument_template_id')->label('Templat')->relationship('instrumentTemplate', 'name')
-                ->searchable()->exists('instrument_templates', 'id')->required()->disabledOn('edit')->columnSpanFull(),
+                ->searchable()->preload()->exists('instrument_templates', 'id')->required()->disabledOn('edit')->columnSpanFull(),
             Repeater::make('definition')->label('Dimensi')->minItems(1)->maxItems(15)->collapsible()->columns(2)->columnSpanFull()
                 ->addActionLabel('Tambah dimensi')
                 ->itemLabel(fn (array $state): ?string => $state['label'] ?? null)->schema([
@@ -90,7 +90,7 @@ class InstrumentVersionResource extends Resource
         return $table->columns([
             TextColumn::make('instrumentTemplate.name')->label('Templat')->sortable()->searchable(),
             TextColumn::make('version')->label('Versi')->sortable(),
-            TextColumn::make('frozen_at')->label('Dibekukan')->dateTime(timezone: ApplicationSetting::current()->timezone)->placeholder('Draf'),
+            TextColumn::make('frozen_at')->label('Dibekukan')->sortable()->dateTime(timezone: ApplicationSetting::current()->timezone)->placeholder('Draf'),
         ])->recordActions([
             EditAction::make()->modalWidth(Width::SixExtraLarge)
                 ->using(fn (InstrumentVersion $record, array $data): InstrumentVersion => app(InstrumentVersions::class)->update(Auth::guard('web')->user(), $record->id, $data['definition'])),

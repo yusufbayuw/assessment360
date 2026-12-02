@@ -34,7 +34,7 @@ class DocumentTemplateResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([TextColumn::make('name')->label('Nama Templat')->searchable()])
+        return $table->columns([TextColumn::make('name')->label('Nama Templat')->searchable()->sortable()])
             ->recordActions([EditAction::make()->databaseTransaction()
                 ->after(fn (DocumentTemplate $record) => AuditEntry::record('document.template_updated', $record, Auth::guard('web')->user()))]);
     }

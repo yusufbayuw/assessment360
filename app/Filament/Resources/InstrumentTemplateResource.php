@@ -36,7 +36,7 @@ class InstrumentTemplateResource extends Resource
         return $table->columns([
             TextColumn::make('code')->label('Kode')->searchable()->sortable(),
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('versions_count')->counts('versions')->label('Versi'),
+            TextColumn::make('versions_count')->counts('versions')->label('Versi')->sortable(),
         ])->recordActions([
             EditAction::make()->databaseTransaction()
                 ->after(fn (InstrumentTemplate $record) => AuditEntry::record('instrument.template_updated', $record, Auth::guard('web')->user())),

@@ -21,8 +21,8 @@ class AuditEntryResource extends Resource
     {
         return $table->columns([
             TextColumn::make('created_at')->label('Waktu')->dateTime(timezone: ApplicationSetting::current()->timezone)->sortable(),
-            TextColumn::make('actor.name')->label('Pelaksana')->placeholder('Sistem'),
-            TextColumn::make('event')->label('Peristiwa')->searchable(),
+            TextColumn::make('actor.name')->label('Pelaksana')->placeholder('Sistem')->searchable()->sortable(),
+            TextColumn::make('event')->label('Peristiwa')->searchable()->sortable()->wrap(),
             TextColumn::make('subject_type')->label('Jenis Data')->searchable(),
             TextColumn::make('subject_id')->label('ID Data')->searchable(),
         ])->defaultSort('id', 'desc');

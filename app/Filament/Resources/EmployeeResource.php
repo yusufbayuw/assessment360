@@ -24,8 +24,8 @@ class EmployeeResource extends MasterDataResource
         return [
             TextInput::make('employee_number')->label('Nomor Pegawai')->required()->maxLength(50)->unique(ignoreRecord: true),
             TextInput::make('full_name')->label('Nama Lengkap')->required()->maxLength(255),
-            Select::make('organizational_unit_id')->label('Unit Organisasi')->relationship('organizationalUnit', 'name')->searchable()->required()->exists('organizational_units', 'id'),
-            Select::make('position_id')->label('Jabatan')->relationship('position', 'name')->searchable()->required()->exists('positions', 'id'),
+            Select::make('organizational_unit_id')->label('Unit Organisasi')->relationship('organizationalUnit', 'name')->searchable()->preload()->required()->exists('organizational_units', 'id'),
+            Select::make('position_id')->label('Jabatan')->relationship('position', 'name')->searchable()->preload()->required()->exists('positions', 'id'),
             Select::make('supervisor_id')->label('Atasan Langsung')->relationship('supervisor', 'full_name')->searchable()->exists('employees', 'id'),
             TextInput::make('employment_status')->label('Status Kepegawaian')->required()->maxLength(80),
             FileUpload::make('photo_path')->label('Foto')->disk('local')->directory('employee-photos')->visibility('private')
@@ -40,7 +40,7 @@ class EmployeeResource extends MasterDataResource
             TextColumn::make('full_name')->label('Nama Lengkap')->searchable()->sortable(),
             TextColumn::make('organizationalUnit.name')->label('Unit Organisasi')->searchable()->sortable(),
             TextColumn::make('position.name')->label('Jabatan')->searchable()->sortable(),
-            TextColumn::make('supervisor.full_name')->label('Atasan Langsung'),
+            TextColumn::make('supervisor.full_name')->label('Atasan Langsung')->searchable()->sortable()->toggleable(),
             TextColumn::make('employment_status')->label('Status Kepegawaian')->searchable()->sortable(),
         ];
     }

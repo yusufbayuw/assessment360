@@ -10,6 +10,7 @@ use App\Services\Assessment\ReviewerCredentials;
 use Filament\Actions\Action;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 
@@ -25,17 +26,24 @@ class ReviewerAccountResource extends Resource
     {
         return $table->modifyQueryUsing(fn ($query) => $query->with('period')->withCount('assignments'))
             ->columns([
-                TextColumn::make('username')->label('Nama Pengguna')->searchable(),
-                TextColumn::make('period.name')->label('Periode')->searchable(),
+                TextColumn::make('username')->label('Nama Pengguna')->searchable()->sortable(),
+                TextColumn::make('period.name')->label('Periode')->searchable()->sortable(),
                 TextColumn::make('assignments_count')->label('Penugasan')->sortable(),
                 TextColumn::make('recipient_display')->label('Penerima')
                     ->visible(fn (): bool => Auth::guard('web')->user()?->hasPermission('recipients') ?? false)
                     ->state(fn (ReviewerAccount $record): ?string => Auth::guard('web')->user()->hasPermission('recipients') ? $record->recipient?->displayName() : null),
                 TextColumn::make('access')->label('Akses')->badge()
-                    ->state(fn (ReviewerAccount $record): string => $record->revoked_at !== null ? 'Dicabut' : ($record->usable() ? 'Aktif' : 'Kedaluwarsa')),
+                    ->state(fn (ReviewerAccount $record): string => $record->revoked_at !== null ? 'Dicabut' : ($record->usable() ? 'Aktif' : 'Kedaluwarsa'))
+                    ->color(fn (string $state): string => match ($state) {
+                        'Aktif' => 'success',
+                        'Dicabut' => 'danger',
+                        default => 'gray',
+                    }),
                 TextColumn::make('expires_at')->label('Batas Akses')
                     ->state(fn (ReviewerAccount $record) => $record->expires_at?->min($record->period->ends_at) ?? $record->period->ends_at)
                     ->dateTime(timezone: ApplicationSetting::current()->timezone),
+            ])->filters([
+                SelectFilter::make('assessment_period_id')->label('Periode')->relationship('period', 'name')->searchable()->preload(),
             ])->recordActions([
                 Action::make('print')->label('Cetak Ulang')->authorize('print')
                     ->url(fn (ReviewerAccount $record): string => route('admin.letters.print', $record)),

@@ -14,6 +14,8 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
@@ -48,8 +50,11 @@ class UserResource extends Resource
         return $table->columns([
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
             TextColumn::make('email')->label('Email')->searchable()->sortable(),
-            TextColumn::make('role')->label('Peran')->formatStateUsing(fn (AdminRole $state): string => $state->label()),
-            IconColumn::make('active')->label('Aktif')->boolean(),
+            TextColumn::make('role')->label('Peran')->badge()->sortable()->formatStateUsing(fn (AdminRole $state): string => $state->label()),
+            IconColumn::make('active')->label('Aktif')->boolean()->sortable(),
+        ])->filters([
+            SelectFilter::make('role')->label('Peran')->options(collect(AdminRole::cases())->mapWithKeys(fn (AdminRole $role): array => [$role->value => $role->label()])->all()),
+            TernaryFilter::make('active')->label('Aktif'),
         ])->recordActions([
             EditAction::make()->databaseTransaction()->after(fn (User $record) => AuditEntry::record('user.updated', $record, Auth::guard('web')->user())),
         ]);
