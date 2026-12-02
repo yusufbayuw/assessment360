@@ -25,3 +25,7 @@ Scheduling validates the scoring policy, participant scope and rule coverage. It
 A dedicated reviewer guard authenticates period-specific accounts. Passwords are generated and hashed during issuance. Dompdf streams the confidential letter from memory with local assets only. Reprints have no password. Each issuance request has a unique idempotency token.
 
 The draft is encrypted and attached to its assignment. A single transaction inserts an encrypted response into its cohort, marks the assignment complete, and removes the draft. The submitted row uses a random UUID and contains neither a reviewer nor an assignment key. Row locks and revisions prevent concurrent changes or duplicate submission.
+
+## Result release
+
+Apply privacy checks before writing immutable snapshots. Only administrators with publication permission can approve a finalized period. Unit recaps only summarize already published, comparable employee scores. Missing weighted categories suppress the overall score, and the reporting UI exposes no adjustable cohort filters.

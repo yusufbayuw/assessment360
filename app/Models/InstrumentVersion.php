@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Assessment\InstrumentDefinition;
+use App\Services\Assessment\PayloadChecksum;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -44,7 +45,7 @@ class InstrumentVersion extends Model
 
         $this->forceFill([
             'frozen_at' => now(),
-            'checksum' => hash('sha256', json_encode($this->definition, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)),
+            'checksum' => PayloadChecksum::of($this->definition),
         ])->save();
     }
 }

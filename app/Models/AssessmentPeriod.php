@@ -23,6 +23,7 @@ class AssessmentPeriod extends Model
             'scope_employee_ids' => 'array',
             'frozen_scoring_policy' => 'array',
             'publish_not_before' => 'immutable_datetime',
+            'published_at' => 'immutable_datetime',
         ];
     }
 

@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Filament\Widgets;
+
+use App\Enums\PeriodStatus;
+use App\Models\AssessmentPeriod;
+use App\Services\Assessment\CompletionMonitoring;
+use Filament\Widgets\StatsOverviewWidget;
+use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
+
+class MonitoringOverview extends StatsOverviewWidget
+{
+    protected ?string $heading = 'Monitoring Pengisian';
+
+    protected ?string $pollingInterval = null;
+
+    #[Locked]
+    public ?int $periodId = null;
+
+    public static function canView(): bool
+    {
+        return CompletionMonitoring::allowed(Auth::guard('web')->user());
+    }
+
+    protected function getStats(): array
+    {
+        abort_unless(static::canView(), 403);
+        $period = $this->periodId !== null
+            ? AssessmentPeriod::findOrFail($this->periodId)
+            : AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->latest('starts_at')->first();
+        if ($period === null) {
+            return [Stat::make('Periode', 'Belum tersedia')];
+        }
+        $data = app(CompletionMonitoring::class)->summary(Auth::guard('web')->user(), $period);
+        $minutes = $data['remaining_minutes'];
+        $remaining = $minutes >= 1440 ? intdiv($minutes, 1440).' hari' : ($minutes >= 60 ? intdiv($minutes, 60).' jam' : "{$minutes} menit");
+
+        return [
+            Stat::make('Pegawai Peserta', $data['participants'])->description($period->name),
+            Stat::make('Akun Penilai', $data['reviewers']),
+            Stat::make('Penugasan', $data['assignments'])->description($data['incomplete'].' belum selesai'),
+            Stat::make('Selesai', $data['complete'])->description(number_format($data['percentage'], 1, ',', '.').'%')->color('success'),
+            Stat::make('Kelompok di Bawah Ambang', $data['below_threshold']),
+            Stat::make('Sisa Waktu', $remaining),
+        ];
+    }
+}
