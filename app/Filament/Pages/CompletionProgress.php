@@ -46,12 +46,19 @@ class CompletionProgress extends Page
         $period = $periods->contains('id', $this->periodId) ? AssessmentPeriod::find($this->periodId) : null;
         $actor = Auth::guard('web')->user();
         $monitoring = app(CompletionMonitoring::class);
+        $progress = request()->query('progress', 'incomplete');
+        if (! in_array($progress, ['incomplete', 'completed', 'all'], true)) {
+            $progress = 'incomplete';
+        }
 
         return [
             'periods' => $periods,
             'period' => $period,
             'summary' => $period ? $monitoring->summary($actor, $period) : null,
-            'incomplete' => $period ? $monitoring->assignments($actor, $period)->where('status', '!=', AssignmentStatus::Completed->value)
+            'progress' => $progress,
+            'assignments' => $period ? $monitoring->assignments($actor, $period)
+                ->when($progress === 'incomplete', fn ($query) => $query->where('status', '!=', AssignmentStatus::Completed->value))
+                ->when($progress === 'completed', fn ($query) => $query->where('status', AssignmentStatus::Completed->value))
                 ->with(['reviewerAccount', 'participant', 'period'])->orderBy('id')->paginate(25)->withQueryString() : null,
         ];
     }

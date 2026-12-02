@@ -60,7 +60,7 @@ class AssignmentMapping
             'rows.*.reviewer_category_id' => ['required', 'integer', 'min:1'],
         ])->validate()['rows'];
         $reviewers = ReviewerAccount::where('assessment_period_id', $period->id)
-            ->whereKey(array_column($rows, 'reviewer_account_id'))->with('recipient')->get()->keyBy('id');
+            ->whereKey(array_column($rows, 'reviewer_account_id'))->with('recipient')->get()->each(fn (ReviewerAccount $account) => $account->setRelation('period', $period))->keyBy('id');
         $participants = $period->participants()->whereKey(array_column($rows, 'period_employee_id'))->get()->keyBy('id');
         $rules = $period->instrumentRules()->with('version')->get()->keyBy(fn ($rule): string => $rule->position_id.':'.$rule->reviewer_category_id);
         $existing = AssessmentAssignment::where('assessment_period_id', $period->id)

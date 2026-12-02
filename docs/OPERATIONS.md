@@ -1,0 +1,23 @@
+# Operations
+
+## Routine work
+
+- Provision one account per actual reviewer. Send passwords only through the confidential letter during issuance or reset and handle downloaded letters as sensitive documents.
+- Use monitoring to follow up before a deadline. View and update only the mappings needed for the assignment. A revoked account cannot start a new session or change its answers.
+- Use imports to preview and confirm data. Templates come from Impor Excel. The service reads the first sheet with a header row, accepts at most 1,000 data rows and 5 MB compressed, and rejects formula-like input that the reader identifies as a formula. For identifiers with leading zeros, use text cells.
+- Request exports in Ekspor dan Unduhan. They are queued and visible only to the requester while access and retention permit. Use XLSX for reports beyond 1,500 rows. PDF files from credential issuance use a separate in-memory download and are not listed with queued reports.
+- Schedule checks run every minute. The retention job runs hourly and deletes expired report files and aged drafts from finalized, published, or archived periods using organization settings. Plan retention of archived response ciphertext and audit data with the organization’s records policy.
+
+## Failures
+
+Inspect the scheduler and worker logs for repeated errors. For a late scheduler, run `php artisan schedule:run` from the correct environment. The application checks deadlines while scheduler recovery is pending.
+
+Review queue status and use `php artisan queue:failed` when an export fails. Retry a transient job with an authorized operator once the underlying issue is resolved, or request a replacement export. Permission failures require a current authorized operator. Failed large PDFs can be regenerated as XLSX.
+
+A password reset invalidates older credentials and sessions. A mistaken assignment or final response requires documented HR handling. Published results have no edit or republish operation.
+
+## Backups and restore
+
+Back up the database, private branding and employee uploads, and relevant release configuration. Generated reports can be regenerated after recovery when their source inputs remain available. Encrypt backups and separate key material from the backup data. Record which application key and previous keys can decrypt the restored rows.
+
+Restore into a disposable isolated database first. Verify migrations, published checksums, account and assignment counts, queue cleanup, scheduler behavior and decryption using test recovery data. Keep that environment off public networks and disable outgoing communications. Define retention, recovery time and recovery point with the deployment owner before production acceptance.

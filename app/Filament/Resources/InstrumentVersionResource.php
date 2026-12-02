@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Enums\QuestionType;
 use App\Filament\Resources\Pages\ManageInstrumentVersions;
 use App\Models\ApplicationSetting;
+use App\Models\InstrumentTemplate;
 use App\Models\InstrumentVersion;
 use App\Services\Assessment\InstrumentVersions;
 use Filament\Actions\Action;
@@ -91,8 +92,13 @@ class InstrumentVersionResource extends Resource
             Action::make('preview')->label('Pratinjau')->authorize('view')->modalHeading('Pratinjau Instrumen')
                 ->modalContent(fn (InstrumentVersion $record) => view('filament.instrument-preview', ['version' => $record]))
                 ->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
-            Action::make('duplicate')->label('Duplikat')->authorize(fn (): bool => static::canCreate())->requiresConfirmation()
-                ->action(fn (InstrumentVersion $record) => app(InstrumentVersions::class)->duplicate(Auth::guard('web')->user(), $record)),
+            Action::make('duplicate')->label('Duplikat')->authorize(fn (): bool => static::canCreate())
+                ->schema([Select::make('template_id')->label('Templat Tujuan')->searchable()
+                    ->placeholder('Templat yang sama')->exists('instrument_templates', 'id')
+                    ->options(fn (): array => InstrumentTemplate::orderBy('name')->pluck('name', 'id')->all())])
+                ->action(fn (InstrumentVersion $record, array $data) => app(InstrumentVersions::class)->duplicate(
+                    Auth::guard('web')->user(), $record, isset($data['template_id']) ? (int) $data['template_id'] : null,
+                )),
         ]);
     }
 

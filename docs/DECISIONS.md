@@ -33,3 +33,7 @@ Apply privacy checks before writing immutable snapshots. Only administrators wit
 ## Operational file boundaries
 
 OpenSpout reads and writes bounded XLSX data. Master and mapping imports preview before writes and revalidate in their authorized transaction. PDF and XLSX reports use queued export records whose permissions are checked at request, generation and download. The credential-letter path stays separate from the report queue.
+
+## Release verification
+
+Each autosave increments the assignment revision and clears the review marker. Final submission requires the currently reviewed revision. Regression tests exercise the native administration actions and two independent SQLite processes submitting the same assignment. The test bootstrap refuses databases outside the disposable test configuration.

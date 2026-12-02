@@ -105,13 +105,17 @@ class ReviewerPortalController
         return redirect()->route('reviewer.review', $assignment);
     }
 
-    public function review(Request $request, int $assignment): View
+    public function review(Request $request, int $assignment): View|RedirectResponse
     {
         $record = $this->assignment($request, $assignment);
         if ($record->status === AssignmentStatus::Completed) {
             return view('reviewer.completed', ['assignment' => $record]);
         }
         abort_unless($record->period->acceptsResponses() && $record->draft !== null, 423, 'Simpan draf di periode pengisian terlebih dahulu.');
+
+        if ($record->reviewed_revision !== $record->revision) {
+            return redirect()->route('reviewer.assignment', $record);
+        }
 
         return view('reviewer.review', ['assignment' => $record, 'answers' => $record->draft->answers]);
     }

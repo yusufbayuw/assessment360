@@ -9,6 +9,7 @@ use App\Models\AuditEntry;
 use App\Models\Employee;
 use App\Models\ReviewerAccount;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -31,7 +32,7 @@ class ReviewerCredentials
             'quantity' => ['required', 'integer', 'min:1', 'max:100'],
             'employee_id' => ['required_if:type,internal', 'nullable', 'integer', 'exists:employees,id'],
             'recipient_name' => ['required_if:type,external_named', 'nullable', 'string', 'max:200'],
-            'expires_at' => ['nullable', 'date', 'after:now'],
+            'expires_at' => ['nullable', 'date_format:Y-m-d H:i:s'],
         ])->validate();
         $type = RecipientType::from($data['type']);
         $this->require($type === RecipientType::UnidentifiedExternal || $data['quantity'] == 1, 'Penerima bernama hanya dapat dibuat satu per permintaan.');
@@ -39,6 +40,10 @@ class ReviewerCredentials
         return DB::transaction(function () use ($actor, $periodId, $data, $type): array {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             $this->ensureIssuable($period);
+            if (isset($data['expires_at'])) {
+                $expiration = CarbonImmutable::parse($data['expires_at'], 'UTC');
+                $this->require($expiration > now() && $expiration > $period->starts_at && $expiration <= $period->ends_at, 'Batas akses harus setelah periode dimulai dan paling lambat pada tenggat periode.');
+            }
             $employeeId = null;
 
             if ($type === RecipientType::Internal) {

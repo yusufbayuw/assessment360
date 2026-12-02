@@ -26,7 +26,10 @@
                 </label>
                 <x-filament::button type="submit" color="gray">Pilih Periode</x-filament::button>
             </form>
-            <form method="post" action="{{ route('admin.letters.issue') }}" class="grid gap-5">
+            <form method="post" action="{{ route('admin.letters.issue') }}" class="grid gap-5"
+                x-data="{ planned: [], category: '', confirmed: false }"
+                x-on:change="confirmed = false; planned = []"
+                x-on:submit="if (!confirmed && $refs.targets?.selectedOptions.length) { $event.preventDefault(); planned = Array.from($refs.targets.selectedOptions, option => option.text); category = $refs.category.selectedOptions[0].text; confirmed = true; }">
                 @csrf
                 <input type="hidden" name="period_id" value="{{ $period->id }}">
                 <input type="hidden" name="request_id" value="{{ $requestId }}">
@@ -58,6 +61,10 @@
                         <span class="text-sm font-medium">Nama Penerima (untuk eksternal bernama)</span>
                         <x-filament::input.wrapper><x-filament::input name="recipient_name" maxlength="200" autocomplete="off" /></x-filament::input.wrapper>
                     </label>
+                    <label class="grid gap-1">
+                        <span class="text-sm font-medium">Batas Akses Khusus (Opsional)</span>
+                        <x-filament::input.wrapper><x-filament::input name="expires_at" type="datetime-local" /></x-filament::input.wrapper>
+                    </label>
                 </div>
                 @if($canMap)
                     <fieldset class="grid gap-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
@@ -65,7 +72,7 @@
                         <label class="grid gap-1">
                             <span class="text-sm font-medium">Kategori Penilai</span>
                             <x-filament::input.wrapper>
-                                <x-filament::input.select name="category_id">
+                                <x-filament::input.select name="category_id" x-ref="category">
                                     <option value="">Pilih kategori</option>
                                     @foreach($period->frozen_scoring_policy['categories'] as $id => $category)<option value="{{ $id }}">{{ $category['name'] }}</option>@endforeach
                                 </x-filament::input.select>
@@ -73,7 +80,7 @@
                         </label>
                         <label class="grid gap-1">
                             <span class="text-sm font-medium">Pegawai yang Dinilai</span>
-                            <select name="participant_ids[]" multiple size="5" class="block w-full rounded-lg border border-gray-300 bg-transparent p-2 text-sm dark:border-gray-700">
+                            <select name="participant_ids[]" x-ref="targets" multiple size="5" class="block w-full rounded-lg border border-gray-300 bg-transparent p-2 text-sm dark:border-gray-700">
                                 @foreach($period->participants()->get() as $participant)
                                     <option value="{{ $participant->id }}">{{ $participant->identity_snapshot['name'] }} · {{ $participant->identity_snapshot['unit'] }}</option>
                                 @endforeach
@@ -91,7 +98,14 @@
                     </x-filament::input.wrapper>
                 </label>
                 <p class="text-sm text-gray-600 dark:text-gray-400">Kata sandi hanya muncul pada surat yang diunduh saat penerbitan. Bagikan surat secara rahasia.</p>
-                <div><x-filament::button type="submit">Terbitkan dan Unduh Surat Rahasia</x-filament::button></div>
+                <div x-show="confirmed" x-cloak class="rounded-lg border border-gray-200 p-4 dark:border-gray-700" aria-live="polite">
+                    <p class="font-semibold">Pratinjau Penugasan untuk Setiap Akun Baru</p>
+                    <p class="mt-1 text-sm" x-text="category"></p>
+                    <ul class="mt-2 list-inside list-disc text-sm">
+                        <template x-for="employee in planned"><li x-text="employee"></li></template>
+                    </ul>
+                </div>
+                <div><x-filament::button type="submit" x-text="confirmed ? 'Konfirmasi dan Unduh Surat Rahasia' : 'Terbitkan dan Unduh Surat Rahasia'">Terbitkan dan Unduh Surat Rahasia</x-filament::button></div>
             </form>
         @else
             <p>Jadwalkan periode sebelum menerbitkan akun penilai.</p>

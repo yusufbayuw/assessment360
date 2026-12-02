@@ -128,7 +128,7 @@ class AggregateResultsTest extends TestCase
             ]]);
             $assignment = $reviewer->assignments()->first();
             $submissions = app(ReviewerSubmissions::class);
-            $submissions->saveDraft($reviewer, $assignment->id, 0, ['helps' => $values[$index], 'comment' => 'Teks privat']);
+            $submissions->saveDraft($reviewer, $assignment->id, 0, ['helps' => $values[$index], 'comment' => 'Teks privat'], review: true);
             $submissions->submit($reviewer, $assignment->id, 1);
         }
     }

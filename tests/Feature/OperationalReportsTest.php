@@ -109,7 +109,7 @@ class OperationalReportsTest extends TestCase
             'reviewer_category_id' => $scenario->category->id,
         ]]);
         $assignment = $reviewer->assignments()->firstOrFail();
-        app(ReviewerSubmissions::class)->saveDraft($reviewer, $assignment->id, 0, ['helps' => 4, 'comment' => 'Teks individual rahasia']);
+        app(ReviewerSubmissions::class)->saveDraft($reviewer, $assignment->id, 0, ['helps' => 4, 'comment' => 'Teks individual rahasia'], review: true);
         app(ReviewerSubmissions::class)->submit($reviewer, $assignment->id, 1);
 
         $service = app(ReportDelivery::class);

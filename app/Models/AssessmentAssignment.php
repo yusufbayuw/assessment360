@@ -15,7 +15,7 @@ class AssessmentAssignment extends Model
 
     protected function casts(): array
     {
-        return ['status' => AssignmentStatus::class, 'revision' => 'integer'];
+        return ['status' => AssignmentStatus::class, 'revision' => 'integer', 'reviewed_revision' => 'integer'];
     }
 
     public function period(): BelongsTo

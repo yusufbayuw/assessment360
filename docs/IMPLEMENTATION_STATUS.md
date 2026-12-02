@@ -3,23 +3,32 @@
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | 0 | Preserve scaffold and brief, verify runtime, install Boost, establish tests | Implemented |
-| 1 | Filament access, roles and policies, master data, settings, audit and admin bootstrap | Implemented |
+| 1 | Filament access, roles, policies, master data, settings, audit, admin bootstrap | Implemented |
 | 2 | Versioned instruments, period lifecycle, scoring policy | Implemented |
-| 3 | Reviewer accounts, assignment and recipient mapping, issuance letters | Implemented |
-| 4 | Separate reviewer portal, autosave and submission locking | Implemented |
-| 5 | Scoring, reporting thresholds, monitoring, snapshot publication | Implemented |
-| 6 | Imports and exports, reports, development follow-up | Implemented |
-| 7 | Regression tests, privacy review, performance and deployment acceptance | Pending |
+| 3 | Reviewer credentials, recipient separation, mapping, issuance and reprints | Implemented |
+| 4 | Reviewer portal, autosave, review and atomic submission | Implemented |
+| 5 | Scoring, privacy suppression, monitoring, snapshots and publication | Implemented |
+| 6 | Excel imports, private queued exports, PDF reports, development follow-up | Implemented |
+| 7 | Regression, security and privacy checks, demo, and deployment documentation | Local checks passed. Staging acceptance open. |
 
-## Milestone checklist
+## Verified in the local workspace
 
-- [x] Preserve the Laravel scaffold and committed brief.
-- [x] Verify PHP, Composer, extensions and locked Laravel, Filament and Livewire versions.
-- [x] Generate Boost guidance and record project rules.
-- [x] Verify administrative authorization and direct access to disabled modules.
-- [x] Verify period scheduling, deadline enforcement and frozen instrument snapshots.
-- [x] Verify issuance, recovery and expiration without persisting plaintext.
-- [x] Verify mapping idempotency, draft handling and single submission.
-- [x] Verify aggregate suppression and publication immutability.
-- [x] Verify export confidentiality.
-- [ ] Verify MySQL/MariaDB with an isolated database and complete operational acceptance.
+- [x] Preserve the Laravel scaffold and the original product brief. Verify PHP 8.4.14, Composer 2.8.4, Laravel 13.45.0, Filament 5.12.4, and Livewire 4.4.10.
+- [x] Install Laravel Boost and preserve the repository engineering rules.
+- [x] Run PHPUnit with disposable SQLite. The suite passed 31 tests and 240 assertions.
+- [x] Migrate, roll back, and reapply all migrations to a separate disposable SQLite file. Verify the scheduler lists period and retention jobs.
+- [x] Create and schedule employee assessment configuration from native Filament actions.
+- [x] Verify credential separation and session invalidation, assignment mapping, encrypted autosave, review revision, and submission locking.
+- [x] Race two independent SQLite processes against one assignment. Verify one completion and one conflict.
+- [x] Preview, confirm, retry, and monitor a synthetic batch of 500 assignments.
+- [x] Check scoring, privacy thresholds, aggregate inference controls, and explicit publication.
+- [x] Verify report access, expiration cleanup and download confidentiality. Execute a database-queue export.
+- [x] Verify the renewable synthetic demo and its production guard.
+- [x] Run Pint, the Vite build, Composer platform validation, and Composer/npm advisory checks.
+- [x] Inspect the reviewer sign-in on desktop and at a 390 px viewport.
+
+## Production acceptance
+
+- [ ] Rerun the full suite and the concurrency scenario against an isolated MySQL or MariaDB instance. The local workspace had no isolated server available.
+- [ ] Measure representative data sizes, queue throughput, and concurrent reviewer latency in staging.
+- [ ] Rehearse backup and restore, confirm the organization's retention rules, and approve the deployment in the target environment.

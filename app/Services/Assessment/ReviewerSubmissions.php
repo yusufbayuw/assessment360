@@ -21,7 +21,11 @@ class ReviewerSubmissions
             $assignment = $this->lockWritableAssignment($reviewer, $assignmentId, $revision);
             $normalized = $this->validation->normalize($assignment->version->definition, $answers, $review);
             $assignment->draft()->updateOrCreate([], ['answers' => $normalized]);
-            $assignment->forceFill(['status' => AssignmentStatus::Draft, 'revision' => $revision + 1])->save();
+            $assignment->forceFill([
+                'status' => AssignmentStatus::Draft,
+                'revision' => $revision + 1,
+                'reviewed_revision' => $review ? $revision + 1 : null,
+            ])->save();
 
             return $assignment->revision;
         }, 3);
@@ -31,6 +35,7 @@ class ReviewerSubmissions
     {
         DB::transaction(function () use ($reviewer, $assignmentId, $revision): void {
             $assignment = $this->lockWritableAssignment($reviewer, $assignmentId, $revision);
+            abort_unless($assignment->reviewed_revision === $revision, 409, 'Tinjau versi jawaban terbaru sebelum mengirim.');
             $draft = $assignment->draft()->first();
             if ($draft === null) {
                 throw ValidationException::withMessages(['answers' => 'Simpan dan tinjau jawaban sebelum mengirim.']);
@@ -41,7 +46,7 @@ class ReviewerSubmissions
                 ...$assignment->only(['assessment_period_id', 'period_employee_id', 'reviewer_category_id', 'instrument_version_id']),
                 'answers' => $answers,
             ]);
-            $assignment->forceFill(['status' => AssignmentStatus::Completed, 'revision' => $revision + 1])->save();
+            $assignment->forceFill(['status' => AssignmentStatus::Completed, 'revision' => $revision + 1, 'reviewed_revision' => null])->save();
             $draft->delete();
         }, 3);
     }
@@ -49,7 +54,7 @@ class ReviewerSubmissions
     private function lockWritableAssignment(ReviewerAccount $reviewer, int $id, int $revision): AssessmentAssignment
     {
         $period = AssessmentPeriod::lockForUpdate()->findOrFail($reviewer->assessment_period_id);
-        $freshReviewer = ReviewerAccount::lockForUpdate()->findOrFail($reviewer->id);
+        $freshReviewer = ReviewerAccount::lockForUpdate()->findOrFail($reviewer->id)->setRelation('period', $period);
         abort_unless($freshReviewer->credential_version === $reviewer->credential_version && $freshReviewer->usable(), 403);
         $assignment = $freshReviewer->assignments()->where('assessment_period_id', $period->id)->lockForUpdate()->findOrFail($id);
         Gate::forUser($freshReviewer)->authorize('answer', $assignment);

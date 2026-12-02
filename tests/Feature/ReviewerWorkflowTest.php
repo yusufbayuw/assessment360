@@ -112,9 +112,11 @@ class ReviewerWorkflowTest extends TestCase
         $this->get(route('reviewer.assignment', $mine))->assertOk()->assertSee('Catatan uji privat');
 
         $this->postJson(route('reviewer.autosave', $mine), ['revision' => 0, 'answers' => ['helps' => 1]])->assertConflict();
-        $this->get(route('reviewer.review', $mine))->assertOk()->assertSee('Catatan uji privat');
-        $this->post(route('reviewer.submit', $mine), ['revision' => 1, 'confirm' => 1])->assertRedirect(route('reviewer.assignment', $mine));
         $this->post(route('reviewer.submit', $mine), ['revision' => 1, 'confirm' => 1])->assertConflict();
+        $this->post(route('reviewer.prepare-review', $mine), ['revision' => 1, 'answers' => ['helps' => 4, 'comment' => 'Catatan uji privat']])->assertRedirect(route('reviewer.review', $mine));
+        $this->get(route('reviewer.review', $mine))->assertOk()->assertSee('Catatan uji privat');
+        $this->post(route('reviewer.submit', $mine), ['revision' => 2, 'confirm' => 1])->assertRedirect(route('reviewer.assignment', $mine));
+        $this->post(route('reviewer.submit', $mine), ['revision' => 2, 'confirm' => 1])->assertConflict();
         $this->get(route('reviewer.assignment', $mine))->assertOk()->assertSee('Penilaian Terkirim')->assertDontSee('Catatan uji privat');
 
         $response = AssessmentResponse::firstOrFail();
