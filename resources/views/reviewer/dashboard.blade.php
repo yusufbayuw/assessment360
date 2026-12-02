@@ -1,47 +1,69 @@
 @extends('reviewer.layout')
 @section('title', 'Penugasan Saya')
 @section('content')
-    <div class="portal-hero">
-        <div>
-            <span class="portal-kicker">Penugasan Saya</span>
-            <h1>{{ $period->name }}</h1>
-            @if($period->description)<p>{{ $period->description }}</p>@endif
-        </div>
-        <div class="portal-deadline"><strong>Tenggat Penilaian</strong><br>{{ $period->ends_at->timezone($settings->timezone)->translatedFormat('d M Y, H:i T') }}</div>
-    </div>
-    <div class="portal-summary portal-card">
-        <div>
-            <strong>{{ $completed }} dari {{ $assignments->count() }} selesai</strong>
-            <p>{{ $settings->instructions ?: 'Pilih pegawai, isi penilaian, lalu tinjau jawaban sebelum mengirim.' }}</p>
-        </div>
-        @if($assignments->isNotEmpty())
-            <progress value="{{ $completed }}" max="{{ $assignments->count() }}" aria-label="Kemajuan pengisian"></progress>
-        @endif
-    </div>
-    @unless($period->acceptsResponses())
-        <p class="portal-notice">Pengisian periode saat ini belum tersedia.</p>
-    @endunless
-    <h2 class="portal-heading">Pegawai yang Dinilai</h2>
-    <div class="portal-assignments">
-        @forelse($assignments as $assignment)
-            <article class="portal-card portal-assignment">
-                <div>
-                    <h3>{{ $assignment->participant->identity_snapshot['name'] }}</h3>
-                    <p>{{ $assignment->participant->identity_snapshot['unit'] }} · {{ $assignment->categoryLabel() }}</p>
+    @php
+        $open = $period->acceptsResponses();
+        $deadline = $period->ends_at->timezone($settings->timezone);
+        $remaining = $assignments->count() - $completed;
+    @endphp
+    <div class="dashboard-layout">
+        <section class="dashboard-hero">
+            <div class="dashboard-hero-copy">
+                <p class="portal-kicker">Portal Penilai</p>
+                <h1>Penugasan saya</h1>
+                <p>{{ $period->name }}</p>
+                @if($period->description)<p class="period-description">{{ $period->description }}</p>@endif
+            </div>
+            <div class="portal-deadline">
+                @svg('heroicon-o-calendar-days', 'portal-icon')
+                <div><strong>Tenggat penilaian</strong><br><time datetime="{{ $deadline->toIso8601String() }}">{{ $deadline->translatedFormat('d M Y, H:i T') }}</time></div>
+            </div>
+        </section>
+
+        <div class="dashboard-content">
+            <section aria-labelledby="assignments-heading">
+                <div class="section-heading"><h2 id="assignments-heading">Pegawai yang dinilai</h2><span>{{ $assignments->count() }} penugasan</span></div>
+                @unless($open)
+                    <p class="portal-notice">@svg('heroicon-o-clock', 'portal-icon') Pengisian periode saat ini belum tersedia.</p>
+                @endunless
+                <div class="portal-assignments">
+                    @forelse($assignments as $assignment)
+                        @php
+                            $person = $assignment->participant->identity_snapshot;
+                            $done = $assignment->status === \App\Enums\AssignmentStatus::Completed;
+                            $initials = collect(preg_split('/\s+/u', trim($person['name'])))->take(2)->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
+                        @endphp
+                        <article class="portal-card portal-assignment">
+                            <div class="assignment-person">
+                                <span class="person-avatar" aria-hidden="true">{{ $initials }}</span>
+                                <div><h3>{{ $person['name'] }}</h3><p>{{ $person['unit'] }} · {{ $assignment->categoryLabel() }}</p></div>
+                            </div>
+                            <span class="portal-badge status-{{ $assignment->status->value }}">{{ $assignment->status->label() }}</span>
+                            @if($open || $done)
+                                <a class="button {{ $done ? 'button-quiet' : 'button-tinted' }}" href="{{ route('reviewer.assignment', $assignment) }}">
+                                    {{ match($assignment->status) {
+                                        \App\Enums\AssignmentStatus::Completed => 'Lihat Status',
+                                        \App\Enums\AssignmentStatus::Draft => 'Lanjutkan',
+                                        default => 'Mulai Penilaian',
+                                    } }}
+                                    @svg('heroicon-o-arrow-right', 'portal-icon')
+                                </a>
+                            @endif
+                        </article>
+                    @empty
+                        <div class="portal-card portal-empty">@svg('heroicon-o-clipboard-document-list', 'portal-icon')<p>Belum ada penugasan untuk akun ini.</p></div>
+                    @endforelse
                 </div>
-                <span class="portal-badge status-{{ $assignment->status->value }}">{{ $assignment->status->label() }}</span>
-                @if($period->acceptsResponses() || $assignment->status === \App\Enums\AssignmentStatus::Completed)
-                    <a class="button button-quiet" href="{{ route('reviewer.assignment', $assignment) }}">
-                        {{ match($assignment->status) {
-                            \App\Enums\AssignmentStatus::Completed => 'Lihat Status',
-                            \App\Enums\AssignmentStatus::Draft => 'Lanjutkan',
-                            default => 'Mulai Penilaian',
-                        } }}
-                    </a>
+            </section>
+            <aside class="portal-card progress-card" aria-labelledby="progress-heading">
+                <h2 id="progress-heading">Kemajuan pengisian</h2>
+                <p class="progress-total"><strong>{{ $completed }}</strong> dari {{ $assignments->count() }} selesai</p>
+                @if($assignments->isNotEmpty())
+                    <progress value="{{ $completed }}" max="{{ $assignments->count() }}" aria-label="Kemajuan pengisian"></progress>
                 @endif
-            </article>
-        @empty
-            <div class="portal-card portal-empty">Belum ada penugasan untuk akun ini.</div>
-        @endforelse
+                <p class="progress-note">{{ $remaining > 0 ? $remaining.' penugasan tersisa' : ($completed > 0 ? 'Semua penugasan selesai.' : 'Belum ada penugasan.') }}</p>
+                @if($settings->instructions)<p class="progress-instructions">{{ $settings->instructions }}</p>@endif
+            </aside>
+        </div>
     </div>
 @endsection

@@ -13,29 +13,29 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="reviewer" style="--brand: {{ preg_match('/^#[0-9a-f]{6}$/iD', $settings->primary_color) ? $settings->primary_color : '#087e75' }}">
+    <a class="skip-link" href="#portal-content">Langsung ke konten</a>
     <header class="portal-header">
         <div class="portal-wrap portal-header-inner">
             <a class="portal-brand" href="{{ route('reviewer.home') }}">
                 @if($settings->logo_path)
                     <img src="{{ route('branding.asset', 'logo') }}" alt="">
                 @else
-                    <span class="brand-mark" aria-hidden="true">
-                        <span></span><span></span><span></span><span></span>
-                    </span>
+                    <span class="brand-mark" aria-hidden="true">@svg('heroicon-o-clipboard-document-check', 'portal-icon')</span>
                 @endif
                 <span>{{ $settings->application_name }}<small>{{ $settings->organization_name }}</small></span>
             </a>
             @auth('reviewer')
                 <form method="post" action="{{ route('reviewer.logout') }}">
                     @csrf
-                    <button class="button button-quiet" type="submit">Keluar</button>
+                    <button class="button button-quiet" type="submit">@svg('heroicon-o-arrow-right-on-rectangle', 'portal-icon') Keluar</button>
                 </form>
             @endauth
         </div>
     </header>
-    <main class="portal-wrap">
+    <main id="portal-content" class="portal-wrap">
         @if($errors->any())
             <div class="portal-error" role="alert">
+                @svg('heroicon-o-exclamation-circle', 'portal-icon')
                 <ul>
                     @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
                 </ul>
@@ -43,6 +43,9 @@
         @endif
         @yield('content')
     </main>
-    <footer class="portal-wrap portal-footer">{{ $settings->organization_name }} <span>·</span> {{ $settings->application_name }}</footer>
+    <footer class="portal-wrap portal-footer">
+        <span>{{ $settings->organization_name }}</span>
+        <span>@svg('heroicon-o-lock-closed', 'portal-icon') Portal penilaian internal</span>
+    </footer>
 </body>
 </html>

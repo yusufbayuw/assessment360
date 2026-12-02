@@ -9,7 +9,10 @@
     @if($question['help'] ?? null)<p>{{ $question['help'] }}</p>@endif
     <div class="question-control">
         @if($type === \App\Enums\QuestionType::Number)
-            <input aria-label="{{ $question['label'] }}" name="answers[{{ $code }}]" type="number" min="{{ $question['min'] }}" max="{{ $question['max'] }}" step="any" value="{{ $notApplicable ? '' : $value }}">
+            <div class="number-answer">
+                <input aria-label="{{ $question['label'] }}" aria-describedby="range-{{ $code }}" name="answers[{{ $code }}]" type="number" min="{{ $question['min'] }}" max="{{ $question['max'] }}" step="any" inputmode="decimal" value="{{ $notApplicable ? '' : $value }}">
+                <span id="range-{{ $code }}">Rentang {{ $question['min'] }}–{{ $question['max'] }}</span>
+            </div>
         @elseif($type === \App\Enums\QuestionType::ShortText)
             <input aria-label="{{ $question['label'] }}" name="answers[{{ $code }}]" type="text" maxlength="255" value="{{ $notApplicable ? '' : $value }}">
         @elseif($type === \App\Enums\QuestionType::LongText)
@@ -21,6 +24,15 @@
                     {{ $option['label'] }}
                 </label>
             @endforeach
+        @elseif($type === \App\Enums\QuestionType::Likert && count($question['options']) <= 7 || $type === \App\Enums\QuestionType::Boolean)
+            <div class="rating-options">
+                @foreach($question['options'] as $option)
+                    <label class="portal-option">
+                        <input type="radio" name="answers[{{ $code }}]" value="{{ $option['code'] }}" @checked($value === $option['code'])>
+                        <span>{{ $option['label'] }}</span>
+                    </label>
+                @endforeach
+            </div>
         @else
             <select name="answers[{{ $code }}]" aria-label="{{ $question['label'] }}">
                 <option value="">Pilih jawaban</option>

@@ -2,25 +2,41 @@
 @section('title', 'Masuk')
 @section('content')
     <div class="login-grid">
-        <section class="login-intro">
-            <span class="portal-kicker">Penilaian 360°</span>
-            <h1>Portal Penilai</h1>
-            <p>Masuk untuk melihat penugasan dan mengisi penilaian pegawai.</p>
-            <div class="login-notice">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4m-4 4v2"/></svg>
-                <p>Gunakan kredensial dari surat penugasan. Simpan surat tersebut secara rahasia.</p>
-            </div>
-        </section>
-        <section class="portal-card login-card">
-            <h2>Masuk ke Portal</h2>
+        <section class="login-card" aria-labelledby="login-heading">
+            <p class="portal-kicker">Portal Penilai</p>
+            <h1 id="login-heading">Masuk ke Portal</h1>
+            <p class="login-description">Gunakan nama pengguna dan kata sandi dari surat penugasan Anda.</p>
+
             <form method="post" action="{{ route('reviewer.login') }}" class="portal-form">
                 @csrf
-                <label for="username">Nama Pengguna</label>
-                <input id="username" name="username" type="text" value="{{ old('username') }}" placeholder="RV-XXXXXXXX" maxlength="16" autocomplete="username" autocapitalize="characters" spellcheck="false" required>
-                <label for="password">Kata Sandi</label>
-                <input id="password" name="password" type="password" maxlength="72" autocomplete="current-password" required>
-                <button class="button button-primary" type="submit">Masuk</button>
+                <div class="portal-field">
+                    <label for="username">Nama pengguna</label>
+                    <input id="username" name="username" type="text" value="{{ old('username') }}" placeholder="RV-XXXXXXXX" maxlength="16" autocomplete="username" autocapitalize="characters" spellcheck="false" required @error('username') aria-invalid="true" @enderror>
+                </div>
+                <div class="portal-field">
+                    <label for="password">Kata sandi</label>
+                    <div class="password-field">
+                        <input id="password" name="password" type="password" maxlength="72" autocomplete="current-password" required @error('password') aria-invalid="true" @enderror>
+                        <button class="password-toggle" type="button" data-password-toggle aria-controls="password" hidden>Lihat</button>
+                    </div>
+                </div>
+                <button class="button button-primary login-submit" type="submit">Masuk @svg('heroicon-o-arrow-right', 'portal-icon')</button>
             </form>
+            <aside class="login-notice">
+                @svg('heroicon-o-lock-closed', 'portal-icon')
+                <div><strong>Jaga kerahasiaan akun</strong><p>Hubungi SDM jika Anda belum menerima surat penugasan atau tidak bisa masuk.</p></div>
+            </aside>
         </section>
+        <aside class="login-visual" aria-label="Proses penilaian">
+            <img src="{{ asset('images/assessment-workspace.webp') }}" alt="" fetchpriority="high" width="1100" height="1375">
+            <div class="login-visual-content">
+                <h2>Langkah penilaian</h2>
+                <ol>
+                    <li>Pilih penugasan</li>
+                    <li>Isi penilaian</li>
+                    <li>Tinjau dan kirim</li>
+                </ol>
+            </div>
+        </aside>
     </div>
 @endsection

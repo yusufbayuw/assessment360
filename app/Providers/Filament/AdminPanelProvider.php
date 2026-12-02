@@ -12,7 +12,8 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Widgets\AccountWidget;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -34,13 +35,16 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn (): ?string => ApplicationSetting::current()->logo_path ? route('branding.asset', 'logo') : null)
             ->favicon(fn (): ?string => ApplicationSetting::current()->favicon_path ? route('branding.asset', 'favicon') : null)
             ->colors(fn (): array => ['primary' => ApplicationSetting::current()->primary_color])
+            ->sidebarWidth('16rem')
+            ->navigationGroups(['Master Data', 'Persiapan Penilaian', 'Pelaksanaan', 'Hasil dan Evaluasi', 'Sistem'])
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('filament.assessment-style'))
+            ->renderHook(PanelsRenderHook::PAGE_HEADER_WIDGETS_BEFORE, fn (): View => view('filament.dashboard-workspace'), scopes: Dashboard::class)
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 Dashboard::class,
             ])
             ->widgets([
-                AccountWidget::class,
                 MonitoringOverview::class,
             ])
             ->middleware([
