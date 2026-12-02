@@ -3,14 +3,17 @@
 namespace Tests\Feature;
 
 use App\Enums\AdminRole;
+use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
 use App\Filament\Pages\CompletionProgress;
 use App\Filament\Pages\ImportData;
 use App\Filament\Pages\MapReviewers;
 use App\Filament\Pages\RolePermissions;
 use App\Filament\Pages\UnitAnalytics;
+use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\User;
+use App\Services\Assessment\CompletionMonitoring;
 use Database\Seeders\AssessmentDemoSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,6 +49,73 @@ class NativeAdminPagesTest extends TestCase
             ->set('data.period_id', $period->id)
             ->assertSee('Status Penugasan')
             ->assertSee('Monitoring Pengisian');
+    }
+
+    public function test_mapping_preview_is_invalidated_when_form_changes_and_confirmation_is_idempotent(): void
+    {
+        $this->seed(AssessmentDemoSeeder::class);
+        $hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
+        $this->actingAs($hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $period = AssessmentPeriod::where('status', PeriodStatus::Open->value)->firstOrFail();
+        $reviewer = $period->reviewerAccounts()->firstOrFail();
+        $participant = $period->participants()->firstOrFail();
+        $category = array_key_first($period->frozen_scoring_policy['categories']);
+        $count = AssessmentAssignment::count();
+        $page = Livewire::test(MapReviewers::class)
+            ->fillForm([
+                'period_id' => $period->id,
+                'mode' => 'reviewer',
+                'category_id' => $category,
+                'reviewer_id' => $reviewer->id,
+                'participant_ids' => [$participant->id],
+            ])
+            ->call('previewMapping')
+            ->assertHasNoErrors()
+            ->assertSet('previewPeriod', $period->id)
+            ->assertSee('Sudah Ada');
+
+        $page->set('data.participant_ids', [])
+            ->assertSet('preview', [])
+            ->assertSet('previewPeriod', null);
+        $this->assertSame($count, AssessmentAssignment::count());
+
+        $page->set('data.participant_ids', [$participant->id])
+            ->call('previewMapping')
+            ->assertHasNoErrors()
+            ->call('confirmMapping')
+            ->assertHasNoErrors()
+            ->assertSet('preview', []);
+        $this->assertSame($count, AssessmentAssignment::count());
+    }
+
+    public function test_monitoring_table_filters_and_counts_agree_with_demo_records(): void
+    {
+        $this->seed(AssessmentDemoSeeder::class);
+        $monitor = User::factory()->create(['role' => AdminRole::Monitor, 'active' => true]);
+        $this->actingAs($monitor, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $period = AssessmentPeriod::where('status', PeriodStatus::Open->value)->firstOrFail();
+        $summary = app(CompletionMonitoring::class)->summary($monitor, $period);
+        $this->assertSame(32, $summary['assignments']);
+        $this->assertSame(16, $summary['complete']);
+        $this->assertSame(16, array_sum(array_column($summary['units'], 'complete')));
+        $this->assertSame(16, array_sum(array_column($summary['categories'], 'complete')));
+
+        $completed = AssessmentAssignment::where('assessment_period_id', $period->id)->where('status', AssignmentStatus::Completed->value)->get();
+        $pending = AssessmentAssignment::where('assessment_period_id', $period->id)->where('status', AssignmentStatus::Pending->value)->get();
+        Livewire::test(CompletionProgress::class)
+            ->set('data.period_id', $period->id)
+            ->filterTable('progress', 'completed')
+            ->assertCanSeeTableRecords($completed)
+            ->assertCanNotSeeTableRecords($pending)
+            ->sortTable('participant.identity_snapshot.name')
+            ->assertCanSeeTableRecords($completed)
+            ->filterTable('progress', 'pending')
+            ->assertCanSeeTableRecords($pending)
+            ->assertCanNotSeeTableRecords($completed);
     }
 
     public function test_monitor_cannot_access_published_results_or_role_matrix(): void
