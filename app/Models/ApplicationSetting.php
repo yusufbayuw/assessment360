@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
+
+class ApplicationSetting extends Model
+{
+    protected $guarded = [];
+
+    public const array MODULES = [
+        'master' => 'Master Data',
+        'configuration' => 'Persiapan Penilaian',
+        'reviewers' => 'Akun Penilai dan Surat',
+        'assignments' => 'Mapping Penilai',
+        'reviewer_portal' => 'Portal Penilai',
+        'monitoring' => 'Monitoring Pengisian',
+        'results' => 'Hasil dan Laporan',
+        'development' => 'Tindak Lanjut',
+    ];
+
+    protected $attributes = [
+        'id' => 1,
+        'organization_name' => 'Yayasan Taruna Bakti',
+        'application_name' => 'Assessment360',
+        'timezone' => 'Asia/Jakarta',
+        'locale' => 'id',
+        'primary_color' => '#087E75',
+        'document_prefix' => 'A360',
+        'draft_retention_days' => 30,
+        'export_retention_hours' => 24,
+    ];
+
+    protected function casts(): array
+    {
+        return ['enabled_modules' => 'array'];
+    }
+
+    public static function current(): self
+    {
+        return (Schema::hasTable('application_settings') ? self::find(1) : null) ?? new self;
+    }
+
+    public static function enabled(string $module): bool
+    {
+        $enabled = self::current()->enabled_modules;
+
+        return array_key_exists($module, self::MODULES) && ($enabled === null || in_array($module, $enabled, true));
+    }
+}

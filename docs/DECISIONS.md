@@ -1,0 +1,17 @@
+# Architecture decisions
+
+## Existing application stack
+
+Preserve the Laravel scaffold. The first inspection found Laravel 13.45.0, Filament 5.12.4, Livewire 4.4.10, PHP 8.4.14 and Composer 2.8.4. Laravel Boost is a development dependency. Use native Filament resource authorization with Laravel policies and a small role matrix. The baseline does not need Filament Shield.
+
+## Administrative identity
+
+The `web` guard reads administrative users. A database user needs an active, recognized administrative role to enter the Filament panel. An operator creates super administrators in a trusted terminal. The panel manages delegated roles without a promotion path to super administrator.
+
+## Retention of master records
+
+Disable obsolete master records. Foreign keys keep historical references valid. Historical period membership will store labels and categorization from the time the configuration is frozen.
+
+## Time
+
+Persist UTC and use Asia/Jakarta as the initial display timezone. Enforce deadlines on the server independently of scheduler timing.

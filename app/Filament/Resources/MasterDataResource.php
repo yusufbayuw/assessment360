@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Models\MasterRecord;
+use Filament\Actions\BulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+abstract class MasterDataResource extends Resource
+{
+    protected static string|\UnitEnum|null $navigationGroup = 'Master Data';
+
+    abstract protected static function fields(): array;
+
+    abstract protected static function columns(): array;
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components([...static::fields(), Toggle::make('active')->label('Aktif')->default(true)]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([...static::columns(), IconColumn::make('active')->label('Aktif')->boolean()->sortable()])
+            ->filters([TernaryFilter::make('active')->label('Aktif')])
+            ->recordActions([EditAction::make()->databaseTransaction()])
+            ->toolbarActions([
+                BulkAction::make('deactivate')->label('Nonaktifkan')->requiresConfirmation()
+                    ->visible(fn (): bool => static::canCreate())
+                    ->action(function (Collection $records): void {
+                        DB::transaction(function () use ($records): void {
+                            foreach ($records as $record) {
+                                /** @var MasterRecord $record */
+                                Gate::authorize('update', $record);
+                                $record->update(['active' => false]);
+                            }
+                        });
+                    })->deselectRecordsAfterCompletion(),
+            ]);
+    }
+}
