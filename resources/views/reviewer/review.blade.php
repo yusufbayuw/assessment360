@@ -8,7 +8,9 @@
     <div class="review-layout">
         <div class="review-groups">
             @foreach($assignment->version->definition as $dimension)
-                @php($questions = \App\Services\Assessment\InstrumentDefinition::questions([$dimension]))
+                @php
+                    $questions = \App\Services\Assessment\InstrumentDefinition::questions([$dimension]);
+                @endphp
                 @continue($questions === [])
                 <section class="portal-card review-card">
                     <h2>{{ $dimension['label'] }}</h2>

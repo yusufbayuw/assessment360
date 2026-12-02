@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <x-filament::section>
+    <x-filament::section heading="Surat Penugasan Rahasia" description="Terbitkan atau atur ulang kredensial melalui unduhan PDF yang aman.">
         @if($errors->any())
             <ul class="mb-4 list-inside list-disc text-danger-600 dark:text-danger-400" role="alert">
                 @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
@@ -10,7 +10,7 @@
             <form method="post" action="{{ route('admin.letters.reset', $account) }}" class="space-y-4">
                 @csrf
                 <p>Atur ulang kata sandi <strong>{{ $account->username }}</strong>. Sesi yang masih aktif akan berakhir dan surat baru akan diunduh.</p>
-                <x-filament::button type="submit" color="danger">Atur Ulang dan Unduh Surat</x-filament::button>
+                <x-filament::button type="submit" color="danger" icon="heroicon-o-arrow-path">Atur Ulang dan Unduh Surat</x-filament::button>
             </form>
         @elseif($period)
             <form method="get" class="mb-6 flex flex-wrap items-end gap-3">
@@ -80,11 +80,13 @@
                         </label>
                         <label class="grid gap-1">
                             <span class="text-sm font-medium">Pegawai yang Dinilai</span>
-                            <select name="participant_ids[]" x-ref="targets" multiple size="5" class="block w-full rounded-lg border border-gray-300 bg-transparent p-2 text-sm dark:border-gray-700">
+                            <x-filament::input.wrapper>
+                            <x-filament::input.select name="participant_ids[]" x-ref="targets" multiple size="5">
                                 @foreach($period->participants()->get() as $participant)
                                     <option value="{{ $participant->id }}">{{ $participant->identity_snapshot['name'] }} · {{ $participant->identity_snapshot['unit'] }}</option>
                                 @endforeach
-                            </select>
+                            </x-filament::input.select>
+                        </x-filament::input.wrapper>
                         </label>
                     </fieldset>
                 @endif
@@ -105,7 +107,7 @@
                         <template x-for="employee in planned"><li x-text="employee"></li></template>
                     </ul>
                 </div>
-                <div><x-filament::button type="submit" x-text="confirmed ? 'Konfirmasi dan Unduh Surat Rahasia' : 'Terbitkan dan Unduh Surat Rahasia'">Terbitkan dan Unduh Surat Rahasia</x-filament::button></div>
+                <div><x-filament::button type="submit" icon="heroicon-o-document-arrow-down" x-text="confirmed ? 'Konfirmasi dan Unduh Surat Rahasia' : 'Terbitkan dan Unduh Surat Rahasia'">Terbitkan dan Unduh Surat Rahasia</x-filament::button></div>
             </form>
         @else
             <p>Jadwalkan periode sebelum menerbitkan akun penilai.</p>

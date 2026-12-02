@@ -18,6 +18,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class DevelopmentPlanResource extends Resource
@@ -53,11 +54,18 @@ class DevelopmentPlanResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->modifyQueryUsing(fn ($query) => $query->with('participant.period'))->columns([
-            TextColumn::make('participant.identity_snapshot.name')->label('Pegawai'),
-            TextColumn::make('participant.period.name')->label('Periode'),
-            TextColumn::make('title')->label('Rencana')->searchable(),
+            TextColumn::make('participant.identity_snapshot.name')->label('Pegawai')->wrap()
+                ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('participant', fn (Builder $people): Builder => $people->where('identity_snapshot->name', 'like', '%'.$search.'%'))),
+            TextColumn::make('participant.period.name')->label('Periode')->searchable()->sortable(),
+            TextColumn::make('title')->label('Rencana')->searchable()->sortable()->wrap(),
             TextColumn::make('target_date')->label('Target')->date()->sortable(),
-            TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state): string => DevelopmentPlan::STATUSES[$state]),
+            TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state): string => DevelopmentPlan::STATUSES[$state])
+                ->color(fn (string $state): string => match ($state) {
+                    'completed' => 'success',
+                    'in_progress' => 'info',
+                    'cancelled' => 'danger',
+                    default => 'gray',
+                }),
         ])->filters([
             SelectFilter::make('status')->label('Status')->options(DevelopmentPlan::STATUSES),
         ])->recordActions([

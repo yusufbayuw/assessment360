@@ -3,36 +3,104 @@
 namespace App\Filament\Pages;
 
 use App\Enums\PeriodStatus;
+use App\Enums\ResultStatus;
 use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\PublishedAnalytics;
+use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
-class UnitAnalytics extends Page
+class UnitAnalytics extends Page implements HasTable
 {
+    use InteractsWithTable;
+
     protected static ?string $title = 'Analitik Unit';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Hasil dan Evaluasi';
 
     protected string $view = 'filament.pages.unit-analytics';
 
+    public ?array $data = [];
+
     public static function canAccess(): bool
     {
         return Gate::allows('viewAny', AggregateResult::class);
     }
 
+    public function mount(): void
+    {
+        Gate::authorize('viewAny', AggregateResult::class);
+        $periods = $this->periods();
+        $selection = request()->integer('period');
+        $this->form->fill(['period_id' => isset($periods[$selection]) ? $selection : array_key_first($periods)]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->statePath('data')->components([
+            Section::make('Periode publikasi')->description('Hanya hasil yang telah dipublikasikan dan memenuhi aturan kerahasiaan.')
+                ->schema([
+                    Select::make('period_id')->label('Pilih periode')->options(fn (): array => $this->periods())
+                        ->searchable()->preload()->live()->required()->afterStateUpdated(fn () => $this->resetTable()),
+                ]),
+        ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        Gate::authorize('viewAny', AggregateResult::class);
+
+        return $table->heading('Rekap Unit Organisasi')
+            ->description('Skor hanya ditampilkan untuk unit dengan hasil yang memenuhi aturan agregasi.')
+            ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection): Collection {
+                Gate::authorize('viewAny', AggregateResult::class);
+                $period = $this->selectedPeriod();
+                $rows = $period ? app(PublishedAnalytics::class)->unitSummaries(Auth::guard('web')->user(), $period) : collect();
+
+                return $rows->mapWithKeys(fn (array $row, int $index): array => [$index + 1 => $row])
+                    ->when(filled($search), fn (Collection $items): Collection => $items->filter(fn (array $row): bool => Str::contains(Str::lower($row['unit']), Str::lower($search))))
+                    ->when(in_array($sortColumn, ['unit', 'status', 'score'], true), fn (Collection $items): Collection => $items->sortBy($sortColumn, SORT_REGULAR, $sortDirection === 'desc'));
+            })
+            ->columns([
+                TextColumn::make('unit')->label('Unit Organisasi')->sortable()->wrap(),
+                TextColumn::make('status')->label('Status')->badge()->sortable()
+                    ->formatStateUsing(fn (string $state): string => ResultStatus::from($state)->label())
+                    ->color(fn (string $state): string => $state === ResultStatus::Valid->value ? 'success' : 'gray'),
+                TextColumn::make('score')->label('Skor Agregat')->numeric(decimalPlaces: 2)->placeholder('—')->sortable(),
+            ])
+            ->searchable()->paginated(false)
+            ->emptyStateHeading('Belum ada hasil yang dipublikasikan');
+    }
+
     protected function getViewData(): array
     {
         Gate::authorize('viewAny', AggregateResult::class);
-        $periods = AssessmentPeriod::whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->latest('starts_at')->get();
-        $period = $periods->firstWhere('id', request()->integer('period', (int) $periods->first()?->id));
 
-        return [
-            'periods' => $periods,
-            'period' => $period,
-            'summaries' => $period === null ? collect() : app(PublishedAnalytics::class)->unitSummaries(Auth::guard('web')->user(), $period),
-        ];
+        return ['period' => $this->selectedPeriod()];
+    }
+
+    private function periods(): array
+    {
+        Gate::authorize('viewAny', AggregateResult::class);
+
+        return AssessmentPeriod::whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->latest('starts_at')->pluck('name', 'id')->all();
+    }
+
+    private function selectedPeriod(): ?AssessmentPeriod
+    {
+        Gate::authorize('viewAny', AggregateResult::class);
+        $id = $this->data['period_id'] ?? null;
+
+        return is_numeric($id) ? AssessmentPeriod::whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->find((int) $id) : null;
     }
 }

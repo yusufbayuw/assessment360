@@ -29,7 +29,7 @@ class ReviewerCategoryResource extends MasterDataResource
         return [
             TextColumn::make('code')->label('Kode')->searchable()->sortable(),
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-            IconColumn::make('is_self')->label('Penilaian Diri')->boolean(),
+            IconColumn::make('is_self')->label('Penilaian Diri')->boolean()->sortable(),
         ];
     }
 

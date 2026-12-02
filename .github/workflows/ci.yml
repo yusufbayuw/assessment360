@@ -1,0 +1,146 @@
+name: Assessment360 CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assessment360-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_ENV: testing
+  APP_DEBUG: 'false'
+  CACHE_STORE: array
+  SESSION_DRIVER: array
+  QUEUE_CONNECTION: sync
+  MAIL_MAILER: array
+  BCRYPT_ROUNDS: '4'
+  DB_URL: ''
+
+jobs:
+  quality:
+    name: SQLite / PHP 8.4 / Node 22
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASSESSMENT_TEST_EXPECT_CONNECTION: sqlite
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, curl, dom, fileinfo, gd, intl, mbstring, pdo_sqlite, pcntl, posix, zip
+          tools: composer:2
+          coverage: none
+
+      - name: Install locked PHP dependencies
+        run: |
+          composer validate --no-check-publish --no-interaction
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+
+      - name: Setup Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build production assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Check PHP formatting
+        run: vendor/bin/pint --test
+
+      - name: Compile and lint Blade views
+        run: |
+          php artisan view:cache --no-interaction
+          find storage/framework/views -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l > /dev/null
+          php artisan view:clear --no-interaction
+
+      - name: Run PHPUnit
+        if: ${{ !cancelled() && hashFiles('vendor/autoload.php') != '' }}
+        run: vendor/bin/phpunit
+
+      - name: Verify migration lifecycle
+        if: ${{ !cancelled() && hashFiles('vendor/autoload.php') != '' }}
+        run: |
+          export DB_DATABASE="$RUNNER_TEMP/assessment360-migration.sqlite"
+          touch "$DB_DATABASE"
+          php artisan migrate --force --no-interaction
+          php artisan migrate:rollback --force --no-interaction
+          php artisan migrate --force --no-interaction
+          php artisan schedule:list --no-interaction
+
+  mariadb:
+    name: MariaDB 11.4 / PHP 8.4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-only-root-password
+          MARIADB_DATABASE: assessment360_test_ci
+          MARIADB_USER: assessment_ci
+          MARIADB_PASSWORD: ci-only-test-password
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      ASSESSMENT_TEST_DISPOSABLE: '1'
+      ASSESSMENT_TEST_EXPECT_CONNECTION: mariadb
+      DB_CONNECTION: mariadb
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: assessment360_test_ci
+      DB_USERNAME: assessment_ci
+      DB_PASSWORD: ci-only-test-password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, curl, dom, fileinfo, gd, intl, mbstring, pdo_mysql, pdo_sqlite, pcntl, posix, zip
+          tools: composer:2
+          coverage: none
+
+      - name: Configure isolated database port
+        run: echo "DB_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+
+      - name: Install locked PHP dependencies
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          composer check-platform-reqs
+
+      - name: Verify MariaDB migration lifecycle
+        run: |
+          php artisan migrate --force --no-interaction
+          php artisan migrate:rollback --force --no-interaction
+          php artisan migrate --force --no-interaction
+
+      - name: Run PHPUnit against disposable MariaDB
+        run: vendor/bin/phpunit

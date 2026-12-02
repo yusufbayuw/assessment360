@@ -13,6 +13,7 @@ use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -38,10 +39,18 @@ class ProcessResults extends Page implements HasTable
 
         return $table->query(AssessmentPeriod::query()->whereIn('status', [
             PeriodStatus::Closed->value, PeriodStatus::Processing->value, PeriodStatus::Finalized->value, PeriodStatus::Published->value,
-        ]))->columns([
-            TextColumn::make('name')->label('Periode')->searchable(),
-            TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (PeriodStatus $state): string => $state->label()),
+        ]))->heading('Periode Siap Diproses atau Dipublikasikan')->columns([
+            TextColumn::make('name')->label('Periode')->searchable()->sortable()->wrap(),
+            TextColumn::make('status')->label('Status')->badge()->sortable()->formatStateUsing(fn (PeriodStatus $state): string => $state->label())
+                ->color(fn (PeriodStatus $state): string => match ($state) {
+                    PeriodStatus::Published => 'success',
+                    PeriodStatus::Finalized => 'info',
+                    PeriodStatus::Processing => 'warning',
+                    default => 'gray',
+                }),
             TextColumn::make('ends_at')->label('Tenggat')->dateTime(timezone: ApplicationSetting::current()->timezone)->sortable(),
+        ])->filters([
+            SelectFilter::make('status')->label('Status')->options(collect([PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published])->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
         ])->recordActions([
             Action::make('process')->label('Proses Hasil')->requiresConfirmation()
                 ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Closed)
@@ -58,6 +67,6 @@ class ProcessResults extends Page implements HasTable
                     $publication->publish(Auth::guard('web')->user(), $record->id);
                     Notification::make()->success()->title('Hasil dipublikasikan')->send();
                 }),
-        ])->defaultSort('ends_at', 'desc');
+        ])->defaultSort('ends_at', 'desc')->emptyStateHeading('Belum ada periode siap diolah');
     }
 }

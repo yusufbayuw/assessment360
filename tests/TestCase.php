@@ -19,6 +19,11 @@ abstract class TestCase extends BaseTestCase
             && getenv('ASSESSMENT_TEST_DISPOSABLE') === '1'
             && is_string($database) && preg_match('/^assessment360_test_[a-z0-9_]+$/D', $database);
 
+        $expectedConnection = getenv('ASSESSMENT_TEST_EXPECT_CONNECTION');
+        if ($expectedConnection !== false && $expectedConnection !== $connection) {
+            throw new RuntimeException('Tests did not use the expected database connection.');
+        }
+
         if (! $app->environment('testing') || filled($url) || (! $memory && ! $disposableServer)) {
             throw new RuntimeException('Tests require SQLite memory or an explicitly marked disposable test schema.');
         }

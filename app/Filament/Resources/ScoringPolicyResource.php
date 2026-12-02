@@ -43,7 +43,7 @@ class ScoringPolicyResource extends Resource
     {
         return $table->columns([
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
-            TextColumn::make('missing_policy')->label('Jawaban Opsional Kosong')
+            TextColumn::make('missing_policy')->label('Jawaban Opsional Kosong')->badge()->sortable()
                 ->formatStateUsing(fn (string $state): string => $state === 'strict' ? 'Tahan skor' : 'Hitung nilai yang tersedia'),
         ])->recordActions([
             EditAction::make()->databaseTransaction()

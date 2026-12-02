@@ -57,7 +57,7 @@ class AssessmentPeriodResource extends Resource
                 ->getSearchResultsUsing(fn (string $search): array => Employee::where('active', true)->where('full_name', 'like', '%'.$search.'%')->limit(50)->pluck('full_name', 'id')->all())
                 ->getOptionLabelsUsing(fn (array $values): array => Employee::whereKey($values)->pluck('full_name', 'id')->all())
                 ->rules(['array']),
-            Select::make('scoring_policy_id')->label('Kebijakan Pembobotan')->relationship('scoringPolicy', 'name')->searchable()->exists('scoring_policies', 'id')->required(),
+            Select::make('scoring_policy_id')->label('Kebijakan Pembobotan')->relationship('scoringPolicy', 'name')->searchable()->preload()->exists('scoring_policies', 'id')->required(),
             Repeater::make('rules')->label('Instrumen per Jabatan dan Kategori')->defaultItems(1)->minItems(1)->maxItems(300)->columns(3)->schema([
                 Select::make('position_id')->label('Jabatan')->searchable()->required()
                     ->options(fn (): array => Position::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
@@ -106,7 +106,13 @@ class AssessmentPeriodResource extends Resource
             TextColumn::make('year')->label('Tahun')->sortable(),
             TextColumn::make('starts_at')->label('Mulai')->dateTime(timezone: $timezone)->sortable(),
             TextColumn::make('ends_at')->label('Tenggat')->dateTime(timezone: $timezone)->sortable(),
-            TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (PeriodStatus $state): string => $state->label()),
+            TextColumn::make('status')->label('Status')->badge()->sortable()->formatStateUsing(fn (PeriodStatus $state): string => $state->label())
+                ->color(fn (PeriodStatus $state): string => match ($state) {
+                    PeriodStatus::Open, PeriodStatus::Published => 'success',
+                    PeriodStatus::Scheduled, PeriodStatus::Finalized => 'info',
+                    PeriodStatus::Processing => 'warning',
+                    default => 'gray',
+                }),
         ])->filters([
             SelectFilter::make('status')->label('Status')->options(collect(PeriodStatus::cases())->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
         ])->recordActions([
