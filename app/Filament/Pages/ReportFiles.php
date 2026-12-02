@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\PeriodStatus;
+use App\Models\AggregateResult;
+use App\Models\ApplicationSetting;
+use App\Models\AssessmentPeriod;
+use App\Models\InstrumentVersion;
+use App\Models\ReportExport;
+use App\Services\Assessment\ReportCatalog;
+use App\Services\Assessment\ReportDelivery;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+
+class ReportFiles extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    protected static ?string $title = 'Ekspor dan Unduhan';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Hasil dan Evaluasi';
+
+    protected string $view = 'filament.pages.report-files';
+
+    public ?array $data = [];
+
+    public static function canAccess(): bool
+    {
+        return static::types() !== [];
+    }
+
+    public function mount(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->form->fill(['format' => 'xlsx']);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->statePath('data')->columns(2)->components([
+            Select::make('type')->label('Jenis Dokumen')->options(static::types())->required()->live(),
+            Select::make('format')->label('Format')->options(['xlsx' => 'Excel (XLSX)', 'pdf' => 'PDF'])->required(),
+            Select::make('period_id')->label('Periode')->searchable()->required()
+                ->visible(fn (Get $get): bool => in_array($get('type'), ReportCatalog::PERIOD_TYPES, true))
+                ->options(fn (Get $get): array => AssessmentPeriod::query()
+                    ->when(in_array($get('type'), ['unit', 'period', 'aggregates'], true),
+                        fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
+                        fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))
+                    ->latest('starts_at')->pluck('name', 'id')->all()),
+            Select::make('result_id')->label('Hasil Individu')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'individual')
+                ->getSearchResultsUsing(fn (string $search): array => $this->resultLabels(AggregateResult::published()->whereHas('participant', fn ($query) => $query->where('identity_snapshot->name', 'like', '%'.$search.'%'))->orderByDesc('id')->limit(50)->with(['period', 'participant'])->get()))
+                ->getOptionLabelUsing(fn ($value): ?string => $this->resultLabels(AggregateResult::published()->whereKey($value)->with(['period', 'participant'])->get())[$value] ?? null),
+            Select::make('version_id')->label('Versi Instrumen')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'instrument')
+                ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
+                    ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
+        ]);
+    }
+
+    public function requestExport(ReportDelivery $delivery): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $data = $this->form->getState();
+        $delivery->request(Auth::guard('web')->user(), $data['type'], $data['format'], $data);
+        $this->resetTable();
+        Notification::make()->success()->title('Ekspor masuk antrean')->send();
+    }
+
+    public function table(Table $table): Table
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return $table->query(ReportExport::where('requested_by', Auth::guard('web')->id())->whereIn('type', array_keys(static::types())))
+            ->columns([
+                TextColumn::make('type')->label('Dokumen')->formatStateUsing(fn (string $state): string => ReportCatalog::LABELS[$state]),
+                TextColumn::make('format')->label('Format')->formatStateUsing(fn (string $state): string => strtoupper($state)),
+                TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state, ReportExport $record): string => match (true) {
+                    $record->expires_at <= now() => 'Kedaluwarsa',
+                    $state === 'ready' => 'Siap',
+                    $record->failure_code === 'pdf_size' => 'Terlalu besar untuk PDF. Gunakan XLSX.',
+                    $state === 'failed' => 'Gagal',
+                    default => 'Dalam antrean',
+                }),
+                TextColumn::make('expires_at')->label('Batas Unduhan')->dateTime(timezone: ApplicationSetting::current()->timezone),
+            ])->recordActions([
+                Action::make('download')->label('Unduh')->visible(fn (ReportExport $record): bool => $record->ready())
+                    ->authorize(fn (ReportExport $record): bool => Gate::allows('view', $record))
+                    ->url(fn (ReportExport $record): string => route('admin.report-download', $record)),
+            ])->defaultSort('created_at', 'desc');
+    }
+
+    private static function types(): array
+    {
+        $actor = Auth::guard('web')->user();
+        if ($actor === null) {
+            return [];
+        }
+
+        return array_filter(ReportCatalog::LABELS, fn (string $type): bool => app(ReportCatalog::class)->available($actor, $type), ARRAY_FILTER_USE_KEY);
+    }
+
+    private function resultLabels(iterable $results): array
+    {
+        Gate::authorize('viewAny', AggregateResult::class);
+        $options = [];
+        foreach ($results as $result) {
+            $options[$result->id] = $result->participant->identity_snapshot['name'].' · '.$result->period->name;
+        }
+
+        return $options;
+    }
+}

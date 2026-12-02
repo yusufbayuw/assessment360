@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PdfRenderer
 {
-    public function render(string $template, #[\SensitiveParameter] array $data): string
+    public function render(string $template, #[\SensitiveParameter] array $data, string $orientation = 'portrait'): string
     {
         $options = new Options([
             'isRemoteEnabled' => false,
@@ -18,7 +18,7 @@ class PdfRenderer
             'chroot' => [resource_path('views')],
         ]);
         $pdf = new Dompdf($options);
-        $pdf->setPaper('a4');
+        $pdf->setPaper('a4', $orientation);
         $pdf->loadHtml(view($template, $data)->render(), 'UTF-8');
         $pdf->render();
 

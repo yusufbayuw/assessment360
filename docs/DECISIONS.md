@@ -29,3 +29,7 @@ The draft is encrypted and attached to its assignment. A single transaction inse
 ## Result release
 
 Apply privacy checks before writing immutable snapshots. Only administrators with publication permission can approve a finalized period. Unit recaps only summarize already published, comparable employee scores. Missing weighted categories suppress the overall score, and the reporting UI exposes no adjustable cohort filters.
+
+## Operational file boundaries
+
+OpenSpout reads and writes bounded XLSX data. Master and mapping imports preview before writes and revalidate in their authorized transaction. PDF and XLSX reports use queued export records whose permissions are checked at request, generation and download. The credential-letter path stays separate from the report queue.

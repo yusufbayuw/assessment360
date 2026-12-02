@@ -1,9 +1,13 @@
 <?php
 
 use App\Enums\AdminRole;
+use App\Models\ApplicationSetting;
+use App\Models\AssessmentAssignment;
+use App\Models\AssessmentDraft;
 use App\Models\AuditEntry;
 use App\Models\User;
 use App\Services\Assessment\PeriodLifecycle;
+use App\Services\Assessment\ReportDelivery;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -33,3 +37,9 @@ Artisan::command('assessment:admin {email} {--name=Administrator}', function ():
 
 Schedule::call(fn () => app(PeriodLifecycle::class)->advanceDuePeriods())
     ->name('assessment:periods')->everyMinute()->withoutOverlapping();
+
+Schedule::call(function (): void {
+    app(ReportDelivery::class)->purge();
+    AssessmentDraft::where('updated_at', '<=', now()->subDays(ApplicationSetting::current()->draft_retention_days))
+        ->whereIn('assessment_assignment_id', AssessmentAssignment::query()->select('id')->whereHas('period', fn ($query) => $query->whereIn('status', ['finalized', 'published', 'archived'])))->delete();
+})->name('assessment:retention')->hourly()->withoutOverlapping();

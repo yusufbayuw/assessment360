@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AssessmentFileController;
 use App\Http\Controllers\BrandAssetController;
 use App\Http\Controllers\ReviewerLetterController;
 use App\Http\Controllers\ReviewerPortalController;
@@ -29,4 +30,9 @@ Route::middleware(['auth:web', AssessmentLocale::class])->prefix('admin/dokumen-
     Route::post('/terbitkan', [ReviewerLetterController::class, 'issue'])->name('issue');
     Route::post('/{account}/atur-ulang', [ReviewerLetterController::class, 'reset'])->name('reset');
     Route::get('/{account}/cetak', [ReviewerLetterController::class, 'print'])->name('print');
+});
+
+Route::middleware(['auth:web', AssessmentLocale::class])->prefix('admin')->group(function (): void {
+    Route::get('/unduhan/{export}', [AssessmentFileController::class, 'download'])->name('admin.report-download');
+    Route::get('/templat-impor/{kind}', [AssessmentFileController::class, 'template'])->name('admin.import-template');
 });

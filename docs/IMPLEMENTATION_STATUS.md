@@ -5,10 +5,10 @@
 | 0 | Preserve scaffold and brief, verify runtime, install Boost, establish tests | Implemented |
 | 1 | Filament access, roles and policies, master data, settings, audit and admin bootstrap | Implemented |
 | 2 | Versioned instruments, period lifecycle, scoring policy | Implemented |
-| 3 | Reviewer accounts, assignment and recipient mapping, issuance letters | Implemented except Excel mapping |
+| 3 | Reviewer accounts, assignment and recipient mapping, issuance letters | Implemented |
 | 4 | Separate reviewer portal, autosave and submission locking | Implemented |
 | 5 | Scoring, reporting thresholds, monitoring, snapshot publication | Implemented |
-| 6 | Imports and exports, reports, development follow-up | Pending |
+| 6 | Imports and exports, reports, development follow-up | Implemented |
 | 7 | Regression tests, privacy review, performance and deployment acceptance | Pending |
 
 ## Milestone checklist
@@ -21,5 +21,5 @@
 - [x] Verify issuance, recovery and expiration without persisting plaintext.
 - [x] Verify mapping idempotency, draft handling and single submission.
 - [x] Verify aggregate suppression and publication immutability.
-- [ ] Verify export confidentiality.
+- [x] Verify export confidentiality.
 - [ ] Verify MySQL/MariaDB with an isolated database and complete operational acceptance.
