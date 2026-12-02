@@ -12,6 +12,7 @@ use App\Filament\Pages\RolePermissions;
 use App\Filament\Pages\UnitAnalytics;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
+use App\Models\ReviewerAccount;
 use App\Models\User;
 use App\Services\Assessment\CompletionMonitoring;
 use Database\Seeders\AssessmentDemoSeeder;
@@ -59,7 +60,7 @@ class NativeAdminPagesTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         $period = AssessmentPeriod::where('status', PeriodStatus::Open->value)->firstOrFail();
-        $reviewer = $period->reviewerAccounts()->firstOrFail();
+        $reviewer = ReviewerAccount::where('assessment_period_id', $period->id)->firstOrFail();
         $participant = $period->participants()->firstOrFail();
         $category = array_key_first($period->frozen_scoring_policy['categories']);
         $count = AssessmentAssignment::count();
