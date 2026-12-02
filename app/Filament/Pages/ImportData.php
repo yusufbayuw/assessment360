@@ -66,12 +66,13 @@ class ImportData extends Page implements HasTable
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('kind')->label('Data yang Diimpor')->required()->options(static::types())->live(),
-            Select::make('period')->label('Periode')->required()->visible(fn (Get $get): bool => $get('kind') === 'assignments')
+            Select::make('kind')->label('Data yang Diimpor')->required()->options(static::types())->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview()),
+            Select::make('period')->label('Periode')->required()->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview())->visible(fn (Get $get): bool => $get('kind') === 'assignments')
                 ->options(fn (): array => AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
                     ->where('ends_at', '>', now())->pluck('name', 'id')->all()),
             FileUpload::make('file')->label('Berkas XLSX')->storeFiles(false)->required()->maxSize(5120)
-                ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->columnSpanFull(),
+                ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->columnSpanFull()
+                ->afterStateUpdated(fn () => $this->resetPreview()),
         ]);
     }
 
@@ -181,5 +182,6 @@ class ImportData extends Page implements HasTable
         $this->previewRows = [];
         $this->previewCount = 0;
         $this->previewKind = null;
+        $this->flushCachedTableRecords();
     }
 }

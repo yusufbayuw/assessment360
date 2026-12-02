@@ -11,7 +11,7 @@ use Livewire\Attributes\Locked;
 
 class CompletionBreakdownChart extends ChartWidget
 {
-    protected ?string $pollingInterval = '30s';
+    protected ?string $pollingInterval = '60s';
 
     #[Locked]
     public int $periodId;

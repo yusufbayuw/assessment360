@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <x-filament::grid :default="1" :md="2" class="gap-4">
+    <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['default' => 1, 'md' => 2])->class(['fi-wi']) }}>
         <x-filament::section heading="Pegawai">
             <p class="text-xl font-semibold">{{ $result->participant->identity_snapshot['name'] }}</p>
             <p class="mt-1 text-sm">{{ $result->participant->identity_snapshot['position'] }} · {{ $result->participant->identity_snapshot['unit'] }}</p>
@@ -12,7 +12,7 @@
                 <p class="mt-2 text-sm">Selisih penilaian diri terhadap agregat {{ number_format($report['self_gap'], 2, ',', '.') }} poin</p>
             @endif
         </x-filament::section>
-    </x-filament::grid>
+    </div>
     @if($report['overall']['dimensions'])
         <x-filament::section heading="Dimensi dan Indikator">
             <dl class="grid gap-3 md:grid-cols-2">
@@ -29,7 +29,7 @@
         </x-filament::section>
     @endif
     <x-filament::section heading="Perbandingan Kategori Penilai">
-        <x-filament::grid :default="1" :md="2" class="gap-4">
+        <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['default' => 1, 'md' => 2])->class(['fi-wi']) }}>
             @foreach($report['categories'] as $category)
                 <x-filament::section :heading="$category['name']" compact>
                     @if($category['attributable_self'])<p class="text-sm">Penilaian diri dapat dikaitkan dengan pegawai.</p>@endif
@@ -48,7 +48,7 @@
                     @endif
                 </x-filament::section>
             @endforeach
-        </x-filament::grid>
+        </div>
     </x-filament::section>
     @if($history->isNotEmpty())
         <x-filament::section heading="Riwayat yang Sebanding">

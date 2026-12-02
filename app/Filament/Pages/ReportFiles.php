@@ -19,6 +19,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -81,7 +82,7 @@ class ReportFiles extends Page implements HasTable
         abort_unless(static::canAccess(), 403);
 
         return $table->query(ReportExport::where('requested_by', Auth::guard('web')->id())->whereIn('type', array_keys(static::types())))
-            ->heading('Riwayat Dokumen Anda')->poll('15s')->columns([
+            ->heading('Riwayat Dokumen Anda')->poll('30s')->columns([
                 TextColumn::make('type')->label('Dokumen')->sortable()->formatStateUsing(fn (string $state): string => ReportCatalog::LABELS[$state]),
                 TextColumn::make('format')->label('Format')->badge()->color('gray')->sortable()->formatStateUsing(fn (string $state): string => strtoupper($state)),
                 TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state, ReportExport $record): string => match (true) {
@@ -98,8 +99,8 @@ class ReportFiles extends Page implements HasTable
                 }),
                 TextColumn::make('expires_at')->label('Batas Unduhan')->sortable()->dateTime(timezone: ApplicationSetting::current()->timezone),
             ])->filters([
-                \Filament\Tables\Filters\SelectFilter::make('type')->label('Jenis Dokumen')->options(fn (): array => static::types()),
-                \Filament\Tables\Filters\SelectFilter::make('format')->label('Format')->options(['xlsx' => 'Excel', 'pdf' => 'PDF']),
+                SelectFilter::make('type')->label('Jenis Dokumen')->options(fn (): array => static::types()),
+                SelectFilter::make('format')->label('Format')->options(['xlsx' => 'Excel', 'pdf' => 'PDF']),
             ])->recordActions([
                 Action::make('download')->label('Unduh')->visible(fn (ReportExport $record): bool => $record->ready())
                     ->authorize(fn (ReportExport $record): bool => Gate::allows('view', $record))

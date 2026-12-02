@@ -21,8 +21,8 @@ use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
@@ -90,6 +90,8 @@ class MapReviewers extends Page implements HasTable
     {
         Gate::authorize('create', AssessmentAssignment::class);
         $this->preview = [];
+        $this->previewPeriod = null;
+        $this->flushCachedTableRecords();
         $data = $this->form->getState();
         $periodId = (int) $data['period_id'];
         $reviewerIds = $data['reviewer_ids'] ?? [$data['reviewer_id'] ?? null];
@@ -147,7 +149,7 @@ class MapReviewers extends Page implements HasTable
 
         return $table->heading('Pratinjau Penugasan')
             ->description(fn (): string => count($this->preview).' pasangan tervalidasi. Konfirmasi akan menerapkan seluruh pasangan, bukan hanya halaman ini.')
-            ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection, int $page, int $recordsPerPage): LengthAwarePaginator {
+            ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection, int|string $page, int|string|null $recordsPerPage): LengthAwarePaginator {
                 Gate::authorize('create', AssessmentAssignment::class);
                 $rows = collect($this->preview)->mapWithKeys(fn (array $row, int $index): array => [$index + 1 => [
                     'username' => $row['username'], 'employee' => $row['employee'], 'category' => $row['category'],
@@ -155,7 +157,10 @@ class MapReviewers extends Page implements HasTable
                 ]])->when(filled($search), fn (Collection $items): Collection => $items->filter(fn (array $row): bool => Str::contains(Str::lower(implode(' ', $row)), Str::lower($search))))
                     ->when(in_array($sortColumn, ['username', 'employee', 'category', 'version', 'status'], true), fn (Collection $items): Collection => $items->sortBy($sortColumn, SORT_REGULAR, $sortDirection === 'desc'));
 
-                return new LengthAwarePaginator($rows->forPage($page, $recordsPerPage), $rows->count(), $recordsPerPage, $page);
+                $page = max(1, (int) $page);
+                $recordsPerPage = in_array((int) $recordsPerPage, [10, 25, 50, 100], true) ? (int) $recordsPerPage : 25;
+
+                return new LengthAwarePaginator($rows->forPage($page, $recordsPerPage), $rows->count(), $recordsPerPage, $page, ['pageName' => $this->getTablePaginationPageName()]);
             })
             ->columns([
                 TextColumn::make('username')->label('Akun Penilai')->sortable(),

@@ -70,11 +70,11 @@ class CompletionProgress extends Page implements HasTable
                 $period = $this->selectedPeriod();
 
                 return $period
-                    ? app(CompletionMonitoring::class)->assignments(Auth::guard('web')->user(), $period)->with(['reviewerAccount', 'participant', 'period'])
+                    ? app(CompletionMonitoring::class)->assignments(Auth::guard('web')->user(), $period)->with(['reviewerAccount:id,username', 'participant', 'period'])
                     : AssessmentAssignment::query()->whereRaw('1 = 0');
             })
             ->columns([
-                TextColumn::make('reviewerAccount.username')->label('Akun Penilai')->searchable()->sortable()->copyable(),
+                TextColumn::make('reviewerAccount.username')->label('Akun Penilai')->searchable()->sortable(),
                 TextColumn::make('participant.identity_snapshot.name')->label('Pegawai')
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('participant', fn (Builder $people): Builder => $people->where('identity_snapshot->name', 'like', '%'.$search.'%')))
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(PeriodEmployee::select('identity_snapshot->name')->whereColumn('period_employees.id', 'assessment_assignments.period_employee_id'), $direction))
@@ -111,6 +111,7 @@ class CompletionProgress extends Page implements HasTable
                     ->options(fn (): array => collect($this->selectedPeriod()?->frozen_scoring_policy['categories'] ?? [])->map(fn (array $category): string => $category['name'])->all()),
             ])
             ->deferFilters(false)
+            ->poll('60s')
             ->defaultSort('id')
             ->paginated([10, 25, 50, 100])
             ->defaultPaginationPageOption(25)

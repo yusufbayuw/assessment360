@@ -4,10 +4,10 @@
     @if($period)
         @livewire(\App\Filament\Widgets\MonitoringOverview::class, ['periodId' => $period->id], key('monitoring-overview-'.$period->id))
 
-        <x-filament::grid :default="1" :lg="2" class="gap-6">
+        <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['default' => 1, 'lg' => 2])->class(['fi-wi']) }}>
             @livewire(\App\Filament\Widgets\CompletionBreakdownChart::class, ['periodId' => $period->id, 'group' => 'units'], key('monitoring-units-'.$period->id))
             @livewire(\App\Filament\Widgets\CompletionBreakdownChart::class, ['periodId' => $period->id, 'group' => 'categories'], key('monitoring-categories-'.$period->id))
-        </x-filament::grid>
+        </div>
     @endif
 
     {{ $this->table }}

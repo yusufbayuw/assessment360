@@ -11,7 +11,7 @@
     <p class="text-sm text-gray-600 dark:text-gray-400">Kelola instrumen, penugasan, dan progres penilaian pegawai.</p>
 
     @if($shortcuts->isNotEmpty())
-        <x-filament::grid :default="1" :md="2" :xl="4" class="gap-3">
+        <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['default' => 1, 'md' => 2, 'xl' => 4])->class(['fi-wi']) }}>
             @foreach($shortcuts as $shortcut)
                 <x-filament::section compact :heading="$shortcut['title']" :description="$shortcut['detail']" :icon="$shortcut['icon']">
                     <x-filament::button tag="a" :href="$shortcut['page']::getUrl()" color="gray" icon="heroicon-o-arrow-up-right">
@@ -19,6 +19,6 @@
                     </x-filament::button>
                 </x-filament::section>
             @endforeach
-        </x-filament::grid>
+        </div>
     @endif
 </x-filament::section>
