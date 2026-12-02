@@ -29,7 +29,7 @@
         </x-filament::section>
     @endif
     <x-filament::section heading="Perbandingan Kategori Penilai">
-        <div class="grid gap-4 md:grid-cols-2">
+        <x-filament::grid :default="1" :md="2" class="gap-4">
             @foreach($report['categories'] as $category)
                 <x-filament::section :heading="$category['name']" compact>
                     @if($category['attributable_self'])<p class="text-sm">Penilaian diri dapat dikaitkan dengan pegawai.</p>@endif
