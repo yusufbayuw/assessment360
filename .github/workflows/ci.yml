@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, refactor/filament-native-admin]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -68,7 +68,7 @@ jobs:
 
       - name: Run PHPUnit
         if: ${{ !cancelled() && hashFiles('vendor/autoload.php') != '' }}
-        run: php artisan test --no-interaction
+        run: vendor/bin/phpunit
 
       - name: Verify migration lifecycle
         if: ${{ !cancelled() && hashFiles('vendor/autoload.php') != '' }}
@@ -120,13 +120,13 @@ jobs:
           tools: composer:2
           coverage: none
 
+      - name: Configure isolated database port
+        run: echo "DB_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
+
       - name: Install locked PHP dependencies
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           composer check-platform-reqs
-
-      - name: Configure isolated database port
-        run: echo "DB_PORT=${{ job.services.mariadb.ports[3306] }}" >> "$GITHUB_ENV"
 
       - name: Verify MariaDB migration lifecycle
         run: |
@@ -135,4 +135,4 @@ jobs:
           php artisan migrate --force --no-interaction
 
       - name: Run PHPUnit against disposable MariaDB
-        run: php artisan test --no-interaction
+        run: vendor/bin/phpunit
