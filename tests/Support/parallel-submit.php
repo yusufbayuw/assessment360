@@ -5,7 +5,14 @@ use App\Services\Assessment\ReviewerSubmissions;
 use Illuminate\Contracts\Console\Kernel;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
-if (getenv('APP_ENV') !== 'testing' || ! str_starts_with(basename((string) getenv('DB_DATABASE')), 'assessment360-concurrency-')) {
+$connection = getenv('DB_CONNECTION');
+$database = (string) getenv('DB_DATABASE');
+$sqlite = $connection === 'sqlite' && preg_match('/^assessment360-concurrency-[a-f0-9]{20}\.sqlite$/D', basename($database));
+$server = in_array($connection, ['mysql', 'mariadb'], true)
+    && getenv('ASSESSMENT_TEST_DISPOSABLE') === '1'
+    && preg_match('/^assessment360_test_[a-z0-9_]+$/D', $database);
+
+if (getenv('APP_ENV') !== 'testing' || (string) getenv('DB_URL') !== '' || (! $sqlite && ! $server)) {
     exit(2);
 }
 

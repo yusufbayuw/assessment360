@@ -7,6 +7,7 @@ use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerSubmissions;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -16,18 +17,30 @@ use Tests\TestCase;
 
 class ConcurrentSubmissionTest extends TestCase
 {
-    public function test_two_independent_sqlite_connections_can_commit_one_response_only(): void
+    public function test_two_independent_connections_can_commit_one_response_only(): void
     {
-        $database = sys_get_temp_dir().DIRECTORY_SEPARATOR.'assessment360-concurrency-'.bin2hex(random_bytes(10)).'.sqlite';
-        touch($database);
-        $start = $database.'.start';
+        $connection = DB::getDefaultConnection();
+        $sqlite = $connection === 'sqlite';
+        $fixture = sys_get_temp_dir().DIRECTORY_SEPARATOR.'assessment360-concurrency-'.bin2hex(random_bytes(10));
+        $database = $sqlite ? $fixture.'.sqlite' : config("database.connections.{$connection}.database");
+        $start = $fixture.'.start';
         $processes = [];
-        $readyFiles = [$database.'.one', $database.'.two'];
+        $readyFiles = [$fixture.'.one', $fixture.'.two'];
+
+        if ($sqlite) {
+            touch($database);
+        } else {
+            $this->assertContains($connection, ['mysql', 'mariadb']);
+            $this->assertSame('1', getenv('ASSESSMENT_TEST_DISPOSABLE'));
+            $this->assertMatchesRegularExpression('/^assessment360_test_[a-z0-9_]+$/D', $database);
+        }
 
         try {
-            config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => $database]);
-            DB::purge('sqlite');
-            Artisan::call('migrate', ['--force' => true]);
+            if ($sqlite) {
+                config(['database.connections.sqlite.database' => $database]);
+            }
+            DB::purge($connection);
+            $this->assertSame(0, Artisan::call('migrate:fresh', ['--force' => true]));
             $scenario = new AssessmentScenario;
             app(PeriodLifecycle::class)->schedule($scenario->hr, $scenario->period->id);
             app(PeriodLifecycle::class)->advance($scenario->period->id);
@@ -48,7 +61,12 @@ class ConcurrentSubmissionTest extends TestCase
                     (string) $reviewer->id, (string) $assignment->id, $ready, $start,
                 ], base_path(), [
                     'APP_ENV' => 'testing', 'APP_DEBUG' => 'false', 'APP_KEY' => config('app.key'),
-                    'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $database, 'DB_URL' => '',
+                    'DB_CONNECTION' => $connection, 'DB_DATABASE' => $database, 'DB_URL' => '',
+                    'DB_HOST' => (string) config("database.connections.{$connection}.host"),
+                    'DB_PORT' => (string) config("database.connections.{$connection}.port"),
+                    'DB_USERNAME' => (string) config("database.connections.{$connection}.username"),
+                    'DB_PASSWORD' => (string) config("database.connections.{$connection}.password"),
+                    'DB_SOCKET' => (string) config("database.connections.{$connection}.unix_socket"),
                     'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync',
                 ]);
                 $process->setTimeout(35);
@@ -80,8 +98,13 @@ class ConcurrentSubmissionTest extends TestCase
             foreach ($processes as $process) {
                 $process->stop(0);
             }
-            DB::purge('sqlite');
-            foreach ([$database, $database.'-wal', $database.'-shm', $database.'-journal', $start, ...$readyFiles] as $path) {
+            if (! $sqlite) {
+                RefreshDatabaseState::$migrated = false;
+                Artisan::call('migrate:rollback', ['--force' => true]);
+            }
+            DB::purge($connection);
+            $paths = $sqlite ? [$database, $database.'-wal', $database.'-shm', $database.'-journal'] : [];
+            foreach ([...$paths, $start, ...$readyFiles] as $path) {
                 if (is_file($path)) {
                     unlink($path);
                 }
