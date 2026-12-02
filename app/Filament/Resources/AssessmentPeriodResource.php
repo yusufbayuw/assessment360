@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Enums\PeriodStatus;
+use App\Filament\Resources\Pages\ManageAssessmentPeriods;
+use App\Models\ApplicationSetting;
+use App\Models\AssessmentPeriod;
+use App\Models\AuditEntry;
+use App\Models\Employee;
+use App\Models\InstrumentVersion;
+use App\Models\OrganizationalUnit;
+use App\Models\Position;
+use App\Models\ReviewerCategory;
+use App\Services\Assessment\PeriodLifecycle;
+use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+class AssessmentPeriodResource extends Resource
+{
+    protected static ?string $model = AssessmentPeriod::class;
+
+    protected static ?string $modelLabel = 'Periode Penilaian';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Persiapan Penilaian';
+
+    public static function form(Schema $schema): Schema
+    {
+        $timezone = ApplicationSetting::current()->timezone;
+
+        return $schema->components([
+            TextInput::make('name')->label('Nama Periode')->maxLength(255)->unique(ignoreRecord: true)->required(),
+            Textarea::make('description')->label('Deskripsi')->maxLength(4000),
+            TextInput::make('year')->label('Tahun')->integer()->minValue(2000)->maxValue(2200)->default(now($timezone)->year)->required(),
+            DateTimePicker::make('starts_at')->label('Mulai')->timezone($timezone)->seconds(false)->required(),
+            DateTimePicker::make('ends_at')->label('Tenggat')->timezone($timezone)->seconds(false)->after('starts_at')->required(),
+            DateTimePicker::make('publish_not_before')->label('Publikasi Paling Awal')->timezone($timezone)->seconds(false)->afterOrEqual('ends_at'),
+            Select::make('scope_unit_ids')->label('Unit Peserta')->multiple()->searchable()
+                ->options(fn (): array => OrganizationalUnit::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
+            Select::make('scope_employee_ids')->label('Pegawai Tambahan')->multiple()->searchable()
+                ->getSearchResultsUsing(fn (string $search): array => Employee::where('active', true)->where('full_name', 'like', '%'.$search.'%')->limit(50)->pluck('full_name', 'id')->all())
+                ->getOptionLabelsUsing(fn (array $values): array => Employee::whereKey($values)->pluck('full_name', 'id')->all())
+                ->rules(['array']),
+            Select::make('scoring_policy_id')->label('Kebijakan Pembobotan')->relationship('scoringPolicy', 'name')->searchable()->exists('scoring_policies', 'id')->required(),
+            Repeater::make('rules')->label('Instrumen per Jabatan dan Kategori')->defaultItems(1)->minItems(1)->maxItems(300)->columns(3)->schema([
+                Select::make('position_id')->label('Jabatan')->searchable()->required()
+                    ->options(fn (): array => Position::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
+                Select::make('reviewer_category_id')->label('Kategori Penilai')->searchable()->required()
+                    ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
+                Select::make('instrument_version_id')->label('Versi Instrumen')->searchable()->required()
+                    ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
+                        ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
+            ]),
+        ]);
+    }
+
+    public static function persist(array $data, ?AssessmentPeriod $record = null): AssessmentPeriod
+    {
+        return DB::transaction(function () use ($data, $record): AssessmentPeriod {
+            $actor = Auth::guard('web')->user();
+            $period = $record === null ? new AssessmentPeriod : AssessmentPeriod::lockForUpdate()->findOrFail($record->id);
+            Gate::forUser($actor)->authorize($record === null ? 'create' : 'update', $record === null ? AssessmentPeriod::class : $period);
+            $rules = Validator::make($data, [
+                'rules' => ['required', 'array', 'min:1', 'max:300'],
+                'rules.*.position_id' => ['required', 'exists:positions,id'],
+                'rules.*.reviewer_category_id' => ['required', 'exists:reviewer_categories,id'],
+                'rules.*.instrument_version_id' => ['required', 'exists:instrument_versions,id'],
+            ])->validate()['rules'];
+
+            $keys = collect($rules)->map(fn (array $rule): string => $rule['position_id'].':'.$rule['reviewer_category_id']);
+            if ($keys->unique()->count() !== $keys->count()) {
+                throw ValidationException::withMessages(['rules' => 'Pasangan jabatan dan kategori harus unik.']);
+            }
+
+            $period->fill($data)->save();
+            $period->instrumentRules()->delete();
+            $period->instrumentRules()->createMany($rules);
+            AuditEntry::record($record === null ? 'period.created' : 'period.updated', $period, $actor);
+
+            return $period;
+        }, 3);
+    }
+
+    public static function table(Table $table): Table
+    {
+        $timezone = ApplicationSetting::current()->timezone;
+
+        return $table->columns([
+            TextColumn::make('name')->label('Periode')->searchable()->sortable(),
+            TextColumn::make('year')->label('Tahun')->sortable(),
+            TextColumn::make('starts_at')->label('Mulai')->dateTime(timezone: $timezone)->sortable(),
+            TextColumn::make('ends_at')->label('Tenggat')->dateTime(timezone: $timezone)->sortable(),
+            TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (PeriodStatus $state): string => $state->label()),
+        ])->filters([
+            SelectFilter::make('status')->label('Status')->options(collect(PeriodStatus::cases())->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
+        ])->recordActions([
+            EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray()])
+                ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
+            Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
+                ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
+                ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
+                ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
+            Action::make('extend')->label('Perpanjang / Buka Kembali')->authorize('transition')
+                ->visible(fn (AssessmentPeriod $record): bool => in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true))
+                ->schema([
+                    DateTimePicker::make('deadline')->label('Tenggat Baru')->timezone($timezone)->seconds(false)->required(),
+                    Select::make('reason')->label('Alasan')->options(PeriodLifecycle::DEADLINE_REASONS)->required(),
+                ])->action(fn (AssessmentPeriod $record, array $data) => app(PeriodLifecycle::class)->changeDeadline(
+                    Auth::guard('web')->user(), $record->id, CarbonImmutable::parse($data['deadline'], 'UTC'), $data['reason'],
+                )),
+            Action::make('archive')->label('Arsipkan')->authorize('transition')->requiresConfirmation()
+                ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Published)
+                ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->archive(Auth::guard('web')->user(), $record->id)),
+        ])->defaultSort('starts_at', 'desc');
+    }
+
+    public static function getPages(): array
+    {
+        return ['index' => ManageAssessmentPeriods::route('/')];
+    }
+}

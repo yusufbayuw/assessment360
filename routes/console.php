@@ -3,8 +3,10 @@
 use App\Enums\AdminRole;
 use App\Models\AuditEntry;
 use App\Models\User;
+use App\Services\Assessment\PeriodLifecycle;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
@@ -28,3 +30,6 @@ Artisan::command('assessment:admin {email} {--name=Administrator}', function ():
 
     return 0;
 })->purpose('Buat administrator sistem melalui terminal tepercaya');
+
+Schedule::call(fn () => app(PeriodLifecycle::class)->advanceDuePeriods())
+    ->name('assessment:periods')->everyMinute()->withoutOverlapping();

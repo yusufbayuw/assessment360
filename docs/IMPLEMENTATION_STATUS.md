@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | 0 | Preserve scaffold and brief, verify runtime, install Boost, establish tests | Implemented |
 | 1 | Filament access, roles and policies, master data, settings, audit and admin bootstrap | Implemented |
-| 2 | Versioned instruments, period lifecycle, scoring policy | Pending |
+| 2 | Versioned instruments, period lifecycle, scoring policy | Implemented |
 | 3 | Reviewer accounts, assignment and recipient mapping, issuance letters | Pending |
 | 4 | Separate reviewer portal, autosave and submission locking | Pending |
 | 5 | Scoring, reporting thresholds, monitoring, snapshot publication | Pending |
@@ -17,7 +17,7 @@
 - [x] Verify PHP, Composer, extensions and locked Laravel, Filament and Livewire versions.
 - [x] Generate Boost guidance and record project rules.
 - [x] Verify administrative authorization and direct access to disabled modules.
-- [ ] Verify period scheduling, deadline enforcement and frozen instrument snapshots.
+- [x] Verify period scheduling, deadline enforcement and frozen instrument snapshots.
 - [ ] Verify issuance, recovery and expiration without persisting plaintext.
 - [ ] Verify mapping idempotency, draft handling and single submission.
 - [ ] Verify aggregate suppression, publication immutability and export confidentiality.

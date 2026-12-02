@@ -15,3 +15,7 @@ Disable obsolete master records. Foreign keys keep historical references valid. 
 ## Time
 
 Persist UTC and use Asia/Jakarta as the initial display timezone. Enforce deadlines on the server independently of scheduler timing.
+
+## Frozen inputs
+
+Scheduling validates the scoring policy, participant scope and rule coverage. It freezes versioned JSON instruments with checksums, membership labels, and scoring rules. Hierarchy and labels can change in master data without changing the scheduled cohort.
