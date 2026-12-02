@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      ASSESSMENT_TEST_EXPECT_CONNECTION: sqlite
       DB_CONNECTION: sqlite
       DB_DATABASE: ':memory:'
     steps:
@@ -66,6 +67,12 @@ jobs:
       - name: Check PHP formatting
         run: vendor/bin/pint --test
 
+      - name: Compile and lint Blade views
+        run: |
+          php artisan view:cache --no-interaction
+          find storage/framework/views -type f -name '*.php' -print0 | xargs -0 -r -n 1 php -l > /dev/null
+          php artisan view:clear --no-interaction
+
       - name: Run PHPUnit
         if: ${{ !cancelled() && hashFiles('vendor/autoload.php') != '' }}
         run: vendor/bin/phpunit
@@ -101,6 +108,7 @@ jobs:
           --health-retries=12
     env:
       ASSESSMENT_TEST_DISPOSABLE: '1'
+      ASSESSMENT_TEST_EXPECT_CONNECTION: mariadb
       DB_CONNECTION: mariadb
       DB_HOST: 127.0.0.1
       DB_DATABASE: assessment360_test_ci

@@ -28,9 +28,18 @@ class NativeAdminPagesTest extends TestCase
         $this->actingAs($admin, 'web');
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
-        foreach ([CompletionProgress::class, UnitAnalytics::class, RolePermissions::class, MapReviewers::class, ImportData::class] as $page) {
-            $this->get($page::getUrl(panel: 'admin'))->assertOk();
+        foreach ([CompletionProgress::class, UnitAnalytics::class, RolePermissions::class, ImportData::class] as $page) {
+            $this->assertSame(200, $this->get($page::getUrl(panel: 'admin'))->getStatusCode(), $page);
         }
+        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertForbidden();
+
+        $hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
+        $this->actingAs($hr, 'web');
+        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk();
+        $this->get(ImportData::getUrl(panel: 'admin'))->assertOk();
+        $this->get(RolePermissions::getUrl(panel: 'admin'))->assertForbidden();
+
+        $this->actingAs($admin, 'web');
 
         $period = AssessmentPeriod::where('status', PeriodStatus::Open->value)->firstOrFail();
         Livewire::test(CompletionProgress::class)
