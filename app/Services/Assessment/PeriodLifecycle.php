@@ -6,6 +6,7 @@ use App\Enums\PeriodStatus;
 use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
 use App\Models\Employee;
+use App\Models\InstrumentBuilderDraft;
 use App\Models\InstrumentVersion;
 use App\Models\OrganizationalUnit;
 use App\Models\User;
@@ -136,6 +137,7 @@ class PeriodLifecycle
 
         $versions = InstrumentVersion::whereKey($rules->pluck('instrument_version_id')->unique()->all())->orderBy('id')->lockForUpdate()->get();
         foreach ($versions as $version) {
+            $this->require(! InstrumentBuilderDraft::where('instrument_version_id', $version->id)->exists(), 'Selesaikan atau batalkan draf penyusun instrumen sebelum menjadwalkan periode.');
             InstrumentDefinition::validate($version->definition);
             $version->freeze();
         }

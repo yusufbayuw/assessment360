@@ -3,11 +3,13 @@
 namespace App\Services\Assessment;
 
 use App\Models\AuditEntry;
+use App\Models\InstrumentBuilderDraft;
 use App\Models\InstrumentTemplate;
 use App\Models\InstrumentVersion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class InstrumentVersions
 {
@@ -32,6 +34,9 @@ class InstrumentVersions
         return DB::transaction(function () use ($actor, $id, $definition): InstrumentVersion {
             $version = InstrumentVersion::lockForUpdate()->findOrFail($id);
             Gate::forUser($actor)->authorize('update', $version);
+            if (InstrumentBuilderDraft::where('instrument_version_id', $id)->exists()) {
+                throw ValidationException::withMessages(['definition' => 'Selesaikan perubahan melalui Penyusun Instrumen.']);
+            }
             $version->update(['definition' => $definition]);
             AuditEntry::record('instrument.version_updated', $version, $actor);
 

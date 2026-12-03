@@ -13,7 +13,7 @@ class InstrumentVersion extends Model
 
     protected function casts(): array
     {
-        return ['definition' => 'array', 'frozen_at' => 'immutable_datetime'];
+        return ['definition' => 'array', 'builder_modes' => 'array', 'frozen_at' => 'immutable_datetime'];
     }
 
     protected static function booted(): void
