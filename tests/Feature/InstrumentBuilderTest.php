@@ -79,6 +79,21 @@ class InstrumentBuilderTest extends TestCase
         InstrumentDefinition::validate(InstrumentBuilderState::definition($state));
     }
 
+    public function test_score_projection_cannot_mutate_referenced_working_tree(): void
+    {
+        $state = InstrumentBuilderState::fromDefinition(AssessmentScenario::definition());
+        $indicators = &$state['dimensions'][0]['indicators'];
+        $questions = &$indicators[0]['questions'];
+
+        InstrumentBuilderState::definition($state);
+        $normalized = InstrumentBuilderState::normalize($state);
+
+        $this->assertSame('manual', $indicators[0]['mode']);
+        $this->assertSame('manual', $normalized['dimensions'][0]['indicators'][0]['mode']);
+        $this->assertCount(2, $questions);
+        $this->assertSame(AssessmentScenario::definition(), InstrumentBuilderState::definition($normalized));
+    }
+
     public function test_legacy_weights_and_codes_are_preserved_and_copy_order_is_persisted(): void
     {
         $definition = AssessmentScenario::definition();

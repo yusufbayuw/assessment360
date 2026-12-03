@@ -29,8 +29,8 @@ class InstrumentBuilderState
 
     public static function definition(array $state): array
     {
-        // Build detached nodes: references used by hierarchy mutations must never
-        // allow the score projection to remove modes from the working tree.
+        $state = self::detached($state);
+
         return array_map(function (array $dimension): array {
             $dimension = array_diff_key($dimension, ['mode' => true]);
             $dimension['indicators'] = array_map(
@@ -234,6 +234,7 @@ class InstrumentBuilderState
 
     public static function normalize(array $state): array
     {
+        $state = self::detached($state);
         $dimensions = array_map(function (array $dimension): array {
             $dimension['indicators'] = array_map(function (array $indicator): array {
                 self::require(isset(self::MODES[$indicator['mode'] ?? '']), 'Mode bobot pertanyaan tidak valid.');
@@ -259,6 +260,20 @@ class InstrumentBuilderState
         InstrumentDefinition::validate(self::definition($normalized), draft: true);
 
         return $normalized;
+    }
+
+    /**
+     * A by-value recursive copy is required because siblings() returns references
+     * into the working tree. A shallow copy can retain references to nested arrays.
+     */
+    private static function detached(array $state): array
+    {
+        $copy = [];
+        foreach ($state as $key => $value) {
+            $copy[$key] = is_array($value) ? self::detached($value) : $value;
+        }
+
+        return $copy;
     }
 
     private static function distribute(array $nodes, callable $eligible): array
