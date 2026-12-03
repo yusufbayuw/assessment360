@@ -28,6 +28,22 @@ class AdministrationTest extends TestCase
         $this->get('/admin/settings')->assertForbidden();
     }
 
+    public function test_admin_pages_and_reviewer_pages_are_not_cacheable_or_frameable(): void
+    {
+        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
+        $response = $this->actingAs($admin)->get('/admin/settings')->assertOk()
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+
+        $response = $this->get('/')->assertOk()
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+    }
+
     public function test_master_policy_and_module_setting_apply_server_side(): void
     {
         $hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);

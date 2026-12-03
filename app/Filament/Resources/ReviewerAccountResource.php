@@ -24,7 +24,8 @@ class ReviewerAccountResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->modifyQueryUsing(fn ($query) => $query->with('period')->withCount('assignments'))
+        return $table->modifyQueryUsing(fn ($query) => $query->with('period')->withCount('assignments')
+            ->when(Auth::guard('web')->user()?->hasPermission('recipients') ?? false, fn ($query) => $query->with('recipient.employee')))
             ->columns([
                 TextColumn::make('username')->label('Nama Pengguna')->searchable()->sortable(),
                 TextColumn::make('period.name')->label('Periode')->searchable()->sortable(),

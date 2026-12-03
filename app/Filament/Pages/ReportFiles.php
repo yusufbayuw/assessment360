@@ -54,17 +54,30 @@ class ReportFiles extends Page implements HasTable
             Select::make('format')->label('Format')->options(['xlsx' => 'Excel (XLSX)', 'pdf' => 'PDF'])->required(),
             Select::make('period_id')->label('Periode')->searchable()->required()
                 ->visible(fn (Get $get): bool => in_array($get('type'), ReportCatalog::PERIOD_TYPES, true))
-                ->options(fn (Get $get): array => AssessmentPeriod::query()
-                    ->when(in_array($get('type'), ['unit', 'period', 'aggregates'], true),
-                        fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
-                        fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))
-                    ->latest('starts_at')->pluck('name', 'id')->all()),
+                ->options(function (Get $get): array {
+                    $type = $get('type');
+                    if (! in_array($type, array_keys(static::types()), true) || ! in_array($type, ReportCatalog::PERIOD_TYPES, true)) {
+                        return [];
+                    }
+
+                    return AssessmentPeriod::query()
+                        ->when(in_array($type, ['unit', 'period', 'aggregates'], true),
+                            fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
+                            fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))
+                        ->latest('starts_at')->pluck('name', 'id')->all();
+                }),
             Select::make('result_id')->label('Hasil Individu')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'individual')
                 ->getSearchResultsUsing(fn (string $search): array => $this->resultLabels(AggregateResult::published()->whereHas('participant', fn ($query) => $query->where('identity_snapshot->name', 'like', '%'.$search.'%'))->orderByDesc('id')->limit(50)->with(['period', 'participant'])->get()))
                 ->getOptionLabelUsing(fn ($value): ?string => $this->resultLabels(AggregateResult::published()->whereKey($value)->with(['period', 'participant'])->get())[$value] ?? null),
             Select::make('version_id')->label('Versi Instrumen')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'instrument')
-                ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
-                    ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
+                ->options(function (): array {
+                    if (! Gate::allows('viewAny', InstrumentVersion::class)) {
+                        return [];
+                    }
+
+                    return InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
+                        ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all();
+                }),
         ]);
     }
 
