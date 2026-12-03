@@ -12,31 +12,34 @@ class InstrumentBuilderState
 
     public static function fromDefinition(array $definition = [], ?array $modes = null): array
     {
-        foreach ($definition as &$dimension) {
-            $dimension['mode'] = $modes['dimensions'][$dimension['code']]['mode'] ?? 'manual';
-            foreach ($dimension['indicators'] as &$indicator) {
-                $indicator['mode'] = $modes['dimensions'][$dimension['code']]['indicators'][$indicator['code']] ?? 'manual';
-            }
-            unset($indicator);
-        }
-        unset($dimension);
+        $dimensions = array_map(function (array $dimension) use ($modes): array {
+            $group = $modes['dimensions'][$dimension['code']] ?? [];
+            $dimension['mode'] = $group['mode'] ?? 'manual';
+            $dimension['indicators'] = array_map(function (array $indicator) use ($group): array {
+                $indicator['mode'] = $group['indicators'][$indicator['code']] ?? 'manual';
 
-        return ['mode' => $modes['root'] ?? ($definition === [] ? 'auto' : 'manual'), 'dimensions' => $definition];
+                return $indicator;
+            }, $dimension['indicators']);
+
+            return $dimension;
+        }, $definition);
+
+        return ['mode' => $modes['root'] ?? ($definition === [] ? 'auto' : 'manual'), 'dimensions' => $dimensions];
     }
 
     public static function definition(array $state): array
     {
-        $definition = $state['dimensions'];
-        foreach ($definition as &$dimension) {
-            unset($dimension['mode']);
-            foreach ($dimension['indicators'] as &$indicator) {
-                unset($indicator['mode']);
-            }
-            unset($indicator);
-        }
-        unset($dimension);
+        // Build detached nodes: references used by hierarchy mutations must never
+        // allow the score projection to remove modes from the working tree.
+        return array_map(function (array $dimension): array {
+            $dimension = array_diff_key($dimension, ['mode' => true]);
+            $dimension['indicators'] = array_map(
+                fn (array $indicator): array => array_diff_key($indicator, ['mode' => true]),
+                $dimension['indicators'],
+            );
 
-        return $definition;
+            return $dimension;
+        }, $state['dimensions']);
     }
 
     public static function modes(array $state): array
@@ -231,39 +234,44 @@ class InstrumentBuilderState
 
     public static function normalize(array $state): array
     {
-        foreach ($state['dimensions'] as &$dimension) {
-            foreach ($dimension['indicators'] as &$indicator) {
-                self::require(isset(self::MODES[$indicator['mode']]), 'Mode bobot pertanyaan tidak valid.');
+        $dimensions = array_map(function (array $dimension): array {
+            $dimension['indicators'] = array_map(function (array $indicator): array {
+                self::require(isset(self::MODES[$indicator['mode'] ?? '']), 'Mode bobot pertanyaan tidak valid.');
                 if ($indicator['mode'] === 'auto') {
-                    self::distribute($indicator['questions'], self::scored(...));
+                    $indicator['questions'] = self::distribute($indicator['questions'], self::scored(...));
                 }
-            }
-            unset($indicator);
-            self::require(isset(self::MODES[$dimension['mode']]), 'Mode bobot indikator tidak valid.');
+
+                return $indicator;
+            }, $dimension['indicators']);
+            self::require(isset(self::MODES[$dimension['mode'] ?? '']), 'Mode bobot indikator tidak valid.');
             if ($dimension['mode'] === 'auto') {
-                self::distribute($dimension['indicators'], fn (array $node): bool => array_sum(array_column($node['questions'], 'weight')) > 0);
+                $dimension['indicators'] = self::distribute($dimension['indicators'], fn (array $node): bool => array_sum(array_column($node['questions'], 'weight')) > 0);
             }
-        }
-        unset($dimension);
-        self::require(isset(self::MODES[$state['mode']]), 'Mode bobot dimensi tidak valid.');
+
+            return $dimension;
+        }, $state['dimensions']);
+        self::require(isset(self::MODES[$state['mode'] ?? '']), 'Mode bobot dimensi tidak valid.');
         if ($state['mode'] === 'auto') {
-            self::distribute($state['dimensions'], fn (array $node): bool => array_sum(array_column($node['indicators'], 'weight')) > 0);
+            $dimensions = self::distribute($dimensions, fn (array $node): bool => array_sum(array_column($node['indicators'], 'weight')) > 0);
         }
 
-        InstrumentDefinition::validate(self::definition($state), draft: true);
+        $normalized = ['mode' => $state['mode'], 'dimensions' => $dimensions];
+        InstrumentDefinition::validate(self::definition($normalized), draft: true);
 
-        return $state;
+        return $normalized;
     }
 
-    private static function distribute(array &$nodes, callable $eligible): void
+    private static function distribute(array $nodes, callable $eligible): array
     {
         $count = count(array_filter($nodes, $eligible));
         $base = $count > 0 ? intdiv(10000, $count) : 0;
         $remaining = $count > 0 ? 10000 % $count : 0;
-        foreach ($nodes as &$node) {
+
+        return array_map(function (array $node) use ($eligible, $base, &$remaining): array {
             $node['weight'] = $eligible($node) ? ($base + ($remaining-- > 0 ? 1 : 0)) / 100 : 0;
-        }
-        unset($node);
+
+            return $node;
+        }, $nodes);
     }
 
     public static function counts(array $state): array

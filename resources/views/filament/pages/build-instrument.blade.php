@@ -7,7 +7,7 @@
                     <span class="text-sm"><strong>{{ $counts[$key] }}</strong> {{ $label }}</span>
                 @endforeach
                 <x-filament::badge :color="$readinessErrors === [] ? 'success' : 'gray'">{{ $readinessErrors === [] ? 'Siap diselesaikan' : 'Belum lengkap' }}</x-filament::badge>
-                <span wire:loading.remove class="text-sm text-gray-500" role="status">{{ $stale ? 'Draf berubah di sesi lain' : 'Draf tersimpan · Revisi '.$this->revision }}</span>
+                <span wire:loading.remove class="text-sm text-gray-500" role="status">{{ $stale ? 'Draf berubah di sesi lain' : ($this->saveFailed ? 'Gagal menyimpan perubahan terakhir' : 'Draf tersimpan · Revisi '.$this->revision) }}</span>
                 <span wire:loading class="text-sm text-gray-500" role="status">Memproses / menyimpan...</span>
             </div>
             @if ($stale)
@@ -22,6 +22,15 @@
             @error('revision')<p role="alert" class="text-sm text-danger-600">{{ $message }}</p>@enderror
             @error('definition')<p role="alert" class="text-sm text-danger-600">{{ $message }}</p>@enderror
         </x-filament::section>
+
+        @if ($this->showPreview)
+            <x-filament::section heading="Pratinjau dari sisi penilai" description="Pratinjau menggunakan komponen pertanyaan yang sama dengan portal penilai.">
+                <div class="mb-4">
+                    <x-filament::button color="gray" size="sm" wire:click="togglePreview">Tutup Pratinjau</x-filament::button>
+                </div>
+                @include('filament.instrument-preview', ['definition' => \App\Services\Assessment\InstrumentBuilderState::definition($this->builderState), 'title' => $draft->instrumentTemplate->name.' · Draf'])
+            </x-filament::section>
+        @endif
 
         @if (! $draft->instrument_version_id && $this->builderState['dimensions'] === [])
             <x-filament::section heading="Mulai dari Excel (opsional)" description="Gunakan templat untuk membuat beberapa bagian sekaligus. Ganti baris contoh sebelum mengimpor. Impor tidak menimpa instrumen yang sudah ada.">
@@ -68,14 +77,15 @@
                             <div class="flex items-center gap-2">
                                 <x-filament::icon-button :icon="in_array($d, $this->expanded, true) ? 'heroicon-o-chevron-down' : 'heroicon-o-chevron-right'" :label="'Buka atau tutup '.$item['label']" wire:click="toggleDimension({{ $d }})" />
                                 <button type="button" wire:click="selectDimension({{ $d }})" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === null]) @if($this->selectedDimension === $d && $this->selectedIndicator === null) aria-current="true" @endif>{{ $d + 1 }}. {{ $item['label'] }}</button>
-                                <x-filament::badge color="gray">{{ count($item['indicators']) }}</x-filament::badge>
+                                <x-filament::badge color="gray">{{ count($item['indicators']) }} ind.</x-filament::badge>
+                                <span class="text-xs text-gray-500">{{ $item['weight'] }}%</span>
                             </div>
                             @if (in_array($d, $this->expanded, true))
                                 <div class="ml-5 space-y-1">
                                     @foreach ($item['indicators'] as $i => $child)
                                         <div wire:key="indicator-{{ $item['code'] }}-{{ $child['code'] }}" class="flex items-center gap-2">
                                             <button type="button" wire:click="selectIndicator({{ $d }}, {{ $i }})" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === $i]) @if($this->selectedDimension === $d && $this->selectedIndicator === $i) aria-current="true" @endif>{{ $child['label'] }}</button>
-                                            <x-filament::badge color="gray">{{ count($child['questions']) }}</x-filament::badge>
+                                            <x-filament::badge color="gray">{{ count($child['questions']) }} soal</x-filament::badge>
                                         </div>
                                     @endforeach
                                 </div>

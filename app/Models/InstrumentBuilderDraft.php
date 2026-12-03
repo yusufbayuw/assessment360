@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InstrumentBuilderDraft extends Model
 {
+    protected $attributes = ['revision' => 0];
+
     protected $fillable = ['user_id', 'instrument_template_id', 'instrument_version_id', 'base_checksum', 'state', 'revision'];
 
     protected function casts(): array

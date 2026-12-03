@@ -60,6 +60,12 @@ class BuildInstrument extends Page
     #[Locked]
     public ?int $importRevision = null;
 
+    #[Locked]
+    public bool $showPreview = false;
+
+    #[Locked]
+    public bool $saveFailed = false;
+
     public function getMaxContentWidth(): Width|string|null
     {
         return Width::Full;
@@ -99,11 +105,7 @@ class BuildInstrument extends Page
     {
         return [
             Action::make('preview')->label('Pratinjau')->icon('heroicon-o-eye')->color('gray')
-                ->modalHeading('Pratinjau dari sisi penilai')
-                ->modalContent(fn () => view('filament.instrument-preview', [
-                    'definition' => InstrumentBuilderState::definition($this->builderState),
-                    'title' => $this->draft()->instrumentTemplate->name.' · Draf',
-                ]))->modalSubmitAction(false)->modalCancelActionLabel('Tutup')->modalWidth(Width::FiveExtraLarge),
+                ->action(fn () => $this->togglePreview()),
             Action::make('saveDraft')->label('Simpan Draf')->color('gray')->icon('heroicon-o-arrow-down-tray')
                 ->action(fn () => $this->persist($this->builderState)),
             Action::make('finish')->label('Selesaikan')->icon('heroicon-o-check-circle')->requiresConfirmation()
@@ -150,6 +152,12 @@ class BuildInstrument extends Page
             : [...$this->expanded, $dimension];
     }
 
+    public function togglePreview(): void
+    {
+        $this->draft();
+        $this->showPreview = ! $this->showPreview;
+    }
+
     public function reloadDraft(): void
     {
         $this->loadDraft($this->draft());
@@ -159,6 +167,8 @@ class BuildInstrument extends Page
     public function editNodeAction(): Action
     {
         return Action::make('editNode')->modalHeading(fn (array $arguments): string => $this->nodeHeading($arguments))
+            ->modalDescription('Perubahan disimpan ke draf setelah Anda menekan Simpan.')
+            ->closeModalByClickingAway(false)->closeModalByEscaping(false)
             ->modalSubmitActionLabel('Simpan')
             ->fillForm(fn (array $arguments): array => $this->nodeData($arguments))
             ->schema(fn (array $arguments): array => $this->nodeFields($arguments))
@@ -180,14 +190,27 @@ class BuildInstrument extends Page
             ->action(function (array $arguments): void {
                 [$level, $dimension, $indicator, $index] = $this->coordinates($arguments);
                 $this->persist(InstrumentBuilderState::remove($this->builderState, $level, $dimension, $indicator, $index));
-                $this->resetSelection();
+                if ($level === 'dimension') {
+                    $this->resetSelection();
+                } elseif ($level === 'indicator') {
+                    $this->selectDimension($dimension);
+                } else {
+                    $this->selectIndicator($dimension, $indicator);
+                }
             });
     }
 
     public function duplicateNode(string $level, int $dimension, int $indicator, int $index): void
     {
         $this->persist(InstrumentBuilderState::duplicate($this->builderState, $level, $dimension, $indicator, $index));
-        $this->resetSelection();
+        if ($level === 'dimension') {
+            $this->resetSelection();
+            $this->selectDimension($index + 1);
+        } elseif ($level === 'indicator') {
+            $this->selectIndicator($dimension, $index + 1);
+        } else {
+            $this->selectIndicator($dimension, $indicator);
+        }
     }
 
     public function moveNode(string $level, int $dimension, int $indicator, int $index, int $direction): void
@@ -195,8 +218,9 @@ class BuildInstrument extends Page
         $this->persist(InstrumentBuilderState::move($this->builderState, $level, $dimension, $indicator, $index, $direction));
         if ($level === 'dimension') {
             $this->resetSelection();
+            $this->selectDimension($index + $direction);
         } elseif ($level === 'indicator') {
-            $this->selectDimension($dimension);
+            $this->selectIndicator($dimension, $index + $direction);
         }
     }
 
@@ -312,7 +336,7 @@ class BuildInstrument extends Page
         $advanced = [
             TextInput::make('code')->label('Kode')->maxLength(40)->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D')
                 ->helperText('Biarkan kosong untuk kode otomatis. Kode lama dipertahankan jika nama diubah.'),
-            TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()->disabled($automatic)
+            TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required(! $automatic)->disabled($automatic)
                 ->helperText($automatic ? 'Bobot dihitung otomatis untuk kelompok ini.' : 'Atur bobot dalam kelompok yang sama.'),
         ];
         $fields = [
@@ -361,6 +385,7 @@ class BuildInstrument extends Page
             $this->loadDraft(app(InstrumentBuilder::class)->save($this->actor(), $this->draftId, $this->revision, $state));
             Notification::make()->success()->title('Draf tersimpan')->send();
         } catch (ValidationException $error) {
+            $this->saveFailed = true;
             Notification::make()->danger()->title('Gagal menyimpan')->body(implode(' ', array_slice($error->validator->errors()->all(), 0, 3)))->send();
             throw $error;
         }
@@ -368,6 +393,7 @@ class BuildInstrument extends Page
 
     private function loadDraft(InstrumentBuilderDraft $draft): void
     {
+        $this->saveFailed = false;
         $this->builderState = $draft->state;
         $this->revision = $draft->revision;
         $this->importState = null;

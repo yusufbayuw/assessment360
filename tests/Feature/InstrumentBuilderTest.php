@@ -71,6 +71,8 @@ class InstrumentBuilderTest extends TestCase
         }
         $state = InstrumentBuilderState::put($state, 'question', 0, 0, -1, ['label' => 'Catatan', 'type' => 'long_text']);
         $state = InstrumentBuilderState::put($state, 'question', 0, 0, -1, ['label' => 'Tidak aktif', 'active' => false]);
+        $this->assertSame('auto', $state['dimensions'][0]['mode']);
+        $this->assertSame('auto', $state['dimensions'][0]['indicators'][0]['mode']);
         $questions = $state['dimensions'][0]['indicators'][0]['questions'];
         $this->assertEquals([33.34, 33.33, 33.33, 0, 0], array_column($questions, 'weight'));
         $this->assertEquals(100, array_sum(array_column($questions, 'weight')));
@@ -198,7 +200,7 @@ class InstrumentBuilderTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $draft = app(InstrumentBuilder::class)->start($scenario->hr, $scenario->version->instrument_template_id, $scenario->version->id);
         Livewire::test(BuildInstrument::class, ['draft' => $draft->id])
-            ->mountAction('preview')->assertSee('Membantu tim menyelesaikan tugas')
+            ->callAction('preview')->assertSee('Membantu tim menyelesaikan tugas')
             ->assertSee('Tidak Berlaku');
         $this->assertCount(1, InstrumentVersion::all());
         $this->assertCount(1, InstrumentBuilderDraft::all());
