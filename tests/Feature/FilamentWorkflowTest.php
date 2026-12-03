@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\AdminRole;
 use App\Enums\PeriodStatus;
+use App\Filament\Resources\Pages\BuildInstrument;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
 use App\Filament\Resources\Pages\ManageEmployees;
 use App\Filament\Resources\Pages\ManageInstrumentTemplates;
@@ -11,6 +12,7 @@ use App\Filament\Resources\Pages\ManageInstrumentVersions;
 use App\Filament\Resources\Pages\ManageScoringPolicies;
 use App\Models\AssessmentPeriod;
 use App\Models\Employee;
+use App\Models\InstrumentBuilderDraft;
 use App\Models\InstrumentTemplate;
 use App\Models\InstrumentVersion;
 use App\Models\OrganizationalUnit;
@@ -18,6 +20,8 @@ use App\Models\Position;
 use App\Models\ReviewerCategory;
 use App\Models\ScoringPolicy;
 use App\Models\User;
+use App\Services\Assessment\InstrumentBuilder;
+use App\Services\Assessment\InstrumentBuilderState;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -50,8 +54,11 @@ class FilamentWorkflowTest extends TestCase
             ->callAction('create', data: ['code' => 'FIL-T01', 'name' => 'Instrumen Uji'])->assertHasNoActionErrors();
         $template = InstrumentTemplate::where('code', 'FIL-T01')->firstOrFail();
         Livewire::test(ManageInstrumentVersions::class)
-            ->callAction('create', data: ['instrument_template_id' => $template->id, 'definition' => AssessmentScenario::definition()])
+            ->callAction('create', data: ['instrument_template_id' => $template->id])
             ->assertHasNoActionErrors();
+        $draft = InstrumentBuilderDraft::where('instrument_template_id', $template->id)->firstOrFail();
+        app(InstrumentBuilder::class)->save($hr, $draft->id, $draft->revision, InstrumentBuilderState::fromDefinition(AssessmentScenario::definition()));
+        Livewire::test(BuildInstrument::class, ['draft' => $draft->id])->callAction('finish')->assertHasNoActionErrors();
         $version = InstrumentVersion::where('instrument_template_id', $template->id)->firstOrFail();
 
         Livewire::test(ManageScoringPolicies::class)

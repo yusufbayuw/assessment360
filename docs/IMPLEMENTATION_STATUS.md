@@ -32,3 +32,9 @@
 - [ ] Rerun the full suite and the concurrency scenario against an isolated MySQL or MariaDB instance. The local workspace had no isolated server available.
 - [ ] Measure representative data sizes, queue throughput, and concurrent reviewer latency in staging.
 - [ ] Rehearse backup and restore, confirm the organization's retention rules, and approve the deployment in the target environment.
+
+
+## Instrument Builder refactor (review branch)
+
+Implemented a dedicated Filament workspace, contextual node editors, automatic code generation, manual/automatic weights, duplicate and reorder actions, autosaved revisioned drafts, completion/discard, reviewer-component preview and XLSX import for empty new-version drafts. Added feature tests for navigation/actions, validation, authorization, scoring preservation, concurrency and synthetic 10-dimension / 30-indicator / 100-question import. Existing version checksums and scoring engine are unchanged. CI on the exact review commit and real browser desktop/mobile acceptance are required before merge; no new test result is asserted here.
+

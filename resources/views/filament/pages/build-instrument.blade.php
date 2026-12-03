@@ -24,7 +24,11 @@
         </x-filament::section>
 
         @if (! $draft->instrument_version_id && $this->builderState['dimensions'] === [])
-            <x-filament::section heading="Mulai dari Excel (opsional)" description="Gunakan templat untuk membuat beberapa bagian sekaligus. Impor tidak menimpa instrumen yang sudah ada.">
+            <x-filament::section heading="Mulai dari Excel (opsional)" description="Gunakan templat untuk membuat beberapa bagian sekaligus. Ganti baris contoh sebelum mengimpor. Impor tidak menimpa instrumen yang sudah ada.">
+                <details class="mb-3 text-sm text-gray-500">
+                    <summary class="cursor-pointer font-medium">Petunjuk mengisi Excel</summary>
+                    <p class="mt-2">Satu baris untuk satu pertanyaan. Gunakan nama dimensi dan indikator yang sama untuk mengelompokkan pertanyaan. Kosongkan seluruh bobot dalam kelompok untuk mode otomatis, atau isi semuanya dengan total 100%. Teks/tidak aktif berbobot nol. Opsi: Label=skor|Label=skor; Likert kosong memakai skala 1–5. Gunakan Ya/Tidak pada kolom pilihan biner. Jenis jawaban: likert, numeric, single_choice, multiple_choice, short_text, long_text, yes_no.</p>
+                </details>
                 <div class="flex flex-wrap gap-3">
                     <x-filament::button color="gray" tag="a" :href="route('admin.import-template', 'instruments')">Unduh Templat Excel</x-filament::button>
                     <x-filament::button color="gray" wire:click="mountAction('importInstrument')" wire:loading.attr="disabled">Impor Excel</x-filament::button>

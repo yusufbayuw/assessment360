@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AssessmentAssignment;
+use App\Models\InstrumentVersion;
 use App\Models\ReportExport;
 use App\Services\Assessment\AssignmentSpreadsheet;
+use App\Services\Assessment\InstrumentSpreadsheet;
 use App\Services\Assessment\MasterSpreadsheet;
 use App\Services\Assessment\ReportDelivery;
 use App\Services\Assessment\Workbook;
@@ -23,16 +25,25 @@ class AssessmentFileController
 
     public function template(Request $request, string $kind, MasterSpreadsheet $master, Workbook $workbook): StreamedResponse
     {
-        $model = $kind === 'assignments' ? AssessmentAssignment::class : $master->model($kind);
+        $model = match ($kind) {
+            'assignments' => AssessmentAssignment::class,
+            'instruments' => InstrumentVersion::class,
+            default => $master->model($kind),
+        };
         Gate::forUser($request->user('web'))->authorize('create', $model);
-        $headers = $kind === 'assignments' ? AssignmentSpreadsheet::HEADERS : $master->headers($kind);
+        $headers = match ($kind) {
+            'assignments' => AssignmentSpreadsheet::HEADERS,
+            'instruments' => InstrumentSpreadsheet::HEADERS,
+            default => $master->headers($kind),
+        };
+        $records = $kind === 'instruments' ? [InstrumentSpreadsheet::EXAMPLE] : [];
         $disk = Storage::disk('local');
         $disk->makeDirectory('templates');
         $path = 'templates/'.Str::uuid().'.xlsx';
 
-        return response()->streamDownload(function () use ($disk, $path, $workbook, $headers): void {
+        return response()->streamDownload(function () use ($disk, $path, $workbook, $headers, $records): void {
             try {
-                $workbook->write($disk->path($path), $headers, []);
+                $workbook->write($disk->path($path), $headers, $records);
                 readfile($disk->path($path));
             } finally {
                 $disk->delete($path);
