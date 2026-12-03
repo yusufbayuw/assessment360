@@ -19,8 +19,9 @@ class InstrumentVersions
 
         return DB::transaction(function () use ($actor, $templateId, $definition): InstrumentVersion {
             $template = InstrumentTemplate::lockForUpdate()->findOrFail($templateId);
+            $latest = $template->versions()->orderByDesc('version')->lockForUpdate()->first();
             $version = $template->versions()->create([
-                'version' => ((int) $template->versions()->max('version')) + 1,
+                'version' => ((int) $latest?->version) + 1,
                 'definition' => $definition,
             ]);
             AuditEntry::record('instrument.version_created', $version, $actor);
@@ -34,7 +35,7 @@ class InstrumentVersions
         return DB::transaction(function () use ($actor, $id, $definition): InstrumentVersion {
             $version = InstrumentVersion::lockForUpdate()->findOrFail($id);
             Gate::forUser($actor)->authorize('update', $version);
-            if (InstrumentBuilderDraft::where('instrument_version_id', $id)->exists()) {
+            if (InstrumentBuilderDraft::where('instrument_version_id', $id)->lockForUpdate()->first() !== null) {
                 throw ValidationException::withMessages(['definition' => 'Selesaikan perubahan melalui Penyusun Instrumen.']);
             }
             $version->update(['definition' => $definition]);
@@ -48,6 +49,11 @@ class InstrumentVersions
     {
         Gate::forUser($actor)->authorize('view', $source);
 
-        return $this->create($actor, $templateId ?? $source->instrument_template_id, $source->definition);
+        return DB::transaction(function () use ($actor, $source, $templateId): InstrumentVersion {
+            $copy = $this->create($actor, $templateId ?? $source->instrument_template_id, $source->definition);
+            $copy->forceFill(['builder_modes' => $source->builder_modes])->save();
+
+            return $copy;
+        }, 3);
     }
 }

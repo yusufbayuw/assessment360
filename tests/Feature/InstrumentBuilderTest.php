@@ -12,6 +12,7 @@ use App\Services\Assessment\InstrumentBuilder;
 use App\Services\Assessment\InstrumentBuilderState;
 use App\Services\Assessment\InstrumentDefinition;
 use App\Services\Assessment\InstrumentSpreadsheet;
+use App\Services\Assessment\InstrumentVersions;
 use App\Services\Assessment\PayloadChecksum;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ScoringEngine;
@@ -157,6 +158,26 @@ class InstrumentBuilderTest extends TestCase
         $this->assertSame(PayloadChecksum::of(AssessmentScenario::definition()), $scenario->version->fresh()->checksum);
         $this->expectException(AuthorizationException::class);
         $service->start($scenario->hr, $scenario->version->instrument_template_id, $scenario->version->id);
+    }
+
+    public function test_completed_instrument_duplication_preserves_weights_and_modes(): void
+    {
+        $scenario = new AssessmentScenario;
+        $builder = app(InstrumentBuilder::class);
+        $draft = $builder->start($scenario->hr, $scenario->version->instrument_template_id, $scenario->version->id);
+        $state = InstrumentBuilderState::setMode($draft->state, 'question', 0, 0, 'auto');
+        $draft = $builder->save($scenario->hr, $draft->id, $draft->revision, $state);
+        $source = $builder->finish($scenario->hr, $draft->id, $draft->revision);
+        app(PeriodLifecycle::class)->schedule($scenario->hr, $scenario->period->id);
+        $source->refresh();
+
+        $copy = app(InstrumentVersions::class)->duplicate($scenario->hr, $source);
+        $this->assertSame($source->definition, $copy->definition);
+        $this->assertSame($source->builder_modes, $copy->builder_modes);
+        $this->assertNull($copy->frozen_at);
+        $this->assertSame(2, $copy->version);
+        $this->assertSame(PayloadChecksum::of($source->definition), $source->checksum);
+        $this->assertSame('auto', $builder->start($scenario->hr, $copy->instrument_template_id, $copy->id)->state['dimensions'][0]['indicators'][0]['mode']);
     }
 
     public function test_direct_builder_and_template_access_require_authorization(): void

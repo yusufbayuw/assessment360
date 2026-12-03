@@ -137,7 +137,7 @@ class PeriodLifecycle
 
         $versions = InstrumentVersion::whereKey($rules->pluck('instrument_version_id')->unique()->all())->orderBy('id')->lockForUpdate()->get();
         foreach ($versions as $version) {
-            $this->require(! InstrumentBuilderDraft::where('instrument_version_id', $version->id)->exists(), 'Selesaikan atau batalkan draf penyusun instrumen sebelum menjadwalkan periode.');
+            $this->require(InstrumentBuilderDraft::where('instrument_version_id', $version->id)->lockForUpdate()->first() === null, 'Selesaikan atau batalkan draf penyusun instrumen sebelum menjadwalkan periode.');
             InstrumentDefinition::validate($version->definition);
             $version->freeze();
         }
