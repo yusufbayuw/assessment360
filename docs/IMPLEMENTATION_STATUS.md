@@ -38,3 +38,7 @@
 
 Implemented a dedicated Filament workspace, contextual node editors, automatic code generation, manual/automatic weights, duplicate and reorder actions, autosaved revisioned drafts, completion/discard, reviewer-component preview and XLSX import for empty new-version drafts. Added feature tests for navigation/actions, validation, authorization, scoring preservation, concurrency and synthetic 10-dimension / 30-indicator / 100-question import. Existing version checksums and scoring engine are unchanged. CI on the exact review commit and real browser desktop/mobile acceptance are required before merge; no new test result is asserted here.
 
+
+## Integrated acceptance candidate
+
+PR #2 and PR #3 are combined on a separate QA branch. A Chromium smoke test runs using a disposable runner-only SQLite database, synthetic HR account and 10-dimension/30-indicator/100-question draft. It checks real browser login, contextual actions, reload, reviewer preview and responsive widths. The browser package is installed only in the runner temporary directory. Test screenshots are synthetic and retained for seven days. No production readiness claim is made until the exact candidate passes CI and staging acceptance.

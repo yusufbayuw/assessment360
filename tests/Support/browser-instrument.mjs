@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+const runnerTemp = process.env.RUNNER_TEMP;
+assert.ok(runnerTemp && process.env.GITHUB_ACTIONS === 'true');
+const require = createRequire(path.join(runnerTemp, 'assessment360-browser-tool', 'package.json'));
+const { chromium } = require('playwright-core');
+const fixture = JSON.parse(await readFile(path.join(runnerTemp, 'assessment360-browser.json'), 'utf8'));
+const screenshots = path.join(runnerTemp, 'assessment360-browser-evidence');
+await mkdir(screenshots, { recursive: true });
+
+const browser = await chromium.launch({
+    executablePath: process.env.BROWSER_QA_CHROME,
+    headless: true,
+    args: ['--no-sandbox'],
+});
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+page.setDefaultTimeout(25000);
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+page.on('response', response => {
+    if (response.status() >= 500) errors.push('HTTP ' + response.status() + ' ' + new URL(response.url()).pathname);
+});
+
+const base = 'http://127.0.0.1:8765';
+const button = name => page.getByRole('button', { name, exact: true });
+const builder = id => base + '/admin/instrument-versions/builder/' + id;
+const layout = page.locator('.assessment-builder-layout');
+
+async function open(url) {
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+    assert.ok(response?.ok(), 'Page failed: ' + url);
+    await page.waitForFunction(() => Boolean(window.Livewire && window.Alpine));
+}
+async function saveNode(name, field, value) {
+    await button(name).click();
+    await page.getByLabel(field).fill(value);
+    await button('Simpan').click();
+}
+async function checkLayout(columns, name) {
+    await layout.waitFor({ state: 'visible' });
+    const metrics = await layout.evaluate(element => ({
+        columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        pageWidth: document.documentElement.scrollWidth,
+        viewport: innerWidth,
+        contentWidth: element.scrollWidth,
+        containerWidth: element.clientWidth,
+    }));
+    assert.equal(metrics.columns, columns, name + ': grid column count');
+    assert.ok(metrics.pageWidth <= metrics.viewport + 3, name + ': horizontal page overflow ' + JSON.stringify(metrics));
+    assert.ok(metrics.contentWidth <= metrics.containerWidth + 3, name + ': horizontal builder overflow ' + JSON.stringify(metrics));
+    console.log(name + ' layout: ' + JSON.stringify(metrics));
+    await page.screenshot({ path: path.join(screenshots, name + '.png'), fullPage: true });
+}
+
+try {
+    await open(base + '/admin/login');
+    await page.locator('input[type=email]').fill('browser-qa@example.test');
+    await page.locator('input[type=password]').fill(process.env.BROWSER_QA_PASSWORD);
+    await page.locator('button[type=submit]').click();
+    await page.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
+    console.log('PASS authenticated SDM browser session');
+
+    await open(builder(fixture.empty));
+    await saveNode('Tambah Dimensi', /Nama Dimensi/, 'QA Integritas');
+    await button('Tambah Indikator pada QA Integritas').waitFor();
+    await saveNode('Tambah Indikator pada QA Integritas', /Nama Indikator/, 'QA Kejujuran');
+    await button('Tambah Pertanyaan pada QA Kejujuran').waitFor();
+    await saveNode('Tambah Pertanyaan pada QA Kejujuran', /^Pertanyaan/, 'QA Menyampaikan fakta');
+    await page.getByText('QA Menyampaikan fakta', { exact: false }).first().waitFor();
+    await open(builder(fixture.empty));
+    await page.locator('.assessment-builder-nav').filter({ hasText: 'QA Kejujuran' }).click();
+    await page.getByText('QA Menyampaikan fakta', { exact: false }).first().waitFor();
+    await button('Pratinjau').click();
+    await page.getByText('Sangat tidak setuju', { exact: true }).waitFor();
+    assert.ok(await page.locator('.assessment-builder-preview input[type=radio]').first().isDisabled());
+    await button('Tutup Pratinjau').click();
+    await button('Tutup Pratinjau').waitFor({ state: 'hidden' });
+    await checkLayout(2, 'desktop-editor');
+    console.log('PASS contextual creation, default Likert, saved draft reload and disabled preview');
+
+    await open(builder(fixture.large));
+    await page.locator('.assessment-builder-nav').filter({ hasText: '10. Dimensi 10' }).click();
+    await page.locator('.assessment-builder-nav').filter({ hasText: /^Indikator 3$/ }).last().click();
+    await page.getByText('Pertanyaan 100', { exact: false }).first().waitFor();
+    await checkLayout(2, 'desktop-large-instrument');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkLayout(1, 'mobile-large-instrument');
+    assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
+    console.log('PASS 10 dimensions / 30 indicators / 100 questions on desktop and mobile');
+} catch (error) {
+    await page.screenshot({ path: path.join(screenshots, 'failure.png'), fullPage: true }).catch(() => {});
+    throw error;
+} finally {
+    await browser.close();
+}
