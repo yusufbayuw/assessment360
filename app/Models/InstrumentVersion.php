@@ -6,6 +6,7 @@ use App\Services\Assessment\InstrumentDefinition;
 use App\Services\Assessment\PayloadChecksum;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class InstrumentVersion extends Model
 {
@@ -35,6 +36,11 @@ class InstrumentVersion extends Model
     public function instrumentTemplate(): BelongsTo
     {
         return $this->belongsTo(InstrumentTemplate::class);
+    }
+
+    public function builderDraft(): HasOne
+    {
+        return $this->hasOne(InstrumentBuilderDraft::class);
     }
 
     public function freeze(): void

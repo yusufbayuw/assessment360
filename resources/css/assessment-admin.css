@@ -40,3 +40,20 @@
 .fi-body :is(.fi-ta-ctn, .fi-wi-stats-overview-stat, .fi-section) { border-radius: .95rem; }
 .fi-body .fi-ta-header-cell { font-size: .79rem; }
 .fi-body .fi-simple-main { border-radius: 1.25rem; box-shadow: 0 14px 50px #142f2622; }
+
+
+/* The builder's two-pane layout stays usable without a separate frontend framework. */
+.assessment-builder-layout { display: grid; gap: 1.25rem; align-items: start; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1280px) {
+    .assessment-builder-layout { grid-template-columns: minmax(17rem, 1fr) minmax(0, 2fr); }
+}
+.assessment-builder-nav { flex: 1; min-width: 0; padding: .45rem .55rem; border-radius: .45rem; text-align: left; overflow-wrap: anywhere; color: var(--assessment-ink); }
+.assessment-builder-nav:hover, .assessment-builder-selected { background: var(--assessment-tint); }
+.assessment-builder-selected { font-weight: 700; box-shadow: inset 3px 0 var(--assessment-muted); }
+.assessment-builder-preview .assessment-question { border: 1px solid var(--assessment-border); border-radius: .5rem; padding: .75rem; }
+.assessment-builder-preview .assessment-question legend { font-weight: 600; padding: 0 .25rem; }
+.assessment-builder-preview .assessment-question p, .assessment-builder-preview .assessment-question small { color: var(--assessment-muted); font-size: .875rem; }
+.assessment-builder-preview .question-control { display: grid; gap: .5rem; margin: .75rem 0; }
+.assessment-builder-preview .rating-options { display: flex; flex-wrap: wrap; gap: .6rem; }
+.assessment-builder-preview .portal-option { display: inline-flex; gap: .4rem; align-items: center; }
+.assessment-builder-preview :is(input[type=text],input[type=number],textarea,select) { width: 100%; border: 1px solid var(--assessment-border); border-radius: .4rem; padding: .5rem; }
