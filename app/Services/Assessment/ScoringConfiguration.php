@@ -20,14 +20,14 @@ class ScoringConfiguration
             'categories.*.instrument_version_id' => ['nullable', 'integer', 'exists:instrument_versions,id'],
         ])->validate();
 
-        $categories = ReviewerCategory::whereKey(array_column($data['categories'], 'reviewer_category_id'))->get()->keyBy('id');
+        $categories = ReviewerCategory::whereKey(array_column($data['categories'], 'reviewer_category_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $snapshot = [];
         $total = 0;
         $selfCount = 0;
         foreach ($data['categories'] as $item) {
             $category = $categories[$item['reviewer_category_id']];
             $weight = (float) $item['weight'];
-            if (! $category->active || ($category->is_self && ($weight !== 0.0 || ++$selfCount > 1))) {
+            if ($category === null || ! $category->active || ($category->is_self && ($weight !== 0.0 || ++$selfCount > 1))) {
                 throw ValidationException::withMessages(['categories' => 'Kategori harus aktif. Satu kategori penilaian diri diperbolehkan dengan bobot nol.']);
             }
             if (! $category->is_self && $item['minimum'] < 3) {

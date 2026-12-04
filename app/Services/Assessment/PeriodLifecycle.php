@@ -160,6 +160,8 @@ class PeriodLifecycle
                     'unit' => $employee->organizationalUnit->name,
                     'position' => $employee->position->name,
                     'supervisor_id' => $employee->supervisor_id,
+                    'position_parent_id' => $employee->position->parent_id,
+                    'unit_parent_id' => $employee->organizationalUnit->parent_id,
                 ],
                 'frozen_configuration' => $configurations[$employee->id],
             ]);
