@@ -31,8 +31,8 @@
             <x-filament::section heading="Pratinjau dari sisi penilai" description="Pratinjau menggunakan komponen pertanyaan yang sama dengan portal penilai.">
                 <div class="assessment-builder-section-body">
                     <div class="assessment-builder-actions">
-                    <x-filament::button color="gray" size="sm" wire:click="togglePreview">Tutup Pratinjau</x-filament::button>
-                </div>
+                        <x-filament::button color="gray" size="sm" wire:click="togglePreview">Tutup Pratinjau</x-filament::button>
+                    </div>
                     @include('filament.instrument-preview', ['definition' => \App\Services\Assessment\InstrumentBuilderState::definition($this->builderState), 'title' => $draft->instrumentTemplate->name.' · Draf'])
                 </div>
             </x-filament::section>
@@ -42,36 +42,36 @@
             <x-filament::section heading="Mulai dari Excel (opsional)" description="Gunakan templat untuk membuat beberapa bagian sekaligus. Ganti baris contoh sebelum mengimpor. Impor tidak menimpa instrumen yang sudah ada.">
                 <div class="assessment-builder-section-body">
                     <details class="assessment-builder-help">
-                    <summary>Petunjuk mengisi Excel</summary>
-                    <p>Satu baris untuk satu pertanyaan. Gunakan nama dimensi dan indikator yang sama untuk mengelompokkan pertanyaan. Kosongkan seluruh bobot dalam kelompok untuk mode otomatis, atau isi semuanya dengan total 100%. Teks/tidak aktif berbobot nol. Opsi: Label=skor|Label=skor; Likert kosong memakai skala 1–5. Gunakan Ya/Tidak pada kolom pilihan biner. Jenis jawaban: likert, numeric, single_choice, multiple_choice, short_text, long_text, yes_no.</p>
-                </details>
-                <div class="assessment-builder-actions">
-                    <x-filament::button color="gray" tag="a" :href="route('admin.import-template', 'instruments')">Unduh Templat Excel</x-filament::button>
-                    <x-filament::button color="gray" wire:click="mountAction('importInstrument')" wire:loading.attr="disabled">Impor Excel</x-filament::button>
-                </div>
-                @if ($this->importState !== null)
-                    @php($importCounts = \App\Services\Assessment\InstrumentBuilderState::counts($this->importState))
-                    <div class="assessment-builder-stack">
-                        <p class="font-medium">Pratinjau: {{ $importCounts['dimensions'] }} dimensi, {{ $importCounts['indicators'] }} indikator, {{ $importCounts['questions'] }} pertanyaan</p>
-                        @foreach ($this->importState['dimensions'] as $importDimension)
-                            <details class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                                <summary class="cursor-pointer font-medium">{{ $importDimension['label'] }} ({{ $importDimension['weight'] }}%)</summary>
-                                @foreach ($importDimension['indicators'] as $importIndicator)
-                                    <p class="mt-2 text-sm font-medium">{{ $importIndicator['label'] }} ({{ $importIndicator['weight'] }}%)</p>
-                                    <ul class="ml-4 list-disc text-sm">
-                                        @foreach ($importIndicator['questions'] as $importQuestion)
-                                            <li>{{ $importQuestion['label'] }} · {{ \App\Enums\QuestionType::from($importQuestion['type'])->label() }} · {{ $importQuestion['weight'] }}%</li>
-                                        @endforeach
-                                    </ul>
-                                @endforeach
-                            </details>
-                        @endforeach
-                        <div class="assessment-builder-actions">
-                            <x-filament::button wire:click="mountAction('confirmImport')" wire:loading.attr="disabled">Konfirmasi Impor</x-filament::button>
-                            <x-filament::button color="gray" wire:click="clearImport">Batal</x-filament::button>
-                        </div>
+                            <summary>Petunjuk mengisi Excel</summary>
+                            <p>Satu baris untuk satu pertanyaan. Gunakan nama dimensi dan indikator yang sama untuk mengelompokkan pertanyaan. Kosongkan seluruh bobot dalam kelompok untuk mode otomatis, atau isi semuanya dengan total 100%. Teks/tidak aktif berbobot nol. Opsi: Label=skor|Label=skor; Likert kosong memakai skala 1–5. Gunakan Ya/Tidak pada kolom pilihan biner. Jenis jawaban: likert, numeric, single_choice, multiple_choice, short_text, long_text, yes_no.</p>
+                    </details>
+                    <div class="assessment-builder-actions">
+                        <x-filament::button color="gray" tag="a" :href="route('admin.import-template', 'instruments')">Unduh Templat Excel</x-filament::button>
+                        <x-filament::button color="gray" wire:click="mountAction('importInstrument')" wire:loading.attr="disabled">Impor Excel</x-filament::button>
                     </div>
-                @endif
+                    @if ($this->importState !== null)
+                        @php($importCounts = \App\Services\Assessment\InstrumentBuilderState::counts($this->importState))
+                        <div class="assessment-builder-stack">
+                            <p class="font-medium">Pratinjau: {{ $importCounts['dimensions'] }} dimensi, {{ $importCounts['indicators'] }} indikator, {{ $importCounts['questions'] }} pertanyaan</p>
+                            @foreach ($this->importState['dimensions'] as $importDimension)
+                                <details class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                                    <summary class="cursor-pointer font-medium">{{ $importDimension['label'] }} ({{ $importDimension['weight'] }}%)</summary>
+                                    @foreach ($importDimension['indicators'] as $importIndicator)
+                                        <p class="mt-2 text-sm font-medium">{{ $importIndicator['label'] }} ({{ $importIndicator['weight'] }}%)</p>
+                                        <ul class="ml-4 list-disc text-sm">
+                                            @foreach ($importIndicator['questions'] as $importQuestion)
+                                                <li>{{ $importQuestion['label'] }} · {{ \App\Enums\QuestionType::from($importQuestion['type'])->label() }} · {{ $importQuestion['weight'] }}%</li>
+                                            @endforeach
+                                        </ul>
+                                    @endforeach
+                                </details>
+                            @endforeach
+                            <div class="assessment-builder-actions">
+                                <x-filament::button wire:click="mountAction('confirmImport')" wire:loading.attr="disabled">Konfirmasi Impor</x-filament::button>
+                                <x-filament::button color="gray" wire:click="clearImport">Batal</x-filament::button>
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </x-filament::section>
         @endif
