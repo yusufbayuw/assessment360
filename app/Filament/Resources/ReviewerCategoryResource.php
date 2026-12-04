@@ -15,6 +15,8 @@ class ReviewerCategoryResource extends MasterDataResource
 
     protected static ?string $modelLabel = 'Kategori Penilai';
 
+    protected static ?int $navigationSort = 40;
+
     protected static function fields(): array
     {
         return [
