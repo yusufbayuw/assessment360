@@ -20,6 +20,8 @@ class InstrumentTemplateResource extends Resource
 
     protected static ?string $modelLabel = 'Templat Instrumen';
 
+    protected static ?int $navigationSort = 110;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Persiapan Penilaian';
 
     public static function form(Schema $schema): Schema

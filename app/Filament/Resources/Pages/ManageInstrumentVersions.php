@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Pages;
 
 use App\Filament\Resources\InstrumentVersionResource;
+use App\Filament\Resources\ScoringPolicyResource;
 use App\Models\InstrumentBuilderDraft;
 use App\Models\InstrumentTemplate;
 use App\Models\InstrumentVersion;
@@ -44,6 +45,9 @@ class ManageInstrumentVersions extends ManageRecords
                     $draft = app(InstrumentBuilder::class)->get(Auth::guard('web')->user(), (int) $data['draft_id']);
                     $this->redirect(InstrumentVersionResource::getUrl('builder', ['draft' => $draft->id]));
                 }),
+            Action::make('scoringPolicies')->label('Template Pembobotan')->color('gray')->icon('heroicon-o-arrow-right')
+                ->visible(fn (): bool => ScoringPolicyResource::canAccess() && InstrumentVersion::query()->exists())
+                ->url(ScoringPolicyResource::getUrl()),
         ];
     }
 }

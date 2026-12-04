@@ -28,6 +28,8 @@ class UserResource extends Resource
 
     protected static string|\UnitEnum|null $navigationGroup = 'Sistem';
 
+    protected static ?int $navigationSort = 530;
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([

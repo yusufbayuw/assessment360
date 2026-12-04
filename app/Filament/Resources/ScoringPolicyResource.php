@@ -23,6 +23,8 @@ class ScoringPolicyResource extends Resource
 
     protected static ?string $modelLabel = 'Template Pembobotan';
 
+    protected static ?int $navigationSort = 130;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Persiapan Penilaian';
 
     public static function form(Schema $schema): Schema

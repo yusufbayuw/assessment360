@@ -28,6 +28,7 @@ use App\Filament\Resources\ReviewerAccountResource;
 use App\Filament\Resources\ReviewerCategoryResource;
 use App\Filament\Resources\ScoringPolicyResource;
 use App\Filament\Resources\UserResource;
+use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\ReviewerAccount;
@@ -35,10 +36,13 @@ use App\Models\User;
 use App\Services\Assessment\CompletionMonitoring;
 use App\Services\Assessment\ReviewerCredentials;
 use Database\Seeders\AssessmentDemoSeeder;
+use DOMDocument;
+use DOMXPath;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class NativeAdminPagesTest extends TestCase
@@ -184,6 +188,106 @@ class NativeAdminPagesTest extends TestCase
                 $this->assertSame(in_array($role, $allowed, true) ? 200 : 403, $response->getStatusCode(), $role->value.': '.$page);
             }
         }
+    }
+
+    public static function sidebarRoles(): array
+    {
+        return [
+            'super admin' => [AdminRole::SuperAdministrator],
+            'SDM' => [AdminRole::HumanResources],
+            'analyst' => [AdminRole::Analyst],
+            'monitor' => [AdminRole::Monitor],
+            'SDM with only master enabled' => [AdminRole::HumanResources, true],
+        ];
+    }
+
+    #[DataProvider('sidebarRoles')]
+    public function test_sidebar_follows_workflow_and_respects_role_and_module_permissions(AdminRole $role, bool $masterOnly = false): void
+    {
+        $this->seed(AssessmentDemoSeeder::class);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $admin = AdminRole::SuperAdministrator;
+        $hr = AdminRole::HumanResources;
+        $analyst = AdminRole::Analyst;
+        $monitor = AdminRole::Monitor;
+        $all = [$admin, $hr, $analyst, $monitor];
+        $operators = [$admin, $hr];
+        $results = [$admin, $hr, $analyst];
+        $ordered = [
+            OrganizationalUnitResource::class => $all,
+            PositionResource::class => $all,
+            EmployeeResource::class => $all,
+            ReviewerCategoryResource::class => $all,
+            InstrumentTemplateResource::class => $operators,
+            InstrumentVersionResource::class => $operators,
+            ScoringPolicyResource::class => $operators,
+            AssessmentPeriodResource::class => $operators,
+            IssueReviewerAccounts::class => [$hr],
+            ReviewerAccountResource::class => $operators,
+            MapReviewers::class => [$hr],
+            CompletionProgress::class => [$admin, $hr, $monitor],
+            ProcessResults::class => $operators,
+            AggregateResultResource::class => $results,
+            UnitAnalytics::class => $results,
+            DevelopmentPlanResource::class => $operators,
+            ReportFiles::class => $all,
+            ImportData::class => $operators,
+            Settings::class => [$admin],
+            RolePermissions::class => [$admin],
+            UserResource::class => [$admin],
+            DocumentTemplateResource::class => [$admin],
+            AuditEntryResource::class => [$admin],
+        ];
+
+        $paths = [];
+        foreach ($ordered as $page => $roles) {
+            $paths[$page] = parse_url($page::getUrl(panel: 'admin'), PHP_URL_PATH);
+        }
+
+        // Filament's NavigationManager is request-scoped. Each dataset receives a
+        // fresh Laravel application, rather than reusing mounted navigation after
+        // switching users inside one feature-test application instance.
+        if ($masterOnly) {
+            ApplicationSetting::updateOrCreate(['id' => 1], ['enabled_modules' => ['master']]);
+        }
+        $user = User::factory()->create(['role' => $role, 'active' => true]);
+        $response = $this->actingAs($user, 'web')->get('/admin')->assertOk();
+        $visible = $this->sidebarPaths($response->getContent(), $paths);
+        if ($masterOnly) {
+            foreach ([InstrumentVersionResource::class, AssessmentPeriodResource::class, IssueReviewerAccounts::class, ReviewerAccountResource::class, MapReviewers::class, CompletionProgress::class, ProcessResults::class, AggregateResultResource::class, Settings::class, UserResource::class] as $page) {
+                $this->assertNotContains($paths[$page], $visible);
+            }
+            $this->assertContains($paths[OrganizationalUnitResource::class], $visible);
+            $this->assertContains($paths[ImportData::class], $visible);
+
+            return;
+        }
+
+        $expected = [];
+        foreach ($ordered as $page => $roles) {
+            if (in_array($role, $roles, true)) {
+                $expected[] = $paths[$page];
+            }
+        }
+        $this->assertSame($expected, $visible, $role->value);
+    }
+
+    private function sidebarPaths(string $html, array $knownPaths): array
+    {
+        $document = new DOMDocument;
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $navigation = $xpath->query('(//*[contains(concat(" ", normalize-space(@class), " "), " fi-sidebar-nav ")])[1]//a[@href]');
+        $this->assertGreaterThan(0, $navigation->length, 'Sidebar navigation is missing.');
+        $paths = [];
+        foreach ($navigation as $link) {
+            $path = parse_url($link->getAttribute('href'), PHP_URL_PATH);
+            if (in_array($path, $knownPaths, true)) {
+                $paths[] = $path;
+            }
+        }
+
+        return $paths;
     }
 
     public function test_only_hr_can_see_named_reviewer_recipient(): void

@@ -18,6 +18,8 @@ class EmployeeResource extends MasterDataResource
 
     protected static ?string $modelLabel = 'Pegawai';
 
+    protected static ?int $navigationSort = 30;
+
     protected static ?string $pluralModelLabel = 'Pegawai';
 
     protected static function fields(): array

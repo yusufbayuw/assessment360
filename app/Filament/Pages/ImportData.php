@@ -34,7 +34,9 @@ class ImportData extends Page implements HasTable
 
     protected static ?string $title = 'Impor Excel';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
+    protected static string|\UnitEnum|null $navigationGroup = 'Alat Bantu';
+
+    protected static ?int $navigationSort = 410;
 
     protected string $view = 'filament.pages.import-data';
 
@@ -60,7 +62,11 @@ class ImportData extends Page implements HasTable
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->form->fill();
+        $kind = request()->query('kind');
+        $kind = is_string($kind) && array_key_exists($kind, static::types()) ? $kind : null;
+        $period = $kind === 'assignments' ? AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
+            ->where('ends_at', '>', now())->find(request()->integer('period')) : null;
+        $this->form->fill(['kind' => $kind, 'period' => $period?->id]);
     }
 
     public function form(Schema $schema): Schema

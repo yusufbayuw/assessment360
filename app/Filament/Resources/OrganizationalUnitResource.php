@@ -15,6 +15,8 @@ class OrganizationalUnitResource extends MasterDataResource
 
     protected static ?string $modelLabel = 'Unit Organisasi';
 
+    protected static ?int $navigationSort = 10;
+
     protected static function fields(): array
     {
         return [

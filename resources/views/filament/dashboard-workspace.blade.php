@@ -3,6 +3,7 @@
     $shortcuts = collect([
         ['page' => \App\Filament\Resources\InstrumentVersionResource::class, 'title' => 'Versi Instrumen', 'detail' => 'Susun dimensi, indikator, dan pertanyaan.', 'icon' => 'heroicon-o-rectangle-stack'],
         ['page' => \App\Filament\Resources\AssessmentPeriodResource::class, 'title' => 'Periode Penilaian', 'detail' => 'Atur peserta, instrumen, dan jadwal.', 'icon' => 'heroicon-o-calendar-days'],
+        ['page' => \App\Filament\Pages\IssueReviewerAccounts::class, 'title' => 'Penerbitan Akun & Surat', 'detail' => 'Terbitkan akun penilai dan surat penugasan rahasia.', 'icon' => 'heroicon-o-user-plus'],
         ['page' => \App\Filament\Pages\MapReviewers::class, 'title' => 'Mapping Penilai', 'detail' => 'Hubungkan akun penilai dengan pegawai.', 'icon' => 'heroicon-o-user-group'],
         ['page' => \App\Filament\Pages\CompletionProgress::class, 'title' => 'Monitoring Pengisian', 'detail' => 'Lihat progres dan penugasan yang masih terbuka.', 'icon' => 'heroicon-o-chart-bar'],
     ])->filter(fn (array $shortcut): bool => $shortcut['page']::canAccess());

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\PeriodStatus;
+use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Resources\Pages\ConfigureParticipants;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
 use App\Models\ApplicationSetting;
@@ -39,6 +40,8 @@ class AssessmentPeriodResource extends Resource
     protected static ?string $model = AssessmentPeriod::class;
 
     protected static ?string $modelLabel = 'Periode Penilaian';
+
+    protected static ?int $navigationSort = 140;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Persiapan Penilaian';
 
@@ -138,6 +141,10 @@ class AssessmentPeriodResource extends Resource
                 ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
                 ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
                 ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
+            Action::make('issueReviewers')->label('Terbitkan Akun Penilai')->icon('heroicon-o-user-plus')
+                ->visible(fn (AssessmentPeriod $record): bool => IssueReviewerAccounts::canAccess()
+                    && in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->ends_at > now())
+                ->url(fn (AssessmentPeriod $record): string => IssueReviewerAccounts::getUrl(['period' => $record->id])),
             Action::make('extend')->label('Perpanjang / Buka Kembali')->authorize('transition')
                 ->visible(fn (AssessmentPeriod $record): bool => in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true))
                 ->schema([

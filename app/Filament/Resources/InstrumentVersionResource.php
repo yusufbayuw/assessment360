@@ -23,6 +23,8 @@ class InstrumentVersionResource extends Resource
 
     protected static ?string $modelLabel = 'Versi Instrumen';
 
+    protected static ?int $navigationSort = 120;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Persiapan Penilaian';
 
     public static function table(Table $table): Table

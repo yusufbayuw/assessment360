@@ -8,6 +8,7 @@ use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Services\Assessment\CompletionMonitoring;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -28,6 +29,8 @@ class CompletionProgress extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
 
+    protected static ?int $navigationSort = 240;
+
     protected string $view = 'filament.pages.completion-progress';
 
     public ?array $data = [];
@@ -43,6 +46,15 @@ class CompletionProgress extends Page implements HasTable
         $periods = $this->periods();
         $selection = request()->integer('period');
         $this->form->fill(['period_id' => isset($periods[$selection]) ? $selection : array_key_first($periods)]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('processResults')->label('Pengolahan Hasil')->color('gray')->icon('heroicon-o-arrow-right')
+                ->visible(fn (): bool => ProcessResults::canAccess() && in_array($this->selectedPeriod()?->status, [PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published], true))
+                ->url(fn (): string => ProcessResults::getUrl()),
+        ];
     }
 
     public function form(Schema $schema): Schema

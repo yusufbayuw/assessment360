@@ -28,6 +28,8 @@ class UnitAnalytics extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'Hasil dan Evaluasi';
 
+    protected static ?int $navigationSort = 330;
+
     protected string $view = 'filament.pages.unit-analytics';
 
     public ?array $data = [];

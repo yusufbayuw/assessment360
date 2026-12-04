@@ -29,6 +29,8 @@ class DevelopmentPlanResource extends Resource
 
     protected static string|\UnitEnum|null $navigationGroup = 'Hasil dan Evaluasi';
 
+    protected static ?int $navigationSort = 340;
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([

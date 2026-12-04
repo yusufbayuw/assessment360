@@ -4,7 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\PeriodStatus;
 use App\Enums\RecipientType;
-use App\Models\ApplicationSetting;
+use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\DocumentTemplate;
 use App\Models\Employee;
@@ -15,9 +15,11 @@ use Illuminate\Support\Str;
 
 class IssueReviewerAccounts extends Page
 {
-    protected static ?string $title = 'Surat Penugasan';
+    protected static ?string $title = 'Penerbitan Akun & Surat';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
+
+    protected static ?int $navigationSort = 210;
 
     protected string $view = 'filament.pages.issue-reviewer-accounts';
 
@@ -44,7 +46,7 @@ class IssueReviewerAccounts extends Page
             'employees' => Employee::where('active', true)->orderBy('full_name')->get(['id', 'full_name', 'employee_number']),
             'templates' => DocumentTemplate::orderBy('name')->pluck('name', 'id'),
             'types' => RecipientType::cases(),
-            'canMap' => ApplicationSetting::enabled('assignments'),
+            'canMap' => Gate::allows('create', AssessmentAssignment::class),
             'requestId' => (string) Str::uuid(),
         ];
     }

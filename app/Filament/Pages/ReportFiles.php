@@ -32,6 +32,8 @@ class ReportFiles extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'Hasil dan Evaluasi';
 
+    protected static ?int $navigationSort = 350;
+
     protected string $view = 'filament.pages.report-files';
 
     public ?array $data = [];

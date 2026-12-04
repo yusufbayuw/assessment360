@@ -21,6 +21,8 @@ class RolePermissions extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'Sistem';
 
+    protected static ?int $navigationSort = 520;
+
     protected string $view = 'filament.pages.role-permissions';
 
     public static function canAccess(): bool

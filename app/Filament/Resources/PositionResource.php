@@ -15,6 +15,8 @@ class PositionResource extends MasterDataResource
 
     protected static ?string $modelLabel = 'Jabatan';
 
+    protected static ?int $navigationSort = 20;
+
     protected static function fields(): array
     {
         return [
