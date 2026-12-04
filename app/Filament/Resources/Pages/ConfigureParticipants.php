@@ -94,7 +94,8 @@ class ConfigureParticipants extends Page implements HasTable
             return $this->frozenTable($table, $period);
         }
         $eligible = app(ParticipantPlans::class)->eligible($period)->select('employees.id');
-        $query = Employee::query()->with(['organizationalUnit', 'position',
+        $query = Employee::query()->with([
+            'organizationalUnit', 'position',
             'participantPlans' => fn ($query) => $query->where('assessment_period_id', $period->id),
         ]);
         $query->where(fn (Builder $query) => $query->whereIn('employees.id', $eligible)
@@ -130,7 +131,6 @@ class ConfigureParticipants extends Page implements HasTable
                     ->visible(fn (Employee $record): bool => $this->editable() && $record->participantPlans->isNotEmpty())
                     ->requiresConfirmation()->modalDescription('Hapus override peserta. Jika tidak ada template default, peserta perlu dikonfigurasi ulang.')
                     ->action(fn (Employee $record) => $this->resetPlans([$record->id])),
-
             ])->toolbarActions([
                 BulkAction::make('configureSelected')->label('Terapkan konfigurasi')->icon('heroicon-o-adjustments-horizontal')
                     ->visible(fn (): bool => $this->editable())

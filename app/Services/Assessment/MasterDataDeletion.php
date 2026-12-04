@@ -2,7 +2,6 @@
 
 namespace App\Services\Assessment;
 
-use App\Models\AuditEntry;
 use App\Models\Employee;
 use App\Models\MasterRecord;
 use App\Models\OrganizationalUnit;
@@ -109,8 +108,7 @@ class MasterDataDeletion
             $fresh = $record->newQuery()->lockForUpdate()->findOrFail($record->getKey());
             Gate::forUser($actor)->authorize('delete', $fresh);
             $this->assertDeletable($fresh, true);
-            AuditEntry::record('master.deleted', $fresh, $actor);
-            $fresh->delete();
+            $fresh->deleteAs($actor);
         }, 3);
     }
 

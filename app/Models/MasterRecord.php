@@ -5,11 +5,14 @@ namespace App\Models;
 use App\Services\Assessment\MasterDataDeletion;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 abstract class MasterRecord extends Model
 {
     protected $attributes = ['active' => true];
+
+    private ?User $deletionActor = null;
 
     protected function casts(): array
     {
@@ -20,7 +23,22 @@ abstract class MasterRecord extends Model
     {
         static::created(fn (self $record) => AuditEntry::record('master.created', $record, Auth::guard('web')->user()));
         static::updated(fn (self $record) => AuditEntry::record('master.updated', $record, Auth::guard('web')->user()));
-        static::deleting(fn (self $record) => app(MasterDataDeletion::class)->assertDeletable($record));
+        static::deleting(function (self $record): void {
+            $actor = $record->deletionActor ?? Auth::guard('web')->user();
+            Gate::forUser($actor)->authorize('delete', $record);
+            app(MasterDataDeletion::class)->assertDeletable($record);
+            AuditEntry::record('master.deleted', $record, $actor);
+        });
+    }
+
+    public function deleteAs(User $actor): void
+    {
+        $this->deletionActor = $actor;
+        try {
+            $this->delete();
+        } finally {
+            $this->deletionActor = null;
+        }
     }
 
     protected function validateActiveReference(string $field, string $model): void
