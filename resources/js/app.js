@@ -1,3 +1,5 @@
+import './question-controls.js';
+
 const passwordToggle = document.querySelector('[data-password-toggle]');
 
 if (passwordToggle) {
@@ -23,17 +25,6 @@ if (form) {
     let inFlight = false;
     let dirty = false;
     let conflicted = false;
-
-    const updateNotApplicable = (question) => {
-        const disabled = question.querySelector('[data-not-applicable]')?.checked ?? false;
-        for (const input of question.querySelectorAll('.question-control input, .question-control textarea, .question-control select')) {
-            input.disabled = disabled;
-        }
-    };
-
-    for (const question of form.querySelectorAll('[data-question]')) {
-        updateNotApplicable(question);
-    }
 
     const collect = () => {
         const answers = Object.create(null);
@@ -66,6 +57,11 @@ if (form) {
 
     const save = async () => {
         if (!dirty || inFlight || conflicted) return;
+        if ([...form.querySelectorAll('[data-number-input]')].some(input => !input.matches(':disabled') && !input.validity.valid)) {
+            dirty = false;
+            setSaveStatus('Periksa rentang nilai sebelum menyimpan draf.', 'error');
+            return;
+        }
         dirty = false;
         inFlight = true;
         setSaveStatus('Menyimpan draf…');
@@ -104,8 +100,6 @@ if (form) {
 
     form.addEventListener('input', (event) => {
         if (conflicted) return;
-        const question = event.target.closest('[data-question]');
-        if (question) updateNotApplicable(question);
         updateProgress(collect());
 
         dirty = true;

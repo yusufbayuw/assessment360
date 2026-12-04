@@ -1,11 +1,13 @@
 @php
     $definition = $definition ?? $version->definition;
     $title = $title ?? $version->instrumentTemplate->name.' · Versi '.$version->version;
+    $previewPrefix = 'simulation-'.\Illuminate\Support\Str::uuid();
 @endphp
-<div class="space-y-5">
+<div class="assessment-preview-shell" data-question-preview>
     <p class="font-semibold">{{ $title }}</p>
-    <p class="text-sm text-gray-500">Simulasi pertanyaan aktif. Tidak ada jawaban yang disimpan atau penugasan yang dibuat.</p>
-    <fieldset disabled class="space-y-4">
+    <p class="text-sm text-gray-500">Simulasi interaktif pertanyaan aktif. Coba isi jawaban seperti penilai. Tidak ada respons yang disimpan atau penugasan yang dibuat.</p>
+    <x-filament::button type="button" color="gray" icon="heroicon-o-arrow-path" data-preview-reset>Reset simulasi</x-filament::button>
+    <div class="assessment-preview-sections">
         @foreach ($definition as $dimension)
             @continue(!collect($dimension['indicators'])->contains(fn (array $indicator): bool => collect($indicator['questions'])->contains('active', true)))
             <x-filament::section :heading="$dimension['label']">
@@ -15,11 +17,11 @@
                         <h3 class="font-semibold">{{ $indicator['label'] }}</h3>
                         @foreach ($indicator['questions'] as $question)
                             @continue(! $question['active'])
-                            @include('reviewer.question', ['question' => $question, 'value' => null])
+                            @include('reviewer.question', ['question' => $question, 'value' => null, 'previewPrefix' => $previewPrefix])
                         @endforeach
                     @endforeach
                 </div>
             </x-filament::section>
         @endforeach
-    </fieldset>
+    </div>
 </div>
