@@ -5,11 +5,15 @@ namespace Tests\Feature;
 use App\Enums\AdminRole;
 use App\Enums\PeriodStatus;
 use App\Enums\ResultStatus;
+use App\Filament\Pages\ImportData;
+use App\Filament\Pages\IssueReviewerAccounts;
+use App\Filament\Pages\MapReviewers;
 use App\Filament\Resources\AssessmentPeriodResource;
 use App\Filament\Resources\Pages\ConfigureParticipants;
 use App\Models\AggregateResult;
 use App\Models\Employee;
 use App\Models\OrganizationalUnit;
+use App\Models\ReviewerAccount;
 use App\Models\ReviewerCategory;
 use App\Models\User;
 use App\Services\Assessment\AssignmentMapping;
@@ -178,6 +182,57 @@ class ParticipantConfigurationTest extends TestCase
         $child->update(['active' => false]);
         $this->assertSame([$scenario->employee->id], $plans->eligible($period)->pluck('id')->all());
         $this->assertSame($child->id, $second->fresh()->organizational_unit_id);
+    }
+
+    public function test_direct_issuance_accepts_participant_categories_without_default_template_and_rejects_incompatible_targets(): void
+    {
+        $scenario = new AssessmentScenario;
+        $second = Employee::factory()->create([
+            'position_id' => $scenario->employee->position_id,
+            'organizational_unit_id' => $scenario->employee->organizational_unit_id,
+        ]);
+        $other = ReviewerCategory::factory()->create(['code' => 'EXTERNAL', 'name' => 'Layanan Khusus QA']);
+        $period = $scenario->period;
+        $period->update(['scoring_policy_id' => null, 'scope_employee_ids' => [$scenario->employee->id, $second->id]]);
+        $plans = app(ParticipantPlans::class);
+        $plans->save($scenario->hr, $period->id, [$scenario->employee->id], [
+            'missing_policy' => 'strict',
+            'categories' => [$this->category($scenario->category->id, 100, $scenario->version->id)],
+        ]);
+        $plans->save($scenario->hr, $period->id, [$second->id], [
+            'missing_policy' => 'strict',
+            'categories' => [$this->category($other->id, 100, $scenario->version->id)],
+        ]);
+        app(PeriodLifecycle::class)->schedule($scenario->hr, $period->id);
+        app(PeriodLifecycle::class)->advance($period->id);
+        $period->refresh();
+        $a = $period->participants()->where('employee_id', $scenario->employee->id)->firstOrFail();
+        $b = $period->participants()->where('employee_id', $second->id)->firstOrFail();
+        $this->assertSame([], $period->frozen_scoring_policy['categories']);
+
+        $this->actingAs($scenario->hr, 'web');
+        $url = IssueReviewerAccounts::getUrl(['period' => $period->id], panel: 'admin');
+        $this->get($url)->assertOk()->assertSee('Layanan Khusus QA')
+            ->assertSee('data-categories="'.$other->id.'"', false);
+        $payload = [
+            'period_id' => $period->id, 'type' => 'external_unidentified', 'quantity' => 1,
+            'category_id' => $other->id, 'request_id' => (string) Str::uuid(),
+        ];
+        $this->from($url)->post(route('admin.letters.issue'), $payload + ['participant_ids' => [$a->id]])
+            ->assertRedirect($url)->assertSessionHasErrors('rows');
+        $this->assertDatabaseCount('reviewer_accounts', 0);
+        $this->assertDatabaseCount('assessment_assignments', 0);
+
+        $payload['request_id'] = (string) Str::uuid();
+        $this->post(route('admin.letters.issue'), $payload + ['participant_ids' => [$b->id]])
+            ->assertOk()->assertDownload('surat-penugasan-rahasia.pdf');
+        $this->assertDatabaseHas('assessment_assignments', ['period_employee_id' => $b->id, 'reviewer_category_id' => $other->id]);
+        $reviewer = ReviewerAccount::firstOrFail();
+        $this->get(MapReviewers::getUrl(['period' => $period->id, 'reviewer' => $reviewer->id], panel: 'admin'))->assertOk();
+        $this->get(ImportData::getUrl(['kind' => 'assignments', 'period' => $period->id], panel: 'admin'))->assertOk();
+        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
+        $this->actingAs($admin)->get($url)->assertForbidden();
+        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertForbidden();
     }
 
     private function category(int $id, int $weight, int $version): array
