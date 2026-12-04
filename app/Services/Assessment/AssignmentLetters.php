@@ -26,7 +26,7 @@ class AssignmentLetters
             $account = $entry['account']->loadMissing(['recipient.employee', 'period', 'assignments.participant']);
             $period = $account->period;
             $deadline = $account->expires_at?->lessThan($period->ends_at) ? $account->expires_at : $period->ends_at;
-            $employees = $account->assignments->map(fn ($assignment): string => $assignment->participant->identity_snapshot['name'].' — '.$period->frozen_scoring_policy['categories'][$assignment->reviewer_category_id]['name'])->all();
+            $employees = $account->assignments->map(fn ($assignment): string => $assignment->participant->identity_snapshot['name'].' — '.$assignment->participant->scoringConfiguration($period)['categories'][$assignment->reviewer_category_id]['name'])->all();
             $values = [
                 'organization' => $settings->organization_name,
                 'application' => $settings->application_name,

@@ -3,15 +3,19 @@
 namespace App\Filament\Resources;
 
 use App\Models\MasterRecord;
+use App\Services\Assessment\MasterDataDeletion;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -33,7 +37,19 @@ abstract class MasterDataResource extends Resource
         return $table
             ->columns([...static::columns(), IconColumn::make('active')->label('Aktif')->boolean()->sortable()])
             ->filters([TernaryFilter::make('active')->label('Aktif')])
-            ->recordActions([EditAction::make()->databaseTransaction()])
+            ->recordActions([
+                EditAction::make()->databaseTransaction(),
+                Action::make('deleteMaster')->label('Hapus Permanen')->color('danger')->icon('heroicon-o-trash')
+                    ->authorize('delete')->visible(fn (MasterRecord $record): bool => Gate::allows('delete', $record))
+                    ->requiresConfirmation()->modalHeading('Periksa penghapusan permanen')
+                    ->modalDescription('Penghapusan hanya dapat dilakukan jika data nonaktif dan tidak digunakan oleh relasi lain. Histori dan audit tidak dihapus.')
+                    ->modalContent(fn (MasterRecord $record) => view('filament.master-delete-blockers', ['blockers' => app(MasterDataDeletion::class)->blockers($record)]))
+                    ->modalSubmitAction(fn (Action $action, MasterRecord $record) => app(MasterDataDeletion::class)->blockers($record) === [] ? $action->label('Hapus Permanen') : false)
+                    ->action(function (MasterRecord $record): void {
+                        app(MasterDataDeletion::class)->delete(Auth::guard('web')->user(), $record);
+                        Notification::make()->success()->title('Data master dihapus')->send();
+                    }),
+            ])
             ->toolbarActions([
                 BulkAction::make('deactivate')->label('Nonaktifkan')->requiresConfirmation()
                     ->visible(fn (): bool => static::canCreate())

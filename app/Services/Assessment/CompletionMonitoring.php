@@ -26,8 +26,8 @@ class CompletionMonitoring
         $total = (int) $counts->sum();
         $complete = (int) ($counts[$completeStatus] ?? 0);
         $participants = $period->participants()->count();
-        $categories = $period->frozen_scoring_policy['categories'] ?? [];
-        $units = $period->participants()->get(['id', 'organizational_unit_id', 'identity_snapshot'])->groupBy('organizational_unit_id');
+        $categories = $period->frozenCategories();
+        $units = $period->participants()->get(['id', 'organizational_unit_id', 'identity_snapshot', 'frozen_configuration'])->groupBy('organizational_unit_id');
         $byUnit = (clone $base)->join('period_employees', 'period_employees.id', '=', 'assessment_assignments.period_employee_id')
             ->selectRaw('period_employees.organizational_unit_id, assessment_assignments.status, count(*) as count')
             ->groupBy('period_employees.organizational_unit_id', 'assessment_assignments.status')->get()->groupBy('organizational_unit_id');
@@ -35,11 +35,13 @@ class CompletionMonitoring
             ->groupBy('reviewer_category_id', 'status')->get()->groupBy('reviewer_category_id');
         $completeByTeam = (clone $base)->where('status', $completeStatus)
             ->selectRaw('period_employee_id, reviewer_category_id, count(*) as count')->groupBy('period_employee_id', 'reviewer_category_id')->get();
-        $insufficient = $participants * count(array_filter($categories, fn (array $item): bool => $item['weight'] > 0));
-        foreach ($completeByTeam as $cohort) {
-            $category = $categories[$cohort->reviewer_category_id];
-            if ($category['weight'] > 0 && $cohort->count >= $category['minimum']) {
-                $insufficient--;
+        $insufficient = 0;
+        $completed = $completeByTeam->keyBy(fn ($row): string => $row->period_employee_id.':'.$row->reviewer_category_id);
+        foreach ($units->flatten(1) as $participant) {
+            foreach ($participant->scoringConfiguration($period)['categories'] as $id => $category) {
+                if ($category['weight'] > 0 && ($completed->get($participant->id.':'.$id)?->count ?? 0) < $category['minimum']) {
+                    $insufficient++;
+                }
             }
         }
 

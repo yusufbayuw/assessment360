@@ -24,7 +24,7 @@ class MasterSpreadsheet
 
     private const array MAPPINGS = [
         'units' => [OrganizationalUnit::class, 'code', ['code' => 'kode', 'name' => 'nama', 'type' => 'jenis', 'parent_id' => 'kode_induk', 'active' => 'aktif']],
-        'positions' => [Position::class, 'code', ['code' => 'kode', 'name' => 'nama', 'category' => 'kategori', 'level' => 'tingkat', 'active' => 'aktif']],
+        'positions' => [Position::class, 'code', ['code' => 'kode', 'name' => 'nama', 'category' => 'kategori', 'level' => 'tingkat', 'parent_id' => 'kode_induk', 'active' => 'aktif']],
         'employees' => [Employee::class, 'employee_number', [
             'employee_number' => 'nomor_pegawai', 'full_name' => 'nama_lengkap', 'organizational_unit_id' => 'kode_unit',
             'position_id' => 'kode_jabatan', 'supervisor_id' => 'nomor_atasan', 'employment_status' => 'status_kepegawaian', 'active' => 'aktif',
@@ -40,6 +40,15 @@ class MasterSpreadsheet
     public function headers(string $type): array
     {
         return array_values($this->config($type)[2]);
+    }
+
+    public function optionalHeaders(string $type): array
+    {
+        return match ($type) {
+            'positions' => ['kode_induk', 'tingkat'],
+            'employees' => ['nomor_atasan'],
+            default => [],
+        };
     }
 
     public function preview(User $actor, string $type, array $rows): array
@@ -60,16 +69,16 @@ class MasterSpreadsheet
             $plan = $this->plan($type, $rows);
             $relationship = match ($type) {
                 'employees' => 'supervisor_id',
-                'units' => 'parent_id',
+                'units', 'positions' => 'parent_id',
                 default => null,
             };
             foreach ($plan as $entry) {
                 $attributes = $entry['attributes'];
-                if ($relationship !== null) {
-                    $attributes[$relationship] = null;
-                }
                 $code = $attributes[$key];
                 $existing = $records->get($code);
+                if ($relationship !== null && $entry['change_parent']) {
+                    $attributes[$relationship] = null;
+                }
                 if ($existing === null) {
                     $records[$code] = $model::create($attributes);
                 } else {
@@ -79,7 +88,7 @@ class MasterSpreadsheet
             }
             if ($relationship !== null) {
                 foreach ($plan as $entry) {
-                    if ($entry['parent'] !== null) {
+                    if ($entry['change_parent'] && $entry['parent'] !== null) {
                         $records[$entry['attributes'][$key]]->update([$relationship => $records[$entry['parent']]->id]);
                     }
                 }
@@ -95,7 +104,7 @@ class MasterSpreadsheet
         Gate::forUser($actor)->authorize('viewAny', $model);
         $relations = match ($type) {
             'employees' => ['organizationalUnit', 'position', 'supervisor'],
-            'units' => ['parent'],
+            'units', 'positions' => ['parent'],
             default => [],
         };
 
@@ -106,6 +115,7 @@ class MasterSpreadsheet
                     'position_id' => $record->position->code,
                     'supervisor_id' => $record->supervisor?->employee_number,
                     'parent_id' => $record->parent?->code,
+                    'level' => $record instanceof Position ? $record->hierarchyDepth() : $record->getAttribute($field),
                     'active', 'is_self' => $record->getAttribute($field) ? 'Ya' : 'Tidak',
                     default => $record->getAttribute($field),
                 };
@@ -116,29 +126,46 @@ class MasterSpreadsheet
     private function plan(string $type, array $rows): array
     {
         [$model, $key, $columns] = $this->config($type);
-        $existing = $model::pluck('id', $key);
+        $existingRecords = $model::get()->keyBy($key);
+        $existing = $existingRecords->pluck('id', $key);
+        $existingById = $existingRecords->keyBy('id');
         $known = array_fill_keys([...$existing->keys()->all(), ...array_column($rows, $columns[$key])], true);
-        $units = $type === 'employees' ? OrganizationalUnit::pluck('id', 'code') : collect();
-        $positions = $type === 'employees' ? Position::pluck('id', 'code') : collect();
+        $units = $type === 'employees' ? OrganizationalUnit::get()->keyBy('code') : collect();
+        $positions = $type === 'employees' ? Position::get()->keyBy('code') : collect();
+        $activeByCode = $existingRecords->pluck('active', $key)->all();
+        foreach ($rows as $row) {
+            $activeByCode[$row[$columns[$key]]] = $this->boolean($row['aktif'], $row['row'], 'aktif');
+        }
         $plan = [];
         $seen = [];
         foreach ($rows as $row) {
             $number = $row['row'];
             $attributes = [];
             $parent = null;
+            $changeParent = false;
+            $current = $existingRecords->get($row[$columns[$key]]);
             foreach ($columns as $field => $header) {
-                $value = $row[$header];
+                $value = $row[$header] ?? '';
                 switch ($field) {
                     case 'organizational_unit_id':
                     case 'position_id':
-                        $value = ($field === 'organizational_unit_id' ? $units : $positions)->get($value);
-                        $this->require($value !== null, $number, "Referensi {$header} tidak ditemukan.");
+                        $reference = ($field === 'organizational_unit_id' ? $units : $positions)->get($value);
+                        $this->require($reference !== null, $number, "Referensi {$header} tidak ditemukan.");
+                        $this->require($reference->active || (int) $current?->getAttribute($field) === (int) $reference->id, $number, "Referensi baru {$header} harus aktif.");
+                        $value = $reference->id;
                         break;
                     case 'supervisor_id':
                     case 'parent_id':
-                        $parent = $value === '' ? null : $value;
+                        $oldParent = $existingById->get($current?->getAttribute($field))?->getAttribute($key);
+                        $preserve = ! array_key_exists($header, $row) || ($field === 'supervisor_id' && $value === '');
+                        $parent = $preserve ? $oldParent : ($value === '' ? null : $value);
+                        $changeParent = $parent !== $oldParent;
                         $this->require($parent === null || isset($known[$parent]), $number, "Referensi {$header} tidak ditemukan.");
+                        $this->require(! $changeParent || $parent === null || ($activeByCode[$parent] ?? false), $number, "Referensi baru {$header} harus aktif.");
 
+                        continue 2;
+                    case 'level':
+                        // Position depth follows its parent chain, not the legacy spreadsheet value.
                         continue 2;
                     case 'active':
                     case 'is_self':
@@ -164,11 +191,11 @@ class MasterSpreadsheet
             $plan[] = [
                 'row' => $number, 'key' => $code, 'label' => $attributes['name'] ?? $attributes['full_name'],
                 'operation' => $existing->has($code) ? 'Perbarui' : 'Buat',
-                'attributes' => $attributes, 'parent' => $parent,
+                'attributes' => $attributes, 'parent' => $parent, 'change_parent' => $changeParent,
             ];
         }
 
-        if (in_array($type, ['units', 'employees'], true)) {
+        if (in_array($type, ['units', 'employees', 'positions'], true)) {
             $this->checkHierarchy($type, $plan);
         }
 
@@ -178,7 +205,7 @@ class MasterSpreadsheet
     private function checkHierarchy(string $type, array $plan): void
     {
         [$model, $key] = $this->config($type);
-        $foreignKey = $type === 'units' ? 'parent_id' : 'supervisor_id';
+        $foreignKey = $type === 'employees' ? 'supervisor_id' : 'parent_id';
         $records = $model::get(['id', $key, $foreignKey])->keyBy('id');
         $parents = [];
         foreach ($records as $record) {

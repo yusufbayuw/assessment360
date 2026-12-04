@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends MasterRecord
 {
@@ -14,7 +15,12 @@ class Employee extends MasterRecord
     protected static function booted(): void
     {
         parent::booted();
-        static::saving(fn (self $employee) => $employee->validateHierarchy('supervisor_id'));
+        static::saving(function (self $employee): void {
+            $employee->validateHierarchy('supervisor_id');
+            $employee->validateActiveReference('supervisor_id', self::class);
+            $employee->validateActiveReference('organizational_unit_id', OrganizationalUnit::class);
+            $employee->validateActiveReference('position_id', Position::class);
+        });
     }
 
     public function organizationalUnit(): BelongsTo
@@ -25,6 +31,11 @@ class Employee extends MasterRecord
     public function position(): BelongsTo
     {
         return $this->belongsTo(Position::class);
+    }
+
+    public function participantPlans(): HasMany
+    {
+        return $this->hasMany(ParticipantPlan::class);
     }
 
     public function supervisor(): BelongsTo

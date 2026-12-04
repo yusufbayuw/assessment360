@@ -17,16 +17,17 @@ class ScoringConfiguration
             'categories.*.reviewer_category_id' => ['required', 'integer', 'distinct', 'exists:reviewer_categories,id'],
             'categories.*.weight' => ['required', 'numeric', 'between:0,100'],
             'categories.*.minimum' => ['required', 'integer', 'between:1,1000'],
+            'categories.*.instrument_version_id' => ['nullable', 'integer', 'exists:instrument_versions,id'],
         ])->validate();
 
-        $categories = ReviewerCategory::whereKey(array_column($data['categories'], 'reviewer_category_id'))->get()->keyBy('id');
+        $categories = ReviewerCategory::whereKey(array_column($data['categories'], 'reviewer_category_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $snapshot = [];
         $total = 0;
         $selfCount = 0;
         foreach ($data['categories'] as $item) {
             $category = $categories[$item['reviewer_category_id']];
             $weight = (float) $item['weight'];
-            if (! $category->active || ($category->is_self && ($weight !== 0.0 || ++$selfCount > 1))) {
+            if ($category === null || ! $category->active || ($category->is_self && ($weight !== 0.0 || ++$selfCount > 1))) {
                 throw ValidationException::withMessages(['categories' => 'Kategori harus aktif. Satu kategori penilaian diri diperbolehkan dengan bobot nol.']);
             }
             if (! $category->is_self && $item['minimum'] < 3) {
@@ -41,6 +42,9 @@ class ScoringConfiguration
                 'weight' => $weight,
                 'minimum' => $category->is_self ? 1 : (int) $item['minimum'],
             ];
+            if (isset($item['instrument_version_id'])) {
+                $snapshot[(string) $category->id]['instrument_version_id'] = (int) $item['instrument_version_id'];
+            }
         }
         if (abs($total - 100) >= 0.00001) {
             throw ValidationException::withMessages(['categories' => 'Total bobot kategori harus 100.']);

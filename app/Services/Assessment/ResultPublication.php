@@ -6,6 +6,7 @@ use App\Enums\PeriodStatus;
 use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
+use App\Models\InstrumentVersion;
 use App\Models\PeriodEmployee;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -26,15 +27,21 @@ class ResultPublication
             $this->transition($period, PeriodStatus::Processing, $actor);
 
             $rules = $period->instrumentRules()->with('version')->get()->keyBy(fn ($rule): string => $rule->position_id.':'.$rule->reviewer_category_id);
-            foreach ($rules as $rule) {
-                if ($rule->version->frozen_at === null || $rule->version->checksum !== $this->aggregation->checksum($rule->version->definition)) {
-                    throw new \DomainException('Checksum versi instrumen tidak cocok.');
-                }
-            }
             $period->participants()->chunkById(100, function ($participants) use ($period, $rules): void {
+                $ids = $participants->flatMap(fn (PeriodEmployee $participant): array => array_filter(array_column($participant->scoringConfiguration($period)['categories'], 'instrument_version_id')))->unique()->values()->all();
+                $versions = InstrumentVersion::whereKey($ids)->get()->keyBy('id');
+                $used = $versions->values();
+                if ($participants->contains(fn (PeriodEmployee $participant): bool => $participant->frozen_configuration === null)) {
+                    $used = $used->concat($rules->pluck('version'));
+                }
+                foreach ($used as $version) {
+                    if ($version->frozen_at === null || $version->checksum !== $this->aggregation->checksum($version->definition)) {
+                        throw new \DomainException('Checksum versi instrumen tidak cocok.');
+                    }
+                }
                 foreach ($participants as $participant) {
                     /** @var PeriodEmployee $participant */
-                    $result = $this->aggregation->generate($period, $participant, $rules);
+                    $result = $this->aggregation->generate($period, $participant, $rules, $versions);
                     AggregateResult::create([
                         ...$result,
                         'assessment_period_id' => $period->id,

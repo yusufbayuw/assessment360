@@ -14,7 +14,10 @@ class OrganizationalUnit extends MasterRecord
     protected static function booted(): void
     {
         parent::booted();
-        static::saving(fn (self $unit) => $unit->validateHierarchy('parent_id'));
+        static::saving(function (self $unit): void {
+            $unit->validateHierarchy('parent_id');
+            $unit->validateActiveReference('parent_id', self::class);
+        });
     }
 
     public function parent(): BelongsTo

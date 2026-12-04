@@ -68,7 +68,7 @@ class MapReviewers extends Page implements HasTable
                 'hierarchy' => 'Pilih berdasarkan hierarki',
             ]),
             Select::make('category_id')->label('Kategori Penilai')->required()->searchable()->live()
-                ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozen_scoring_policy['categories'] ?? [])
+                ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozenCategories() ?? [])
                     ->map(fn (array $category): string => $category['name'])->all()),
             Select::make('reviewer_id')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
@@ -82,7 +82,7 @@ class MapReviewers extends Page implements HasTable
                 ->options(fn (Get $get): array => PeriodEmployee::where('assessment_period_id', $get('period_id'))->get()
                     ->mapWithKeys(fn (PeriodEmployee $participant): array => [$participant->organizational_unit_id => $participant->identity_snapshot['unit']])->all()),
             Select::make('relationship')->label('Hubungan Penilai terhadap Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'hierarchy')
-                ->required()->live()->options(['supervisor' => 'Atasan langsung', 'subordinate' => 'Bawahan langsung', 'peer' => 'Rekan dalam unit']),
+                ->required()->live()->options(['supervisor' => 'Jabatan atasan dalam unit', 'subordinate' => 'Jabatan bawahan dalam unit', 'peer' => 'Rekan dalam unit']),
         ]);
     }
 
@@ -110,14 +110,15 @@ class MapReviewers extends Page implements HasTable
 
         $rows = [];
         $people = $participants->keyBy('employee_id');
-        $isSelf = AssessmentPeriod::findOrFail($periodId)->frozen_scoring_policy['categories'][$data['category_id']]['is_self'] ?? false;
+        $period = AssessmentPeriod::findOrFail($periodId);
         foreach ($reviewers as $reviewer) {
             $recipientId = $reviewer->recipient?->employee_id;
             foreach ($participants as $participant) {
                 if ($data['mode'] === 'hierarchy' && ! $this->matchesHierarchy($data['relationship'], $recipientId, $people->get($recipientId), $participant)) {
                     continue;
                 }
-                if ($data['mode'] === 'unit' && (($recipientId === $participant->employee_id) !== $isSelf)) {
+                $category = $participant->scoringConfiguration($period)['categories'][$data['category_id']] ?? null;
+                if (in_array($data['mode'], ['unit', 'hierarchy'], true) && ($category === null || (($recipientId === $participant->employee_id) !== $category['is_self']))) {
                     continue;
                 }
                 $rows[] = [
@@ -207,10 +208,21 @@ class MapReviewers extends Page implements HasTable
             return false;
         }
 
+        $sameUnit = $reviewer?->organizational_unit_id === $employee->organizational_unit_id;
+        $usesPositionHierarchy = array_key_exists('position_parent_id', $employee->identity_snapshot);
+        if ($usesPositionHierarchy) {
+            return match ($relationship) {
+                'supervisor' => $sameUnit && $reviewer !== null && ($employee->identity_snapshot['position_parent_id'] ?? null) === $reviewer->position_id,
+                'subordinate' => $sameUnit && ($reviewer?->identity_snapshot['position_parent_id'] ?? null) === $employee->position_id,
+                'peer' => $sameUnit,
+                default => false,
+            };
+        }
+
         return match ($relationship) {
-            'supervisor' => $employee->identity_snapshot['supervisor_id'] === $recipientId,
+            'supervisor' => ($employee->identity_snapshot['supervisor_id'] ?? null) === $recipientId,
             'subordinate' => ($reviewer?->identity_snapshot['supervisor_id'] ?? null) === $employee->employee_id,
-            'peer' => $reviewer?->organizational_unit_id === $employee->organizational_unit_id,
+            'peer' => $sameUnit,
             default => false,
         };
     }

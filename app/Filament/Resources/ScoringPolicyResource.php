@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\Pages\ManageScoringPolicies;
 use App\Models\AuditEntry;
+use App\Models\InstrumentVersion;
 use App\Models\ReviewerCategory;
 use App\Models\ScoringPolicy;
 use Filament\Actions\EditAction;
@@ -20,7 +21,7 @@ class ScoringPolicyResource extends Resource
 {
     protected static ?string $model = ScoringPolicy::class;
 
-    protected static ?string $modelLabel = 'Kebijakan Pembobotan';
+    protected static ?string $modelLabel = 'Template Pembobotan';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Persiapan Penilaian';
 
@@ -30,11 +31,15 @@ class ScoringPolicyResource extends Resource
             TextInput::make('name')->label('Nama')->maxLength(255)->unique(ignoreRecord: true)->required(),
             Select::make('missing_policy')->label('Jawaban Opsional Kosong')->required()->default('strict')
                 ->options(['strict' => 'Tahan skor', 'omit_optional' => 'Hitung dari pertanyaan yang tersedia']),
-            Repeater::make('categories')->label('Bobot dan Ambang Kategori')->minItems(1)->maxItems(30)->columns(3)->schema([
+            Repeater::make('categories')->label('Bobot dan Ambang Kategori')->minItems(1)->maxItems(30)->columns(2)->schema([
                 Select::make('reviewer_category_id')->label('Kategori')->required()->distinct()->searchable()
                     ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
                 TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required(),
-                TextInput::make('minimum')->label('Penilai Minimum')->integer()->minValue(1)->maxValue(1000)->default(3)->required(),
+                TextInput::make('minimum')->label('Penilai Minimum')->integer()->minValue(1)->maxValue(1000)->default(3)->required()
+                    ->helperText('Kategori anonim minimal 3; penilaian diri 1.'),
+                Select::make('instrument_version_id')->label('Versi Instrumen (opsional)')->searchable()->preload()
+                    ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
+                        ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
             ]),
         ]);
     }

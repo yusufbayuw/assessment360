@@ -13,9 +13,9 @@ class PrivacyAggregation
 {
     public function __construct(private ScoringEngine $scoring) {}
 
-    public function generate(AssessmentPeriod $period, PeriodEmployee $employee, Collection $rules): array
+    public function generate(AssessmentPeriod $period, PeriodEmployee $employee, Collection $rules, ?Collection $versions = null): array
     {
-        $configuration = $period->frozen_scoring_policy;
+        $configuration = $employee->scoringConfiguration($period);
         if ($configuration['engine'] !== ScoringEngine::VERSION) {
             throw new \DomainException('Versi mesin penilaian tidak tersedia.');
         }
@@ -28,7 +28,13 @@ class PrivacyAggregation
         $unavailable = [];
         foreach ($categories as $id => $settings) {
             $rule = $rules->get($employee->position_id.':'.$id);
-            $version = $rule?->version;
+            $version = $employee->frozen_configuration === null
+                ? $rule?->version
+                : ($versions ?? collect())->get($settings['instrument_version_id'] ?? 0);
+            if (isset($settings['instrument_version_id']) && $employee->frozen_configuration !== null && $version === null) {
+                throw new \DomainException('Versi instrumen peserta tidak tersedia.');
+            }
+            unset($settings['instrument_version_id']);
             $category = $version === null ? $this->status(ResultStatus::Missing) : $this->category($period, $employee, $id, $version, $settings, $configuration['missing_policy']);
             $release[$id] = ['name' => $settings['name'], 'attributable_self' => $settings['is_self'], ...$category];
             $comparison['categories'][$id] = [...$settings, 'checksum' => $version?->checksum];

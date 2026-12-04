@@ -100,7 +100,8 @@ class ConcurrentSubmissionTest extends TestCase
             }
             if (! $sqlite) {
                 RefreshDatabaseState::$migrated = false;
-                Artisan::call('migrate:rollback', ['--force' => true]);
+                // The schema was explicitly verified disposable above. Do not bypass production rollback guards.
+                Artisan::call('db:wipe', ['--force' => true]);
             }
             DB::purge($connection);
             $paths = $sqlite ? [$database, $database.'-wal', $database.'-shm', $database.'-journal'] : [];
