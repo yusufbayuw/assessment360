@@ -155,7 +155,7 @@ class ReportCatalog
     {
         $query = AssessmentAssignment::where('assessment_period_id', $period->id)->with(['reviewerAccount', 'participant', 'version']);
         foreach ($query->lazyById(500) as $assignment) {
-            $category = $period->frozen_scoring_policy['categories'][$assignment->reviewer_category_id];
+            $category = $assignment->participant->scoringConfiguration($period)['categories'][$assignment->reviewer_category_id];
             yield [
                 $assignment->reviewerAccount->username,
                 $assignment->participant->identity_snapshot['number'],

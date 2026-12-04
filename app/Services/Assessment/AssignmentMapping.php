@@ -6,6 +6,7 @@ use App\Enums\PeriodStatus;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
+use App\Models\InstrumentVersion;
 use App\Models\ReviewerAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -68,17 +69,20 @@ class AssignmentMapping
             ->get(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id'])
             ->keyBy(fn (AssessmentAssignment $assignment): string => $assignment->reviewer_account_id.':'.$assignment->period_employee_id);
 
-        $categories = $period->frozen_scoring_policy['categories'];
+        $versionIds = $participants->flatMap(fn ($participant): array => array_filter(array_column($participant->scoringConfiguration($period)['categories'], 'instrument_version_id')))->unique()->values()->all();
+        $versions = InstrumentVersion::whereKey($versionIds)->get()->keyBy('id');
         $plan = [];
         foreach ($rows as $row) {
             $reviewer = $reviewers->get($row['reviewer_account_id']);
             $participant = $participants->get($row['period_employee_id']);
-            $category = $categories[$row['reviewer_category_id']] ?? null;
+            $category = $participant?->scoringConfiguration($period)['categories'][$row['reviewer_category_id']] ?? null;
             $this->require($reviewer !== null && $reviewer->usable() && $participant !== null && $category !== null, 'Penilai, pegawai atau kategori tidak sesuai dengan periode.');
             $isSelf = $reviewer->recipient?->employee_id === $participant->employee_id;
             $this->require($isSelf === $category['is_self'], 'Penilaian diri memerlukan akun internal milik pegawai dan kategori penilaian diri.');
-            $rule = $rules->get($participant->position_id.':'.$row['reviewer_category_id']);
-            $this->require($rule?->version?->frozen_at !== null, 'Tidak ada versi instrumen beku untuk jabatan dan kategori tersebut.');
+            $version = $participant->frozen_configuration === null
+                ? $rules->get($participant->position_id.':'.$row['reviewer_category_id'])?->version
+                : $versions->get($category['instrument_version_id'] ?? 0);
+            $this->require($version?->frozen_at !== null, 'Tidak ada versi instrumen beku untuk peserta dan kategori tersebut.');
 
             $key = $reviewer->id.':'.$participant->id;
             $previous = $existing->get($key)?->reviewer_category_id ?? $plan[$key]['attributes']['reviewer_category_id'] ?? null;
@@ -89,12 +93,12 @@ class AssignmentMapping
                     'reviewer_account_id' => $reviewer->id,
                     'period_employee_id' => $participant->id,
                     'reviewer_category_id' => (int) $row['reviewer_category_id'],
-                    'instrument_version_id' => $rule->instrument_version_id,
+                    'instrument_version_id' => $version->id,
                 ],
                 'username' => $reviewer->username,
                 'employee' => $participant->identity_snapshot['name'],
                 'category' => $category['name'],
-                'version' => $rule->version->version,
+                'version' => $version->version,
                 'existing' => $existing->has($key),
             ];
         }

@@ -17,6 +17,7 @@ class ScoringConfiguration
             'categories.*.reviewer_category_id' => ['required', 'integer', 'distinct', 'exists:reviewer_categories,id'],
             'categories.*.weight' => ['required', 'numeric', 'between:0,100'],
             'categories.*.minimum' => ['required', 'integer', 'between:1,1000'],
+            'categories.*.instrument_version_id' => ['nullable', 'integer', 'exists:instrument_versions,id'],
         ])->validate();
 
         $categories = ReviewerCategory::whereKey(array_column($data['categories'], 'reviewer_category_id'))->get()->keyBy('id');
@@ -41,6 +42,9 @@ class ScoringConfiguration
                 'weight' => $weight,
                 'minimum' => $category->is_self ? 1 : (int) $item['minimum'],
             ];
+            if (isset($item['instrument_version_id'])) {
+                $snapshot[(string) $category->id]['instrument_version_id'] = (int) $item['instrument_version_id'];
+            }
         }
         if (abs($total - 100) >= 0.00001) {
             throw ValidationException::withMessages(['categories' => 'Total bobot kategori harus 100.']);

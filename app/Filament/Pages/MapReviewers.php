@@ -68,7 +68,7 @@ class MapReviewers extends Page implements HasTable
                 'hierarchy' => 'Pilih berdasarkan hierarki',
             ]),
             Select::make('category_id')->label('Kategori Penilai')->required()->searchable()->live()
-                ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozen_scoring_policy['categories'] ?? [])
+                ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozenCategories() ?? [])
                     ->map(fn (array $category): string => $category['name'])->all()),
             Select::make('reviewer_id')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
@@ -110,14 +110,15 @@ class MapReviewers extends Page implements HasTable
 
         $rows = [];
         $people = $participants->keyBy('employee_id');
-        $isSelf = AssessmentPeriod::findOrFail($periodId)->frozen_scoring_policy['categories'][$data['category_id']]['is_self'] ?? false;
+        $period = AssessmentPeriod::findOrFail($periodId);
         foreach ($reviewers as $reviewer) {
             $recipientId = $reviewer->recipient?->employee_id;
             foreach ($participants as $participant) {
                 if ($data['mode'] === 'hierarchy' && ! $this->matchesHierarchy($data['relationship'], $recipientId, $people->get($recipientId), $participant)) {
                     continue;
                 }
-                if ($data['mode'] === 'unit' && (($recipientId === $participant->employee_id) !== $isSelf)) {
+                $category = $participant->scoringConfiguration($period)['categories'][$data['category_id']] ?? null;
+                if (in_array($data['mode'], ['unit', 'hierarchy'], true) && ($category === null || (($recipientId === $participant->employee_id) !== $category['is_self']))) {
                     continue;
                 }
                 $rows[] = [
