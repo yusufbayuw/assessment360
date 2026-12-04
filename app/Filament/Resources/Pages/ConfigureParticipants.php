@@ -151,8 +151,10 @@ class ConfigureParticipants extends Page implements HasTable
         return $table->query($period->participants()->getQuery())
             ->heading($period->name)
             ->columns([
-                TextColumn::make('identity_snapshot.number')->label('Nomor Pegawai')->searchable(),
-                TextColumn::make('identity_snapshot.name')->label('Nama')->searchable(),
+                TextColumn::make('identity_snapshot.number')->label('Nomor Pegawai')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where('identity_snapshot->number', 'like', '%'.$search.'%')),
+                TextColumn::make('identity_snapshot.name')->label('Nama')
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where('identity_snapshot->name', 'like', '%'.$search.'%')),
                 TextColumn::make('identity_snapshot.unit')->label('Unit'),
                 TextColumn::make('identity_snapshot.position')->label('Jabatan'),
             ])->recordActions([
@@ -186,6 +188,7 @@ class ConfigureParticipants extends Page implements HasTable
     {
         return [
             Select::make('template_id')->label('Salin dari template (opsional)')->searchable()->preload()->live()
+                ->extraAttributes(['data-testid' => 'participant-template-field'])
                 ->options(fn (): array => ScoringPolicy::orderBy('name')->pluck('name', 'id')->all())
                 ->helperText('Kosongkan untuk membuat konfigurasi bebas. Mengganti template akan menyalin ulang bobot dan kategori.')
                 ->afterStateUpdated(function (Set $set, mixed $state): void {
@@ -197,10 +200,12 @@ class ConfigureParticipants extends Page implements HasTable
                 }),
             Select::make('missing_policy')->label('Jawaban Opsional Kosong')->required()->default('strict')
                 ->options(['strict' => 'Tahan skor', 'omit_optional' => 'Hitung dari pertanyaan yang tersedia']),
-            Repeater::make('categories')->label('Kategori, Bobot, dan Instrumen')->minItems(1)->maxItems(30)->columns(2)->schema([
+            Repeater::make('categories')->label('Kategori, Bobot, dan Instrumen')->minItems(1)->maxItems(30)->columns(2)->addActionLabel('Tambah kategori penilai')->schema([
                 Select::make('reviewer_category_id')->label('Kategori')->required()->distinct()->searchable()->preload()
+                    ->extraAttributes(['data-testid' => 'participant-category-field'])
                     ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
-                TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required(),
+                TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()
+                    ->extraInputAttributes(['data-testid' => 'participant-category-weight']),
                 TextInput::make('minimum')->label('Minimum penilai')->integer()->minValue(1)->maxValue(1000)->default(3)->required()
                     ->helperText('Minimal 3 untuk kategori anonim. Penilaian diri berbobot 0 dan minimum 1.'),
                 Select::make('instrument_version_id')->label('Versi Instrumen')->searchable()->preload()

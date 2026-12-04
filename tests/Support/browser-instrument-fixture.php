@@ -1,11 +1,15 @@
 <?php
 
 use App\Enums\AdminRole;
+use App\Filament\Resources\AssessmentPeriodResource;
+use App\Models\Employee;
 use App\Models\InstrumentTemplate;
+use App\Models\ReviewerCategory;
 use App\Models\User;
 use App\Services\Assessment\InstrumentBuilder;
 use App\Services\Assessment\InstrumentSpreadsheet;
 use Illuminate\Contracts\Console\Kernel;
+use Tests\Support\AssessmentScenario;
 
 $database = (string) getenv('DB_DATABASE');
 $runnerTemp = realpath((string) getenv('RUNNER_TEMP'));
@@ -43,4 +47,30 @@ for ($n = 0; $n < 100; $n++) {
 }
 $builder->save($actor, $large->id, $large->revision, app(InstrumentSpreadsheet::class)->parse($rows));
 
-echo json_encode(['empty' => $empty->id, 'large' => $large->id], JSON_THROW_ON_ERROR);
+$scenario = new AssessmentScenario;
+$scenario->employee->update(['full_name' => 'QA Peserta Salin Template']);
+$manual = Employee::factory()->create([
+    'full_name' => 'QA Peserta Manual',
+    'position_id' => $scenario->employee->position_id,
+    'organizational_unit_id' => $scenario->employee->organizational_unit_id,
+]);
+$scenario->category->update(['name' => 'QA Rekan Kerja']);
+$secondCategory = ReviewerCategory::factory()->create(['name' => 'QA Penerima Layanan']);
+$scenario->period->scoringPolicy->update([
+    'name' => 'QA Template Pembobotan',
+    'categories' => [
+        ['reviewer_category_id' => $scenario->category->id, 'weight' => 60, 'minimum' => 3, 'instrument_version_id' => $scenario->version->id],
+        ['reviewer_category_id' => $secondCategory->id, 'weight' => 40, 'minimum' => 3, 'instrument_version_id' => $scenario->version->id],
+    ],
+]);
+$scenario->period->update([
+    'name' => 'QA Konfigurasi Peserta',
+    'scoring_policy_id' => null,
+    'scope_employee_ids' => [$scenario->employee->id, $manual->id],
+]);
+
+echo json_encode([
+    'empty' => $empty->id,
+    'large' => $large->id,
+    'participantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $scenario->period->id], panel: 'admin'),
+], JSON_THROW_ON_ERROR);

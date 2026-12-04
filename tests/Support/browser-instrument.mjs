@@ -162,8 +162,70 @@ try {
     await page.screenshot({ path: path.join(screenshots, 'mobile-question-editor.png') });
     await button('Batal').click();
     await page.getByTestId('builder-node-label').waitFor({ state: 'hidden' });
-    assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
     console.log('PASS 10 dimensions / 30 indicators / 100 questions on desktop and mobile');
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await open(fixture.participantUrl);
+    const copiedRow = page.getByRole('row').filter({ hasText: 'QA Peserta Salin Template' });
+    const manualRow = page.getByRole('row').filter({ hasText: 'QA Peserta Manual' });
+    await copiedRow.getByText('Belum diatur', { exact: true }).waitFor();
+    await manualRow.getByText('Belum diatur', { exact: true }).waitFor();
+
+    async function selectField(testId, option) {
+        const field = page.getByTestId(testId).first();
+        await field.waitFor({ state: 'visible' });
+        const native = field.locator('select:visible');
+        if (await native.count()) {
+            await native.selectOption({ label: option });
+            return;
+        }
+        const trigger = field.getByRole('combobox').or(field.locator('.fi-select-input-btn')).first();
+        await trigger.click();
+        await page.getByText(option, { exact: true }).filter({ visible: true }).last().click();
+    }
+
+    const weights = page.getByTestId('participant-category-weight');
+    await copiedRow.getByRole('button', { name: 'Atur', exact: true }).click();
+    await selectField('participant-template-field', 'QA Template Pembobotan');
+    await weights.nth(1).waitFor({ state: 'visible' });
+    assert.equal(await weights.nth(0).inputValue(), '60');
+    assert.equal(await weights.nth(1).inputValue(), '40');
+    await weights.nth(0).fill('70');
+    await weights.nth(1).fill('30');
+    await page.screenshot({ path: path.join(screenshots, 'participant-template-override.png') });
+    await button('Simpan konfigurasi').click();
+    await copiedRow.getByText('Khusus peserta', { exact: true }).waitFor();
+    await weights.first().waitFor({ state: 'hidden' });
+
+    await manualRow.getByRole('button', { name: 'Atur', exact: true }).click();
+    await page.getByTestId('participant-template-field').waitFor({ state: 'visible' });
+    if (await weights.count() === 0) {
+        await button('Tambah kategori penilai').click();
+    }
+    await selectField('participant-category-field', 'QA Rekan Kerja');
+    await weights.first().fill('100');
+    await page.screenshot({ path: path.join(screenshots, 'participant-manual-no-template.png') });
+    await button('Simpan konfigurasi').click();
+    await manualRow.getByText('Khusus peserta', { exact: true }).waitFor();
+    await weights.first().waitFor({ state: 'hidden' });
+
+    await open(fixture.participantUrl);
+    await copiedRow.getByRole('button', { name: 'Atur', exact: true }).click();
+    await weights.nth(1).waitFor({ state: 'visible' });
+    assert.equal(await weights.nth(0).inputValue(), '70');
+    assert.equal(await weights.nth(1).inputValue(), '30');
+    await button('Batal').click();
+    await weights.first().waitFor({ state: 'hidden' });
+    await manualRow.getByRole('button', { name: 'Atur', exact: true }).click();
+    await weights.first().waitFor({ state: 'visible' });
+    assert.equal(await weights.first().inputValue(), '100');
+    assert.equal(await weights.count(), 1);
+    assert.ok(!(await page.getByTestId('participant-template-field').innerText()).includes('QA Template Pembobotan'));
+    await button('Batal').click();
+    await weights.first().waitFor({ state: 'hidden' });
+    await page.screenshot({ path: path.join(screenshots, 'participant-configuration-table.png'), fullPage: true });
+    console.log('PASS participant template copy, editable weights, manual bypass and persistent independent configurations');
+    assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
 } catch (error) {
     await page.screenshot({ path: path.join(screenshots, 'failure.png'), fullPage: true }).catch(() => {});
     throw error;
