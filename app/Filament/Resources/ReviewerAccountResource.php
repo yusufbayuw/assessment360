@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\PeriodStatus;
 use App\Filament\Pages\IssueReviewerAccounts;
+use App\Filament\Pages\MapReviewers;
 use App\Filament\Resources\Pages\ListReviewerAccounts;
 use App\Models\ApplicationSetting;
 use App\Models\ReviewerAccount;
@@ -20,7 +22,11 @@ class ReviewerAccountResource extends Resource
 
     protected static ?string $modelLabel = 'Akun Penilai';
 
+    protected static ?string $navigationLabel = 'Daftar Akun Penilai';
+
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
+
+    protected static ?int $navigationSort = 220;
 
     public static function table(Table $table): Table
     {
@@ -46,6 +52,10 @@ class ReviewerAccountResource extends Resource
             ])->filters([
                 SelectFilter::make('assessment_period_id')->label('Periode')->relationship('period', 'name')->searchable()->preload(),
             ])->recordActions([
+                Action::make('map')->label('Mapping Penilai')->icon('heroicon-o-user-group')
+                    ->visible(fn (ReviewerAccount $record): bool => MapReviewers::canAccess() && $record->revoked_at === null
+                        && in_array($record->period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->period->ends_at > now())
+                    ->url(fn (ReviewerAccount $record): string => MapReviewers::getUrl(['period' => $record->assessment_period_id, 'reviewer' => $record->id])),
                 Action::make('print')->label('Cetak Ulang')->authorize('print')
                     ->url(fn (ReviewerAccount $record): string => route('admin.letters.print', $record)),
                 Action::make('reset')->label('Atur Ulang Kata Sandi')->authorize('update')

@@ -17,6 +17,8 @@ class AuditEntryResource extends Resource
 
     protected static string|\UnitEnum|null $navigationGroup = 'Sistem';
 
+    protected static ?int $navigationSort = 550;
+
     public static function table(Table $table): Table
     {
         return $table->columns([

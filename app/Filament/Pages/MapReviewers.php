@@ -34,6 +34,8 @@ class MapReviewers extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
 
+    protected static ?int $navigationSort = 230;
+
     protected string $view = 'filament.pages.map-reviewers';
 
     public ?array $data = [];
@@ -52,7 +54,20 @@ class MapReviewers extends Page implements HasTable
     public function mount(): void
     {
         Gate::authorize('create', AssessmentAssignment::class);
-        $this->form->fill(['mode' => 'reviewer']);
+        $period = AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
+            ->where('ends_at', '>', now())->find(request()->integer('period'));
+        $reviewer = $period === null ? null : ReviewerAccount::where('assessment_period_id', $period->id)
+            ->whereNull('revoked_at')->find(request()->integer('reviewer'));
+        $this->form->fill(['mode' => 'reviewer', 'period_id' => $period?->id, 'reviewer_id' => $reviewer?->id]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('importMapping')->label('Impor Mapping Excel')->color('gray')->icon('heroicon-o-arrow-up-tray')
+                ->visible(fn (): bool => array_key_exists('assignments', ImportData::types()))
+                ->url(fn (): string => ImportData::getUrl(['kind' => 'assignments', 'period' => $this->data['period_id'] ?? null])),
+        ];
     }
 
     public function form(Schema $schema): Schema

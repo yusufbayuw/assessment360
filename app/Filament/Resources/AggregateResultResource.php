@@ -21,6 +21,8 @@ class AggregateResultResource extends Resource
 
     protected static string|\UnitEnum|null $navigationGroup = 'Hasil dan Evaluasi';
 
+    protected static ?int $navigationSort = 320;
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->published()->with(['period', 'participant']);
