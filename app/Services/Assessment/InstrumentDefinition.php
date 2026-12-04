@@ -40,6 +40,9 @@ class InstrumentDefinition
             $question.'.reverse' => ['nullable', 'boolean'],
             $question.'.min' => ['nullable', 'numeric', 'between:-100000,100000'],
             $question.'.max' => ['nullable', 'numeric', 'between:-100000,100000'],
+            $question.'.slider_step' => ['nullable', 'numeric', 'gt:0', 'max:200000'],
+            $question.'.slider_min_label' => ['nullable', 'string', 'max:100'],
+            $question.'.slider_max_label' => ['nullable', 'string', 'max:100'],
             $question.'.options' => ['nullable', 'array', 'max:30'],
             $question.'.options.*.code' => $nodes['code'],
             $question.'.options.*.label' => $nodes['label'],
@@ -70,6 +73,9 @@ class InstrumentDefinition
                     }
                     if ($type === QuestionType::Number) {
                         self::check(isset($item['min'], $item['max']) && $item['max'] > $item['min'], "Rentang nilai {$code} tidak valid.");
+                        if (isset($item['slider_step'])) {
+                            self::check(is_finite((float) $item['slider_step']) && $item['slider_step'] > 0 && $item['slider_step'] <= $item['max'] - $item['min'], "Interval slider {$code} harus positif dan tidak melebihi rentang nilai.");
+                        }
                     }
 
                     if (! $item['active'] || $type->isText()) {
@@ -100,6 +106,13 @@ class InstrumentDefinition
             self::weightTotal($dimensionWeights, 'dimensi');
         }
         self::check(count($questionCodes) <= 200, 'Maksimal 200 pertanyaan per versi.');
+    }
+
+    public static function sliderStep(array $question): float
+    {
+        $span = (float) $question['max'] - (float) $question['min'];
+
+        return (float) ($question['slider_step'] ?? ($span >= 1 ? 1 : $span / 10));
     }
 
     public static function questions(array $definition): array
