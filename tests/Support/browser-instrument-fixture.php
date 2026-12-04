@@ -2,6 +2,7 @@
 
 use App\Enums\AdminRole;
 use App\Filament\Resources\AssessmentPeriodResource;
+use App\Models\ApplicationSetting;
 use App\Models\Employee;
 use App\Models\InstrumentTemplate;
 use App\Models\ReviewerCategory;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Services\Assessment\InstrumentBuilder;
 use App\Services\Assessment\InstrumentSpreadsheet;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\AssessmentScenario;
 
 $database = (string) getenv('DB_DATABASE');
@@ -25,6 +27,17 @@ if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('APP_ENV') !== 'testing'
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+
+$logo = imagecreatetruecolor(120, 80);
+imagefill($logo, 0, 0, imagecolorallocate($logo, 23, 61, 52));
+imagefilledellipse($logo, 60, 40, 44, 44, imagecolorallocate($logo, 233, 243, 237));
+ob_start();
+imagepng($logo);
+$logoBytes = ob_get_clean();
+if (! Storage::disk('local')->put('branding/browser-qa-logo.png', $logoBytes)) {
+    throw new RuntimeException('Unable to create synthetic branding fixture.');
+}
+ApplicationSetting::create(['logo_path' => 'branding/browser-qa-logo.png']);
 
 $actor = User::factory()->create([
     'name' => 'SDM Browser QA',
