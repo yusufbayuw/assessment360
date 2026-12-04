@@ -57,3 +57,31 @@
 .assessment-builder-preview .rating-options { display: flex; flex-wrap: wrap; gap: .6rem; }
 .assessment-builder-preview .portal-option { display: inline-flex; gap: .4rem; align-items: center; }
 .assessment-builder-preview :is(input[type=text],input[type=number],textarea,select) { width: 100%; border: 1px solid var(--assessment-border); border-radius: .4rem; padding: .5rem; }
+
+
+/* Explicit local layout rules: the stock panel stylesheet does not scan app Blade utilities. */
+.assessment-builder-page { display: grid; gap: 1.25rem; min-width: 0; }
+.assessment-builder-layout > *, .assessment-builder-workspace { min-width: 0; }
+.assessment-builder-layout .fi-section-content > div { display: grid; gap: .75rem; min-width: 0; }
+.assessment-builder-summary, .assessment-builder-meta, .assessment-builder-controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0;
+}
+.assessment-builder-summary { gap: .75rem 1rem; }
+.assessment-builder-dimension, .assessment-builder-item {
+    display: grid; gap: .65rem; min-width: 0; border: 1px solid var(--assessment-border); border-radius: .65rem; padding: .75rem;
+    overflow-wrap: anywhere;
+}
+.assessment-builder-nav-row { display: flex; align-items: center; gap: .35rem; min-width: 0; }
+.assessment-builder-nav-row > :not(.assessment-builder-nav) { flex-shrink: 0; }
+.assessment-builder-children { display: grid; gap: .35rem; padding-inline-start: .9rem; border-inline-start: 1px solid var(--assessment-border); }
+.assessment-builder-nav:disabled { opacity: .65; cursor: wait; }
+.assessment-builder-nav:focus-visible { outline: 2px solid var(--assessment-muted); outline-offset: 2px; }
+.assessment-builder-workspace .fi-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.assessment-builder-weights { font-size: .875rem; color: var(--assessment-muted); }
+.assessment-builder-item > p:first-child { font-weight: 600; }
+@media (max-width: 639px) {
+    .assessment-builder-page, .assessment-builder-layout { gap: .85rem; }
+    .assessment-builder-dimension, .assessment-builder-item { padding: .55rem; }
+    .assessment-builder-nav-row { gap: .25rem; }
+    .assessment-builder-nav { padding: .45rem .35rem; }
+}

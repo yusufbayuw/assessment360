@@ -100,11 +100,34 @@ try {
     console.log('PASS contextual creation, default Likert, saved draft reload and disabled preview');
 
     await open(builder(fixture.large));
-    await page.locator('.assessment-builder-nav').filter({ hasText: '10. Dimensi 10' }).click();
-    await page.locator('.assessment-builder-nav').filter({ hasText: /^Indikator 3$/ }).last().click();
-    await page.getByText('Pertanyaan 100', { exact: false }).first().waitFor();
+    const workspace = page.getByTestId('builder-workspace');
+    const firstDimension = page.getByTestId('builder-dimension-0');
+    const lastDimension = page.getByTestId('builder-dimension-9');
+    const firstIndicator = firstDimension.getByTestId('builder-select-indicator-0-2');
+    const lastIndicator = lastDimension.getByTestId('builder-select-indicator-9-2');
+    const lastDimensionButton = lastDimension.getByTestId('builder-select-dimension-9');
+
+    async function assertSelection(indicator, dimensionName, expectedCodes, absentCode) {
+        await indicator.click();
+        await indicator.and(page.locator('[aria-current="true"]')).waitFor({ state: 'visible' });
+        await workspace.getByText(dimensionName + ' / Indikator 3 / Daftar pertanyaan', { exact: true }).waitFor();
+        for (const code of expectedCodes) {
+            await workspace.getByTestId('builder-question-' + code).waitFor({ state: 'visible' });
+        }
+        assert.equal(await workspace.getByTestId('builder-question-' + absentCode).count(), 0);
+        assert.equal(await workspace.getByTestId(/^builder-question-/).count(), expectedCodes.length);
+    }
+
+    // Both dimensions can stay expanded. Identical indicator names must resolve
+    // to their own parent, even while Livewire is updating the navigation.
+    await assertSelection(firstIndicator, 'Dimensi 1', ['pertanyaan_9', 'pertanyaan_10'], 'pertanyaan_100');
+    await lastDimensionButton.click();
+    await lastDimensionButton.and(page.locator('[aria-current="true"][aria-expanded="true"]')).waitFor({ state: 'visible' });
+    await assertSelection(lastIndicator, 'Dimensi 10', ['pertanyaan_99', 'pertanyaan_100'], 'pertanyaan_10');
     await checkLayout(2, 'desktop-large-instrument');
     await page.setViewportSize({ width: 390, height: 844 });
+    await assertSelection(firstIndicator, 'Dimensi 1', ['pertanyaan_9', 'pertanyaan_10'], 'pertanyaan_100');
+    await assertSelection(lastIndicator, 'Dimensi 10', ['pertanyaan_99', 'pertanyaan_100'], 'pertanyaan_10');
     await checkLayout(1, 'mobile-large-instrument');
     await button('Tambah Pertanyaan pada Indikator 3').click();
     await page.getByTestId('builder-node-label').waitFor({ state: 'visible' });

@@ -62,6 +62,34 @@ class InstrumentBuilderTest extends TestCase
         $this->assertNull($draft->fresh());
     }
 
+    public function test_same_named_indicators_in_different_dimensions_keep_the_correct_question_context(): void
+    {
+        $scenario = new AssessmentScenario;
+        $builder = app(InstrumentBuilder::class);
+        $draft = $builder->start($scenario->hr, $scenario->version->instrument_template_id);
+        $state = InstrumentBuilderState::fromDefinition();
+        foreach (['Dimensi Satu', 'Dimensi Dua'] as $index => $label) {
+            $state = InstrumentBuilderState::put($state, 'dimension', 0, 0, -1, ['label' => $label]);
+            $state = InstrumentBuilderState::put($state, 'indicator', $index, 0, -1, ['label' => 'Indikator Sama']);
+            $state = InstrumentBuilderState::put($state, 'question', $index, 0, -1, ['label' => 'Butir '.$label]);
+        }
+        $draft = $builder->save($scenario->hr, $draft->id, $draft->revision, $state);
+        $this->actingAs($scenario->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(BuildInstrument::class, ['draft' => $draft->id])
+            ->call('selectIndicator', 0, 0)
+            ->assertSet('selectedDimension', 0)->assertSet('selectedIndicator', 0)
+            ->assertSee('Butir Dimensi Satu')->assertDontSee('Butir Dimensi Dua')
+            ->call('selectDimension', 1)->assertSet('expanded', [0, 1])
+            ->call('selectIndicator', 1, 0)
+            ->assertSet('selectedDimension', 1)->assertSet('selectedIndicator', 0)
+            ->assertSee('Butir Dimensi Dua')->assertDontSee('Butir Dimensi Satu')
+            ->call('selectIndicator', 0, 0)
+            ->assertSet('selectedDimension', 0)
+            ->assertSee('Butir Dimensi Satu')->assertDontSee('Butir Dimensi Dua');
+    }
+
     public function test_automatic_weights_round_and_exclude_text_and_inactive_questions(): void
     {
         $state = InstrumentBuilderState::fromDefinition();

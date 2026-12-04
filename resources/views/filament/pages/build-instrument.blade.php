@@ -1,7 +1,7 @@
 <x-filament-panels::page>
-    <div class="space-y-5">
+    <div class="assessment-builder-page space-y-5">
         <x-filament::section :heading="$draft->instrumentTemplate->name" :description="$draft->instrumentVersion ? 'Menyunting versi '.$draft->instrumentVersion->version.' — versi resmi tetap utuh sampai diselesaikan.' : 'Menyusun versi baru. Draf belum dapat dipilih untuk periode penilaian.'">
-            <div class="flex flex-wrap items-center gap-4">
+            <div class="assessment-builder-summary flex flex-wrap items-center gap-4">
                 <x-filament::badge color="warning">Draf penyusunan</x-filament::badge>
                 @foreach (['dimensions' => 'Dimensi', 'indicators' => 'Indikator', 'questions' => 'Pertanyaan'] as $key => $label)
                     <span class="text-sm"><strong>{{ $counts[$key] }}</strong> {{ $label }}</span>
@@ -73,18 +73,18 @@
                 <div class="space-y-3">
                     <x-filament::button wire:click="mountAction('editNode', { level: 'dimension', index: -1 })" wire:loading.attr="disabled" icon="heroicon-o-plus">Tambah Dimensi</x-filament::button>
                     @forelse ($this->builderState['dimensions'] as $d => $item)
-                        <div wire:key="dimension-{{ $item['code'] }}" class="space-y-1 rounded-lg border border-gray-200 p-2 dark:border-gray-700">
-                            <div class="flex items-center gap-2">
-                                <x-filament::icon-button :icon="in_array($d, $this->expanded, true) ? 'heroicon-o-chevron-down' : 'heroicon-o-chevron-right'" :label="'Buka atau tutup '.$item['label']" wire:click="toggleDimension({{ $d }})" />
-                                <button type="button" wire:click="selectDimension({{ $d }})" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === null]) @if($this->selectedDimension === $d && $this->selectedIndicator === null) aria-current="true" @endif>{{ $d + 1 }}. {{ $item['label'] }}</button>
+                        <div wire:key="dimension-{{ $item['code'] }}" data-testid="builder-dimension-{{ $d }}" class="assessment-builder-dimension space-y-1 rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                            <div class="assessment-builder-nav-row flex items-center gap-2">
+                                <x-filament::icon-button :icon="in_array($d, $this->expanded, true) ? 'heroicon-o-chevron-down' : 'heroicon-o-chevron-right'" :label="'Buka atau tutup '.$item['label']" wire:click="toggleDimension({{ $d }})" wire:loading.attr="disabled" />
+                                <button type="button" wire:click="selectDimension({{ $d }})" wire:loading.attr="disabled" data-testid="builder-select-dimension-{{ $d }}" aria-expanded="{{ in_array($d, $this->expanded, true) ? 'true' : 'false' }}" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === null]) @if($this->selectedDimension === $d && $this->selectedIndicator === null) aria-current="true" @endif>{{ $d + 1 }}. {{ $item['label'] }}</button>
                                 <x-filament::badge color="gray">{{ count($item['indicators']) }} ind.</x-filament::badge>
                                 <span class="text-xs text-gray-500">{{ $item['weight'] }}%</span>
                             </div>
                             @if (in_array($d, $this->expanded, true))
-                                <div class="ml-5 space-y-1">
+                                <div class="assessment-builder-children ml-5 space-y-1">
                                     @foreach ($item['indicators'] as $i => $child)
-                                        <div wire:key="indicator-{{ $item['code'] }}-{{ $child['code'] }}" class="flex items-center gap-2">
-                                            <button type="button" wire:click="selectIndicator({{ $d }}, {{ $i }})" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === $i]) @if($this->selectedDimension === $d && $this->selectedIndicator === $i) aria-current="true" @endif>{{ $child['label'] }}</button>
+                                        <div wire:key="indicator-{{ $item['code'] }}-{{ $child['code'] }}" class="assessment-builder-nav-row flex items-center gap-2">
+                                            <button type="button" wire:click="selectIndicator({{ $d }}, {{ $i }})" wire:loading.attr="disabled" data-testid="builder-select-indicator-{{ $d }}-{{ $i }}" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === $i]) @if($this->selectedDimension === $d && $this->selectedIndicator === $i) aria-current="true" @endif>{{ $child['label'] }}</button>
                                             <x-filament::badge color="gray">{{ count($child['questions']) }} soal</x-filament::badge>
                                         </div>
                                     @endforeach
@@ -98,7 +98,7 @@
                 </div>
             </x-filament::section>
 
-            <div class="space-y-4 min-w-0">
+            <div class="assessment-builder-workspace space-y-4 min-w-0" data-testid="builder-workspace">
                 @if ($dimension === null)
                     <x-filament::section heading="Susun dimensi penilaian" description="Dimensi adalah aspek utama yang dinilai. Tambahkan dimensi, lalu indikator, kemudian pertanyaan.">
                         <p class="text-sm text-gray-500">Pilih atau tambahkan dimensi di panel Struktur Instrumen untuk melanjutkan.</p>
@@ -109,9 +109,9 @@
                         <div class="mt-4 space-y-3">
                             <x-filament::button wire:click="mountAction('editNode', { level: 'indicator', dimension: {{ $this->selectedDimension }}, index: -1 })" wire:loading.attr="disabled" icon="heroicon-o-plus">Tambah Indikator pada {{ $dimension['label'] }}</x-filament::button>
                             @forelse ($dimension['indicators'] as $i => $item)
-                                <div wire:key="detail-indicator-{{ $dimension['code'] }}-{{ $item['code'] }}" class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <button type="button" class="font-medium text-left underline" wire:click="selectIndicator({{ $this->selectedDimension }}, {{ $i }})">{{ $item['label'] }}</button>
+                                <div wire:key="detail-indicator-{{ $dimension['code'] }}-{{ $item['code'] }}" class="assessment-builder-item space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                                    <div class="assessment-builder-meta flex flex-wrap items-center gap-2">
+                                        <button type="button" class="font-medium text-left underline" wire:click="selectIndicator({{ $this->selectedDimension }}, {{ $i }})" wire:loading.attr="disabled">{{ $item['label'] }}</button>
                                         <x-filament::badge color="gray">{{ count($item['questions']) }} pertanyaan</x-filament::badge>
                                         <span class="text-sm">{{ $item['weight'] }}%</span>
                                     </div>
@@ -130,7 +130,7 @@
                             @include('filament.pages.instrument-builder-controls', ['level' => 'indicator', 'd' => $this->selectedDimension, 'i' => 0, 'index' => $this->selectedIndicator, 'size' => count($dimension['indicators'])])
                             <x-filament::button wire:click="mountAction('editNode', { level: 'question', dimension: {{ $this->selectedDimension }}, indicator: {{ $this->selectedIndicator }}, index: -1 })" wire:loading.attr="disabled" icon="heroicon-o-plus">Tambah Pertanyaan pada {{ $indicator['label'] }}</x-filament::button>
                             @forelse ($indicator['questions'] as $q => $item)
-                                <div wire:key="question-{{ $item['code'] }}" class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                                <div wire:key="question-{{ $item['code'] }}" data-testid="builder-question-{{ $item['code'] }}" class="assessment-builder-item space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                                     <p class="font-medium">{{ $q + 1 }}. {{ $item['label'] }}</p>
                                     <div class="flex flex-wrap items-center gap-2 text-sm">
                                         <x-filament::badge color="gray">{{ \App\Enums\QuestionType::from($item['type'])->label() }}</x-filament::badge>
