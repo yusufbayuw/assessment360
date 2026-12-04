@@ -170,11 +170,103 @@ try {
     await page.getByText('QA Menyampaikan fakta', { exact: false }).first().waitFor();
     await button('Pratinjau').click();
     await page.getByText('Sangat tidak setuju', { exact: true }).waitFor();
-    assert.ok(await page.locator('.assessment-builder-preview input[type=radio]').first().isDisabled());
+    const previewRadio = page.locator('.assessment-builder-preview input[type=radio]').first();
+    assert.ok(await previewRadio.isEnabled());
+    await previewRadio.check();
+    assert.ok(await previewRadio.isChecked());
+    await button('Reset simulasi').click();
+    assert.ok(!(await previewRadio.isChecked()));
     await button('Tutup Pratinjau').click();
     await button('Tutup Pratinjau').waitFor({ state: 'hidden' });
     await checkLayout(2, 'desktop-editor');
-    console.log('PASS contextual creation, default Likert, saved draft reload and disabled preview');
+    console.log('PASS contextual creation, default Likert, saved draft reload and isolated interactive preview');
+
+    for (const [type, title] of [
+        ['Nilai Numerik', 'QA Numerik'],
+        ['Pilihan Tunggal', 'QA Tunggal'],
+        ['Pilihan Majemuk', 'QA Majemuk'],
+        ['Teks Pendek', 'QA Singkat'],
+        ['Teks Panjang', 'QA Panjang'],
+        ['Ya/Tidak', 'QA Biner'],
+    ]) {
+        await button('Tambah Pertanyaan pada QA Kejujuran').click();
+        const label = page.getByTestId('builder-node-label');
+        await label.waitFor({ state: 'visible' });
+        await label.fill(title);
+        await selectField('builder-answer-type', type);
+        if (type === 'Nilai Numerik') {
+            const step = page.getByTestId('builder-number-step');
+            await step.waitFor({ state: 'visible' });
+            assert.equal(await page.getByTestId('builder-number-min').inputValue(), '0');
+            assert.equal(await page.getByTestId('builder-number-max').inputValue(), '100');
+            await step.fill('5');
+            await page.getByTestId('builder-number-min-label').fill('Rendah');
+            await page.getByTestId('builder-number-max-label').fill('Tinggi');
+            await page.screenshot({ path: path.join(screenshots, 'numeric-editor.png') });
+        } else if (type === 'Pilihan Tunggal' || type === 'Pilihan Majemuk') {
+            const options = page.getByTestId('builder-option-label').filter({ visible: true });
+            await options.nth(1).waitFor({ state: 'visible' });
+            assert.equal(await options.count(), 2);
+            await options.nth(0).fill('Rendah');
+            await options.nth(1).fill('Tinggi');
+            const scores = page.getByTestId('builder-option-score').filter({ visible: true });
+            await scores.nth(0).fill('0');
+            await scores.nth(1).fill('4');
+        } else if (type === 'Ya/Tidak') {
+            const options = page.getByTestId('builder-option-label').filter({ visible: true });
+            await options.nth(1).waitFor({ state: 'visible' });
+            assert.equal(await options.count(), 2);
+            assert.equal(await options.nth(0).inputValue(), 'Tidak');
+            assert.equal(await options.nth(1).inputValue(), 'Ya');
+            assert.equal(await button('Tambah opsi jawaban').filter({ visible: true }).count(), 0);
+        } else {
+            await page.getByText(/Pertanyaan kualitatif tidak memengaruhi skor/).waitFor({ state: 'visible' });
+            assert.equal(await page.getByTestId('builder-option-label').filter({ visible: true }).count(), 0);
+        }
+        await button('Simpan').click();
+        await label.waitFor({ state: 'hidden' });
+        await page.getByText(title, { exact: true }).first().waitFor({ state: 'visible' });
+    }
+    await open(builder(fixture.empty));
+    await page.locator('.assessment-builder-nav').filter({ hasText: 'QA Kejujuran' }).click();
+    await button('Pratinjau').click();
+    const preview = page.locator('[data-question-preview]');
+    for (const type of ['likert', 'numeric', 'single_choice', 'multiple_choice', 'short_text', 'long_text', 'yes_no']) {
+        await preview.locator('[data-question-type="' + type + '"]').waitFor({ state: 'visible' });
+    }
+    const previewNumber = preview.locator('[data-number-input]');
+    const previewSlider = preview.locator('[data-number-slider]');
+    assert.equal(await previewNumber.inputValue(), '');
+    assert.equal(await previewSlider.getAttribute('step'), '5');
+    assert.equal(await previewSlider.getAttribute('name'), null);
+    await previewSlider.focus();
+    await previewSlider.press('Home');
+    assert.equal(await previewNumber.inputValue(), '0');
+    await previewNumber.fill('101');
+    await preview.locator('[data-number-error]').waitFor({ state: 'visible' });
+    await previewNumber.fill('72.5');
+    await preview.locator('[data-number-error]').waitFor({ state: 'hidden' });
+    assert.ok(Math.abs(Number(await previewSlider.inputValue()) - 72.5) <= 2.5);
+    const multiple = preview.locator('[data-question-type="multiple_choice"]');
+    await multiple.locator('input[type=checkbox]').nth(0).check();
+    await multiple.locator('input[type=checkbox]').nth(1).check();
+    assert.equal(await multiple.locator('[data-choice-count]').innerText(), '2 pilihan dipilih');
+    const text = preview.locator('[data-question-type="short_text"]');
+    await text.locator('[data-text-answer]').fill('QA');
+    assert.equal(await text.locator('[data-text-count]').innerText(), '2/255 karakter');
+    await button('Reset simulasi').click();
+    assert.equal(await previewNumber.inputValue(), '');
+    assert.equal(await text.locator('[data-text-answer]').inputValue(), '');
+    assert.equal(await multiple.locator('[data-choice-count]').innerText(), '0 pilihan dipilih');
+    await page.screenshot({ path: path.join(screenshots, 'all-types-preview-desktop.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await preview.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= -2 && rect.right <= innerWidth + 2 && element.scrollWidth <= element.clientWidth + 2;
+    }));
+    await page.screenshot({ path: path.join(screenshots, 'all-types-preview-mobile.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log('PASS native editor creates all seven types; responsive interactive preview, slider and manual validation, counters and reset');
 
     await open(builder(fixture.large));
     const workspace = page.getByTestId('builder-workspace');
