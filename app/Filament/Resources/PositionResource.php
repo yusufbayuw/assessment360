@@ -23,7 +23,7 @@ class PositionResource extends MasterDataResource
             TextInput::make('category')->label('Kategori')->required()->maxLength(100),
             Select::make('parent_id')->label('Jabatan Induk')
                 ->relationship('parent', 'name', modifyQueryUsing: fn (Builder $query, ?Position $record): Builder => $query
-                    ->whereKeyNot($record?->id ?? 0)->where(fn (Builder $options) => $options->where('active', true)->orWhereKey($record?->parent_id ?? 0)))
+                    ->whereKeyNot($record?->id ?? 0)->where(fn (Builder $options) => $options->where('active', true)->orWhere('id', $record?->parent_id ?? 0)))
                 ->searchable()->preload()->exists('positions', 'id')
                 ->helperText('Tingkat hierarki dihitung dari rantai jabatan induk. Tidak menentukan penilai otomatis.'),
         ];

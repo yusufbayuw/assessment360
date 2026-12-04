@@ -16,7 +16,7 @@ use ZipArchive;
 
 class Workbook
 {
-    public function read(string $path, array $headers): array
+    public function read(string $path, array $headers, array $optionalHeaders = []): array
     {
         $this->validateArchive($path);
         $options = new ReaderOptions;
@@ -39,13 +39,17 @@ class Workbook
                     }
                     if ($actualHeaders === null) {
                         $actualHeaders = array_map('strtolower', $values);
-                        $this->require(count($actualHeaders) === count($headers) && array_diff(array_map('strtolower', $headers), $actualHeaders) === [],
+                        $expected = array_map('strtolower', $headers);
+                        $required = array_diff($expected, array_map('strtolower', $optionalHeaders));
+                        $this->require(count($actualHeaders) === count(array_unique($actualHeaders))
+                            && array_diff($required, $actualHeaders) === [] && array_diff($actualHeaders, $expected) === [],
                             'Judul kolom harus sesuai templat yang dipilih.');
 
                         continue;
                     }
                     $this->require(count($records) < 1000, 'Maksimal 1.000 baris data per impor.');
-                    $records[] = ['row' => $number, ...array_combine($actualHeaders, array_pad($values, count($headers), ''))];
+                    $this->require(count($values) <= count($actualHeaders), "Baris {$number} memiliki kolom berlebih.");
+                    $records[] = ['row' => $number, ...array_combine($actualHeaders, array_pad($values, count($actualHeaders), ''))];
                 }
                 break;
             }

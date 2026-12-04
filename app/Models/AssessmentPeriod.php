@@ -6,6 +6,7 @@ use App\Enums\PeriodStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class AssessmentPeriod extends Model
 {
@@ -26,6 +27,21 @@ class AssessmentPeriod extends Model
             'publish_not_before' => 'immutable_datetime',
             'published_at' => 'immutable_datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $period): void {
+            foreach (['scope_unit_ids' => OrganizationalUnit::class, 'scope_employee_ids' => Employee::class] as $field => $model) {
+                if (! $period->isDirty($field)) {
+                    continue;
+                }
+                $ids = array_values(array_diff(array_unique(array_map('intval', $period->getAttribute($field) ?? [])), array_map('intval', $period->getOriginal($field) ?? [])));
+                if ($model::whereKey($ids)->where('active', true)->orderBy('id')->lockForUpdate()->get(['id'])->count() !== count($ids)) {
+                    throw ValidationException::withMessages([$field => 'Cakupan baru hanya boleh menggunakan master data aktif.']);
+                }
+            }
+        });
     }
 
     public function scoringPolicy(): BelongsTo

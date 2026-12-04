@@ -108,7 +108,7 @@ class CompletionProgress extends Page implements HasTable
                         ->mapWithKeys(fn (PeriodEmployee $person): array => [$person->organizational_unit_id => $person->identity_snapshot['unit']])->sort()->all() ?? [])
                     ->query(fn (Builder $query, array $data): Builder => $query->when(filled($data['value'] ?? null), fn (Builder $assignments): Builder => $assignments->whereHas('participant', fn (Builder $people): Builder => $people->where('organizational_unit_id', $data['value'])))),
                 SelectFilter::make('reviewer_category_id')->label('Kategori Penilai')->searchable()
-                    ->options(fn (): array => collect($this->selectedPeriod()?->frozen_scoring_policy['categories'] ?? [])->map(fn (array $category): string => $category['name'])->all()),
+                    ->options(fn (): array => collect($this->selectedPeriod()?->frozenCategories() ?? [])->map(fn (array $category): string => $category['name'])->all()),
             ])
             ->deferFilters(false)
             ->poll('60s')

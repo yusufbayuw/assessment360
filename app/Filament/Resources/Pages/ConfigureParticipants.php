@@ -8,6 +8,7 @@ use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\InstrumentVersion;
 use App\Models\OrganizationalUnit;
+use App\Models\PeriodEmployee;
 use App\Models\Position;
 use App\Models\ReviewerCategory;
 use App\Models\ScoringPolicy;
@@ -89,16 +90,15 @@ class ConfigureParticipants extends Page implements HasTable
     {
         $period = $this->period();
         $isDraft = $period->status === PeriodStatus::Draft;
+        if (! $isDraft) {
+            return $this->frozenTable($table, $period);
+        }
         $eligible = app(ParticipantPlans::class)->eligible($period)->select('employees.id');
         $query = Employee::query()->with(['organizationalUnit', 'position',
             'participantPlans' => fn ($query) => $query->where('assessment_period_id', $period->id),
         ]);
-        if ($isDraft) {
-            $query->where(fn (Builder $query) => $query->whereIn('employees.id', $eligible)
-                ->orWhereHas('participantPlans', fn (Builder $plans) => $plans->where('assessment_period_id', $period->id)));
-        } else {
-            $query->whereIn('employees.id', $period->participants()->select('employee_id'));
-        }
+        $query->where(fn (Builder $query) => $query->whereIn('employees.id', $eligible)
+            ->orWhereHas('participantPlans', fn (Builder $plans) => $plans->where('assessment_period_id', $period->id)));
 
         return $table->query($query)
             ->heading($period->name)
@@ -109,7 +109,7 @@ class ConfigureParticipants extends Page implements HasTable
                 TextColumn::make('organizationalUnit.name')->label('Unit')->sortable()->searchable(),
                 TextColumn::make('position.name')->label('Jabatan')->sortable()->searchable(),
                 TextColumn::make('configuration')->label('Konfigurasi')->badge()
-                    ->state(fn (Employee $record): string => ! $isDraft ? 'Dibekukan' : ($record->participantPlans->isNotEmpty() ? 'Khusus peserta' : ($period->scoring_policy_id === null ? 'Belum diatur' : 'Default periode')))
+                    ->state(fn (Employee $record): string => $record->participantPlans->isNotEmpty() ? 'Khusus peserta' : ($period->scoring_policy_id === null ? 'Belum diatur' : 'Default periode'))
                     ->color(fn (string $state): string => match ($state) {
                         'Belum diatur' => 'warning',
                         'Khusus peserta', 'Dibekukan' => 'success',
@@ -130,13 +130,7 @@ class ConfigureParticipants extends Page implements HasTable
                     ->visible(fn (Employee $record): bool => $this->editable() && $record->participantPlans->isNotEmpty())
                     ->requiresConfirmation()->modalDescription('Hapus override peserta. Jika tidak ada template default, peserta perlu dikonfigurasi ulang.')
                     ->action(fn (Employee $record) => $this->resetPlans([$record->id])),
-                Action::make('frozen')->label('Lihat konfigurasi beku')->visible(fn (): bool => ! $isDraft)
-                    ->modalHeading('Konfigurasi penilaian yang dibekukan')
-                    ->modalContent(function (Employee $record) use ($period) {
-                        $participant = $period->participants()->where('employee_id', $record->id)->firstOrFail();
 
-                        return view('filament.participant-configuration', ['configuration' => $participant->scoringConfiguration($period)]);
-                    })->modalSubmitAction(false),
             ])->toolbarActions([
                 BulkAction::make('configureSelected')->label('Terapkan konfigurasi')->icon('heroicon-o-adjustments-horizontal')
                     ->visible(fn (): bool => $this->editable())
@@ -150,6 +144,23 @@ class ConfigureParticipants extends Page implements HasTable
                     ->requiresConfirmation()
                     ->action(fn (Collection $records) => $this->resetPlans($records->modelKeys()))->deselectRecordsAfterCompletion(),
             ])->defaultSort('full_name')->paginated([10, 25, 50, 100])->defaultPaginationPageOption(25);
+    }
+
+    private function frozenTable(Table $table, AssessmentPeriod $period): Table
+    {
+        return $table->query($period->participants()->getQuery())
+            ->heading($period->name)
+            ->columns([
+                TextColumn::make('identity_snapshot.number')->label('Nomor Pegawai')->searchable(),
+                TextColumn::make('identity_snapshot.name')->label('Nama')->searchable(),
+                TextColumn::make('identity_snapshot.unit')->label('Unit'),
+                TextColumn::make('identity_snapshot.position')->label('Jabatan'),
+            ])->recordActions([
+                Action::make('frozen')->label('Lihat konfigurasi beku')
+                    ->modalHeading('Konfigurasi penilaian yang dibekukan')
+                    ->modalContent(fn (PeriodEmployee $record) => view('filament.participant-configuration', ['configuration' => $record->scoringConfiguration($period)]))
+                    ->modalSubmitAction(false),
+            ])->paginated([10, 25, 50, 100])->defaultPaginationPageOption(25);
     }
 
     private function editable(): bool

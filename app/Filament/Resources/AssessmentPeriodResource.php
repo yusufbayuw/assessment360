@@ -92,6 +92,15 @@ class AssessmentPeriodResource extends Resource
                 throw ValidationException::withMessages(['rules' => 'Pasangan jabatan dan kategori harus unik.']);
             }
 
+            $existingKeys = $period->exists ? $period->instrumentRules()->get()->keyBy(fn ($rule): string => $rule->position_id.':'.$rule->reviewer_category_id) : collect();
+            foreach ($rules as $rule) {
+                if (! $existingKeys->has($rule['position_id'].':'.$rule['reviewer_category_id'])
+                    && (! Position::whereKey($rule['position_id'])->where('active', true)->exists()
+                        || ! ReviewerCategory::whereKey($rule['reviewer_category_id'])->where('active', true)->exists())) {
+                    throw ValidationException::withMessages(['rules' => 'Aturan baru harus menggunakan jabatan dan kategori aktif.']);
+                }
+            }
+
             $period->fill($data)->save();
             $period->instrumentRules()->delete();
             $period->instrumentRules()->createMany($rules);

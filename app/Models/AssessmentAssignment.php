@@ -45,6 +45,6 @@ class AssessmentAssignment extends Model
 
     public function categoryLabel(): string
     {
-        return $this->period->frozen_scoring_policy['categories'][$this->reviewer_category_id]['name'];
+        return $this->participant->scoringConfiguration($this->period)['categories'][$this->reviewer_category_id]['name'];
     }
 }

@@ -21,7 +21,7 @@ class OrganizationalUnitResource extends MasterDataResource
             TextInput::make('code')->label('Kode')->required()->maxLength(50)->unique(ignoreRecord: true),
             TextInput::make('name')->label('Nama')->required()->maxLength(255),
             Select::make('parent_id')->label('Unit Induk')->relationship('parent', 'name', modifyQueryUsing: fn (Builder $query, ?OrganizationalUnit $record): Builder => $query
-                    ->whereKeyNot($record?->id ?? 0)->where(fn (Builder $options) => $options->where('active', true)->orWhereKey($record?->parent_id ?? 0)))
+                    ->whereKeyNot($record?->id ?? 0)->where(fn (Builder $options) => $options->where('active', true)->orWhere('id', $record?->parent_id ?? 0)))
                 ->searchable()->preload()->exists('organizational_units', 'id'),
             TextInput::make('type')->label('Jenis Unit')->required()->maxLength(80),
         ];

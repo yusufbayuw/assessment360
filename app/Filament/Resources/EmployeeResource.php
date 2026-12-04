@@ -25,11 +25,11 @@ class EmployeeResource extends MasterDataResource
         return [
             TextInput::make('employee_number')->label('Nomor Pegawai')->required()->maxLength(50)->unique(ignoreRecord: true),
             TextInput::make('full_name')->label('Nama Lengkap')->required()->maxLength(255),
-            Select::make('organizational_unit_id')->label('Unit Organisasi')->relationship('organizationalUnit', 'name', modifyQueryUsing: fn (Builder $query, ?Employee $record): Builder => $query->where(fn (Builder $options) => $options->where('active', true)->orWhereKey($record?->organizational_unit_id ?? 0)))->searchable()->preload()->required()->exists('organizational_units', 'id'),
-            Select::make('position_id')->label('Jabatan')->relationship('position', 'name', modifyQueryUsing: fn (Builder $query, ?Employee $record): Builder => $query->where(fn (Builder $options) => $options->where('active', true)->orWhereKey($record?->position_id ?? 0)))->searchable()->preload()->required()->exists('positions', 'id'),
+            Select::make('organizational_unit_id')->label('Unit Organisasi')->relationship('organizationalUnit', 'name', modifyQueryUsing: fn (Builder $query, ?Employee $record): Builder => $query->where(fn (Builder $options) => $options->where('active', true)->orWhere('id', $record?->organizational_unit_id ?? 0)))->searchable()->preload()->required()->exists('organizational_units', 'id'),
+            Select::make('position_id')->label('Jabatan')->relationship('position', 'name', modifyQueryUsing: fn (Builder $query, ?Employee $record): Builder => $query->where(fn (Builder $options) => $options->where('active', true)->orWhere('id', $record?->position_id ?? 0)))->searchable()->preload()->required()->exists('positions', 'id'),
             Select::make('supervisor_id')->label('Atasan Langsung (relasi lama)')
                 ->relationship('supervisor', 'full_name', modifyQueryUsing: fn (Builder $query, ?Employee $record): Builder => $query
-                    ->whereKeyNot($record?->id ?? 0)->where(fn (Builder $options) => $options->where('active', true)->orWhereKey($record?->supervisor_id ?? 0)))
+                    ->whereKeyNot($record?->id ?? 0)->where(fn (Builder $options) => $options->where('active', true)->orWhere('id', $record?->supervisor_id ?? 0)))
                 ->searchable()->preload()->exists('employees', 'id')
                 ->visible(fn (?Employee $record): bool => $record?->supervisor_id !== null)
                 ->helperText('Relasi lama dipertahankan atau dapat dilepas secara eksplisit. Untuk penilaian baru gunakan hierarki jabatan.'),
