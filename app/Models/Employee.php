@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Employee extends MasterRecord
 {
@@ -25,6 +26,11 @@ class Employee extends MasterRecord
     public function position(): BelongsTo
     {
         return $this->belongsTo(Position::class);
+    }
+
+    public function participantPlans(): HasMany
+    {
+        return $this->hasMany(ParticipantPlan::class);
     }
 
     public function supervisor(): BelongsTo

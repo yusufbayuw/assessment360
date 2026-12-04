@@ -71,11 +71,17 @@ class ParticipantPlans
                 $this->template($actor, $sourcePolicyId);
             }
             $configuration = $this->normalize($data);
-            foreach ($ids as $id) {
-                $period->participantPlans()->updateOrCreate(['employee_id' => $id], [
-                    'configuration' => $configuration,
+            $timestamp = now();
+            foreach (array_chunk($ids, 200) as $chunk) {
+                $rows = array_map(fn ($id): array => [
+                    'assessment_period_id' => $period->id,
+                    'employee_id' => $id,
+                    'configuration' => json_encode($configuration, JSON_THROW_ON_ERROR),
                     'source_policy_id' => $sourcePolicyId,
-                ]);
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ], $chunk);
+                DB::table('participant_plans')->upsert($rows, ['assessment_period_id', 'employee_id'], ['configuration', 'source_policy_id', 'updated_at']);
             }
             AuditEntry::record('period.participant_configuration_saved', $period, $actor, ['count' => count($ids), 'template_id' => $sourcePolicyId]);
 

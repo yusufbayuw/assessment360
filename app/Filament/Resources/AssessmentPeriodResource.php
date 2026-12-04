@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\PeriodStatus;
+use App\Filament\Resources\Pages\ConfigureParticipants;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
@@ -21,6 +22,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -53,12 +55,14 @@ class AssessmentPeriodResource extends Resource
             DateTimePicker::make('publish_not_before')->label('Publikasi Paling Awal')->timezone($timezone)->seconds(false)->afterOrEqual('ends_at'),
             Select::make('scope_unit_ids')->label('Unit Peserta')->multiple()->searchable()
                 ->options(fn (): array => OrganizationalUnit::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
+            Toggle::make('include_subunits')->label('Sertakan subunit aktif')->default(false)->helperText('Opsional: cakupan unit mencakup turunannya.'),
             Select::make('scope_employee_ids')->label('Pegawai Tambahan')->multiple()->searchable()
                 ->getSearchResultsUsing(fn (string $search): array => Employee::where('active', true)->where('full_name', 'like', '%'.$search.'%')->limit(50)->pluck('full_name', 'id')->all())
                 ->getOptionLabelsUsing(fn (array $values): array => Employee::whereKey($values)->pluck('full_name', 'id')->all())
                 ->rules(['array']),
-            Select::make('scoring_policy_id')->label('Kebijakan Pembobotan')->relationship('scoringPolicy', 'name')->searchable()->preload()->exists('scoring_policies', 'id')->required(),
-            Repeater::make('rules')->label('Instrumen per Jabatan dan Kategori')->defaultItems(1)->minItems(1)->maxItems(300)->columns(3)->schema([
+            Select::make('scoring_policy_id')->label('Template Pembobotan Default (opsional)')->relationship('scoringPolicy', 'name')->searchable()->preload()->exists('scoring_policies', 'id')
+                ->helperText('Boleh kosong jika semua peserta dikonfigurasi sendiri pada menu Konfigurasi Peserta.'),
+            Repeater::make('rules')->label('Instrumen Default per Jabatan dan Kategori (opsional)')->defaultItems(0)->maxItems(300)->columns(3)->schema([
                 Select::make('position_id')->label('Jabatan')->searchable()->required()
                     ->options(fn (): array => Position::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
                 Select::make('reviewer_category_id')->label('Kategori Penilai')->searchable()->required()
@@ -76,8 +80,8 @@ class AssessmentPeriodResource extends Resource
             $actor = Auth::guard('web')->user();
             $period = $record === null ? new AssessmentPeriod : AssessmentPeriod::lockForUpdate()->findOrFail($record->id);
             Gate::forUser($actor)->authorize($record === null ? 'create' : 'update', $record === null ? AssessmentPeriod::class : $period);
-            $rules = Validator::make($data, [
-                'rules' => ['required', 'array', 'min:1', 'max:300'],
+            $rules = Validator::make($data + ['rules' => []], [
+                'rules' => ['present', 'array', 'max:300'],
                 'rules.*.position_id' => ['required', 'exists:positions,id'],
                 'rules.*.reviewer_category_id' => ['required', 'exists:reviewer_categories,id'],
                 'rules.*.instrument_version_id' => ['required', 'exists:instrument_versions,id'],
@@ -118,6 +122,9 @@ class AssessmentPeriodResource extends Resource
         ])->recordActions([
             EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray()])
                 ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
+            Action::make('configureParticipants')->label('Konfigurasi Peserta')->icon('heroicon-o-adjustments-horizontal')
+                ->authorize('view')
+                ->url(fn (AssessmentPeriod $record): string => self::getUrl('participants', ['period' => $record->id])),
             Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
                 ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
                 ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
@@ -138,6 +145,6 @@ class AssessmentPeriodResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ManageAssessmentPeriods::route('/')];
+        return ['index' => ManageAssessmentPeriods::route('/'), 'participants' => ConfigureParticipants::route('/{period}/participants')];
     }
 }
