@@ -85,3 +85,39 @@
     .assessment-builder-nav-row { gap: .25rem; }
     .assessment-builder-nav { padding: .45rem .35rem; }
 }
+
+
+/* Filament's auto-sized page grid can exceed the viewport while .fi-layout
+   clips horizontal overflow. Constrain every grid track on this page itself,
+   rather than masking overflow or changing the global panel stylesheet. */
+.fi-main:has(.assessment-builder-page),
+.fi-page:has(.assessment-builder-page),
+.fi-page:has(.assessment-builder-page) :is(.fi-page-header-main-ctn, .fi-page-main, .fi-page-content) {
+    min-width: 0;
+    max-width: 100%;
+}
+.fi-page:has(.assessment-builder-page) .fi-page-content { grid-template-columns: minmax(0, 1fr); }
+.assessment-builder-page {
+    width: 100%;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+}
+.assessment-builder-page > *,
+.assessment-builder-page :is(.fi-section, .fi-section-header, .fi-section-header-text-ctn, .fi-section-content-ctn, .fi-section-content, .assessment-builder-workspace) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.assessment-builder-layout .fi-section-content > div,
+.assessment-builder-dimension,
+.assessment-builder-item,
+.assessment-builder-children { grid-template-columns: minmax(0, 1fr); }
+.assessment-builder-layout .fi-btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.assessment-builder-layout .fi-btn .fi-btn-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.assessment-builder-layout .fi-section-header-description { overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+    .assessment-builder-summary > span { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .assessment-builder-nav-row { flex-wrap: wrap; }
+    .assessment-builder-nav { flex: 1 1 6rem; }
+    .assessment-builder-controls .fi-btn { flex: 0 1 auto; }
+}

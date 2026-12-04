@@ -59,16 +59,34 @@ async function saveNode(name, field, value, inspectOptions = false) {
 }
 async function checkLayout(columns, name) {
     await layout.waitFor({ state: 'visible' });
-    const metrics = await layout.evaluate(element => ({
-        columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
-        pageWidth: document.documentElement.scrollWidth,
-        viewport: innerWidth,
-        contentWidth: element.scrollWidth,
-        containerWidth: element.clientWidth,
-    }));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const metrics = await layout.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        const overflow = [...element.closest('.assessment-builder-page').querySelectorAll('.fi-section, .assessment-builder-item, .assessment-builder-nav-row, button, [role="status"]')]
+            .filter(node => node.getClientRects().length > 0)
+            .map(node => {
+                const bounds = node.getBoundingClientRect();
+                return { label: (node.innerText || node.getAttribute('aria-label') || node.tagName).slice(0, 100), left: bounds.left, right: bounds.right };
+            })
+            .filter(bounds => bounds.left < -2 || bounds.right > document.documentElement.clientWidth + 2);
+        return {
+            columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+            pageWidth: document.documentElement.scrollWidth,
+            viewport: innerWidth,
+            usableWidth: document.documentElement.clientWidth,
+            contentWidth: element.scrollWidth,
+            containerWidth: element.clientWidth,
+            left: rect.left,
+            right: rect.right,
+            overflow,
+        };
+    });
     assert.equal(metrics.columns, columns, name + ': grid column count');
     assert.ok(metrics.pageWidth <= metrics.viewport + 3, name + ': horizontal page overflow ' + JSON.stringify(metrics));
     assert.ok(metrics.contentWidth <= metrics.containerWidth + 3, name + ': horizontal builder overflow ' + JSON.stringify(metrics));
+    assert.ok(metrics.left >= -2 && metrics.right <= metrics.usableWidth + 2, name + ': builder clipped by outer Filament layout ' + JSON.stringify(metrics));
+    assert.ok(metrics.containerWidth <= metrics.usableWidth + 2, name + ': builder wider than viewport ' + JSON.stringify(metrics));
+    assert.deepEqual(metrics.overflow, [], name + ': visible controls clipped outside viewport ' + JSON.stringify(metrics));
     console.log(name + ' layout: ' + JSON.stringify(metrics));
     await page.screenshot({ path: path.join(screenshots, name + '.png'), fullPage: true });
 }
@@ -126,12 +144,21 @@ try {
     await assertSelection(lastIndicator, 'Dimensi 10', ['pertanyaan_99', 'pertanyaan_100'], 'pertanyaan_10');
     await checkLayout(2, 'desktop-large-instrument');
     await page.setViewportSize({ width: 390, height: 844 });
+    await open(builder(fixture.large));
     await assertSelection(firstIndicator, 'Dimensi 1', ['pertanyaan_9', 'pertanyaan_10'], 'pertanyaan_100');
+    await lastDimensionButton.click();
+    await lastDimensionButton.and(page.locator('[aria-current="true"][aria-expanded="true"]')).waitFor({ state: 'visible' });
     await assertSelection(lastIndicator, 'Dimensi 10', ['pertanyaan_99', 'pertanyaan_100'], 'pertanyaan_10');
     await checkLayout(1, 'mobile-large-instrument');
     await button('Tambah Pertanyaan pada Indikator 3').click();
     await page.getByTestId('builder-node-label').waitFor({ state: 'visible' });
     await page.getByTestId('builder-option-label').first().waitFor({ state: 'hidden' });
+    const modalInput = page.getByTestId('builder-node-label');
+    const modalBounds = await modalInput.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: document.documentElement.clientWidth };
+    });
+    assert.ok(modalBounds.left >= -2 && modalBounds.right <= modalBounds.width + 2, 'mobile editor input clipped: ' + JSON.stringify(modalBounds));
     await page.screenshot({ path: path.join(screenshots, 'mobile-question-editor.png') });
     await button('Batal').click();
     await page.getByTestId('builder-node-label').waitFor({ state: 'hidden' });
