@@ -87,6 +87,42 @@ jobs:
           php artisan migrate --force --no-interaction
           php artisan schedule:list --no-interaction
 
+      - name: Browser QA on isolated synthetic data
+        env:
+          SESSION_DRIVER: file
+          APP_URL: http://127.0.0.1:8765
+          SESSION_SECURE_COOKIE: 'false'
+        run: |
+          set -euo pipefail
+          export DB_DATABASE="$RUNNER_TEMP/assessment360-browser.sqlite"
+          touch "$DB_DATABASE"
+          export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
+          export BROWSER_QA_PASSWORD="$(php -r 'echo bin2hex(random_bytes(24));')"
+          echo "::add-mask::$BROWSER_QA_PASSWORD"
+          export BROWSER_QA_CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          npm install --prefix "$RUNNER_TEMP/assessment360-browser-tool" --no-save --no-package-lock --ignore-scripts playwright-core@1.57.0
+          php artisan migrate --force --no-interaction
+          php tests/Support/browser-instrument-fixture.php > "$RUNNER_TEMP/assessment360-browser.json"
+          php artisan serve --host=127.0.0.1 --port=8765 > "$RUNNER_TEMP/assessment360-browser-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -f "$DB_DATABASE" "$RUNNER_TEMP/assessment360-browser.json"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:8765/up; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --output /dev/null http://127.0.0.1:8765/up
+          node tests/Support/browser-instrument.mjs
+
+      - name: Upload synthetic browser screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: instrument-builder-browser-evidence
+          path: ${{ runner.temp }}/assessment360-browser-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
+
+
   mariadb:
     name: MariaDB 11.4 / PHP 8.4
     runs-on: ubuntu-24.04

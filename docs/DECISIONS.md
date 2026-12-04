@@ -37,3 +37,11 @@ OpenSpout reads and writes bounded XLSX data. Master and mapping imports preview
 ## Release verification
 
 Each autosave increments the assignment revision and clears the review marker. Final submission requires the currently reviewed revision. Regression tests exercise the native administration actions and two independent SQLite processes submitting the same assignment. The test bootstrap refuses databases outside the disposable test configuration.
+
+
+## Instrument builder workspace
+
+Use a dedicated resource page with contextual native Filament actions. Store incomplete working trees and an optimistic revision in a separate builder draft table, not in the valid version definition. The official definition is changed only on completion, inside a transaction with the same version-first lock ordering used by period scheduling. Scheduling rejects a referenced version with an open edit draft. Existing valid definitions and checksums remain unchanged until an authorized completion. Existing groups without builder metadata use manual mode; new groups use automatic basis-point distribution. Builder metadata remains outside the scored definition. New version numbers are assigned only when finishing. An edit draft is shared by authorized configuration operators, whereas an unpublished new-version draft belongs to its creator. XLSX import only populates an empty new-version draft after preview and confirmation; it cannot overwrite an existing version.
+
+
+During integration review, version allocation and draft-existence checks use locking reads after acquiring the parent row lock, avoiding stale consistent-read snapshots on MariaDB. Duplicating a completed version copies its builder-mode metadata in the same transaction without changing its scored definition.

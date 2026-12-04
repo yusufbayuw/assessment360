@@ -32,3 +32,19 @@
 - [ ] Rerun the full suite and the concurrency scenario against an isolated MySQL or MariaDB instance. The local workspace had no isolated server available.
 - [ ] Measure representative data sizes, queue throughput, and concurrent reviewer latency in staging.
 - [ ] Rehearse backup and restore, confirm the organization's retention rules, and approve the deployment in the target environment.
+
+
+## Instrument Builder refactor (review branch)
+
+Implemented a dedicated Filament workspace, contextual node editors, automatic code generation, manual/automatic weights, duplicate and reorder actions, autosaved revisioned drafts, completion/discard, reviewer-component preview and XLSX import for empty new-version drafts. Added feature tests for navigation/actions, validation, authorization, scoring preservation, concurrency and synthetic 10-dimension / 30-indicator / 100-question import. Existing version checksums and scoring engine are unchanged. CI on the exact review commit and real browser desktop/mobile acceptance are required before merge; no new test result is asserted here.
+
+
+## Integrated acceptance candidate
+
+PR #2 and PR #3 are combined on a separate QA branch. A Chromium smoke test runs using a disposable runner-only SQLite database, synthetic HR account and 10-dimension/30-indicator/100-question draft. It checks real browser login, contextual actions, reload, reviewer preview and responsive widths. The browser package is installed only in the runner temporary directory. Test screenshots are synthetic and retained for seven days. No production readiness claim is made until the exact candidate passes CI and staging acceptance.
+
+Browser evidence from CI run 47057875328 showed the question editor opened correctly, with the field visible, but the anchored label selector timed out. The initial editor also exposed all five default Likert options, making it unnecessarily tall. Default Likert and Yes/No option configuration now starts collapsed; the browser test uses a stable field identifier and verifies its associated accessible label, expansion/collapse, default values and persistence. Browser acceptance remains subject to exact-commit CI.
+
+CI run 47242991011 passed contextual creation, collapsed Likert editing, reload, preview and desktop layout. Its failure screenshot showed both dimension 1 and dimension 10 expanded while indicator 3 of dimension 1 was selected. The former unscoped indicator-name locator could resolve before Livewire finished expanding dimension 10. Navigation buttons now expose parent-scoped identities and are disabled during requests; the browser test waits for the selected dimension and exact indicator context and checks both expected and excluded questions on desktop and mobile. Added a Livewire regression for repeated indicator names and explicit scoped layout CSS for spacing/wrapping on the stock Filament panel. Exact-commit acceptance remains required.
+
+CI 47246227228 passed 49 tests / 564 SQLite assertions, 49 tests / 567 MariaDB assertions and the 100-question browser navigation. Manual inspection of its mobile screenshot nevertheless revealed horizontal clipping (515 px builder inside 390 px viewport), because the outer Filament layout clips overflow. The mobile acceptance test now checks bounding rectangles against the viewport, individually checks visible controls, and reloads at the mobile viewport before testing navigation. Constrained only the builder page's grid tracks and child widths to correct the clipping rather than hiding it. Do not use the prior passing run as release evidence for this new revision.

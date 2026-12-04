@@ -11,10 +11,10 @@ class InstrumentDefinition
 {
     public const NOT_APPLICABLE = '__na';
 
-    public static function validate(array $definition): void
+    public static function validate(array $definition, bool $draft = false): void
     {
         $nodes = [
-            'array' => ['required', 'array', 'min:1'],
+            'array' => [$draft ? 'present' : 'required', 'array', $draft ? 'min:0' : 'min:1'],
             'code' => ['required', 'string', 'regex:/^[a-z][a-z0-9_-]{0,39}$/D'],
             'label' => ['required', 'string', 'max:255'],
             'weight' => ['required', 'numeric', 'between:0,100'],
@@ -78,21 +78,27 @@ class InstrumentDefinition
                         $questionWeights[] = (float) $item['weight'];
                     }
                 }
-                self::weightTotal($questionWeights, $indicator['code']);
+                if (! $draft) {
+                    self::weightTotal($questionWeights, $indicator['code']);
+                }
                 if (array_sum($questionWeights) > 0) {
                     $indicatorWeights[] = (float) $indicator['weight'];
-                } else {
+                } elseif (! $draft) {
                     self::check($indicator['weight'] == 0, "Indikator tanpa skor {$indicator['code']} harus berbobot nol.");
                 }
             }
-            self::weightTotal($indicatorWeights, $dimension['code']);
+            if (! $draft) {
+                self::weightTotal($indicatorWeights, $dimension['code']);
+            }
             if (array_sum($indicatorWeights) > 0) {
                 $dimensionWeights[] = (float) $dimension['weight'];
-            } else {
+            } elseif (! $draft) {
                 self::check($dimension['weight'] == 0, "Dimensi tanpa skor {$dimension['code']} harus berbobot nol.");
             }
         }
-        self::weightTotal($dimensionWeights, 'dimensi');
+        if (! $draft) {
+            self::weightTotal($dimensionWeights, 'dimensi');
+        }
         self::check(count($questionCodes) <= 200, 'Maksimal 200 pertanyaan per versi.');
     }
 

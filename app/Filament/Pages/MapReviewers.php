@@ -67,34 +67,38 @@ class MapReviewers extends Page implements HasTable
                 'unit' => 'Penilai ke seluruh peserta dalam satu unit',
                 'hierarchy' => 'Pilih berdasarkan hierarki',
             ]),
-            Select::make('category_id')->label('Kategori Penilai')->required()->searchable()
+            Select::make('category_id')->label('Kategori Penilai')->required()->searchable()->live()
                 ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozen_scoring_policy['categories'] ?? [])
                     ->map(fn (array $category): string => $category['name'])->all()),
             Select::make('reviewer_id')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
-                ->required()->searchable()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
+                ->required()->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
             Select::make('reviewer_ids')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') !== 'reviewer')
-                ->required()->multiple()->maxItems(100)->searchable()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
+                ->required()->multiple()->maxItems(100)->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
             Select::make('participant_id')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'employee')
-                ->required()->searchable()->options(fn (Get $get): array => $this->participants($get('period_id'))),
+                ->required()->searchable()->live()->options(fn (Get $get): array => $this->participants($get('period_id'))),
             Select::make('participant_ids')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
-                ->required()->multiple()->maxItems(100)->searchable()->options(fn (Get $get): array => $this->participants($get('period_id'))),
-            Select::make('unit_id')->label('Unit Tujuan')->visible(fn (Get $get): bool => $get('mode') === 'unit')->required()->searchable()
+                ->required()->multiple()->maxItems(100)->searchable()->live()->options(fn (Get $get): array => $this->participants($get('period_id'))),
+            Select::make('unit_id')->label('Unit Tujuan')->visible(fn (Get $get): bool => $get('mode') === 'unit')->required()->searchable()->live()
                 ->options(fn (Get $get): array => PeriodEmployee::where('assessment_period_id', $get('period_id'))->get()
                     ->mapWithKeys(fn (PeriodEmployee $participant): array => [$participant->organizational_unit_id => $participant->identity_snapshot['unit']])->all()),
             Select::make('relationship')->label('Hubungan Penilai terhadap Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'hierarchy')
-                ->required()->options(['supervisor' => 'Atasan langsung', 'subordinate' => 'Bawahan langsung', 'peer' => 'Rekan dalam unit']),
+                ->required()->live()->options(['supervisor' => 'Atasan langsung', 'subordinate' => 'Bawahan langsung', 'peer' => 'Rekan dalam unit']),
         ]);
+    }
+
+    public function updatedData(): void
+    {
+        Gate::authorize('create', AssessmentAssignment::class);
+        $this->clearPreview();
     }
 
     public function previewMapping(AssignmentMapping $mapping): void
     {
         Gate::authorize('create', AssessmentAssignment::class);
-        $this->preview = [];
-        $this->previewPeriod = null;
-        $this->flushCachedTableRecords();
+        $this->clearPreview();
         $data = $this->form->getState();
         $periodId = (int) $data['period_id'];
-        $reviewerIds = $data['reviewer_ids'] ?? [$data['reviewer_id'] ?? null];
+        $reviewerIds = $data['mode'] === 'reviewer' ? [$data['reviewer_id']] : $data['reviewer_ids'];
         $reviewers = ReviewerAccount::where('assessment_period_id', $periodId)->whereKey($reviewerIds)->with('recipient')->get();
         abort_unless($reviewers->count() === count($reviewerIds), 422);
 
@@ -137,8 +141,7 @@ class MapReviewers extends Page implements HasTable
         Gate::authorize('create', AssessmentAssignment::class);
         abort_if($this->previewPeriod === null || $this->preview === [], 422);
         $count = $mapping->confirm(Auth::guard('web')->user(), $this->previewPeriod, array_column($this->preview, 'attributes'));
-        $this->preview = [];
-        $this->previewPeriod = null;
+        $this->clearPreview();
         $this->resetTable();
         Notification::make()->success()->title("{$count} penugasan ditambahkan")->send();
     }
@@ -177,6 +180,13 @@ class MapReviewers extends Page implements HasTable
             ])
             ->searchable()->paginated([10, 25, 50, 100])->defaultPaginationPageOption(25)
             ->emptyStateHeading('Belum ada pratinjau penugasan');
+    }
+
+    private function clearPreview(): void
+    {
+        $this->preview = [];
+        $this->previewPeriod = null;
+        $this->flushCachedTableRecords();
     }
 
     private function reviewers(int|string|null $periodId): array

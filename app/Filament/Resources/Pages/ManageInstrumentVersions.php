@@ -3,12 +3,15 @@
 namespace App\Filament\Resources\Pages;
 
 use App\Filament\Resources\InstrumentVersionResource;
+use App\Models\InstrumentBuilderDraft;
+use App\Models\InstrumentTemplate;
 use App\Models\InstrumentVersion;
-use App\Services\Assessment\InstrumentVersions;
-use Filament\Actions\CreateAction;
+use App\Services\Assessment\InstrumentBuilder;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Resources\Pages\ManageRecords;
-use Filament\Support\Enums\Width;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class ManageInstrumentVersions extends ManageRecords
 {
@@ -17,8 +20,30 @@ class ManageInstrumentVersions extends ManageRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->modalWidth(Width::SixExtraLarge)
-                ->using(fn (array $data): InstrumentVersion => app(InstrumentVersions::class)->create(Auth::guard('web')->user(), (int) $data['instrument_template_id'], $data['definition'])),
+            Action::make('create')->label('Buat Versi Instrumen')->icon('heroicon-o-plus')
+                ->authorize(fn (): bool => Gate::allows('create', InstrumentVersion::class))
+                ->schema([
+                    Select::make('instrument_template_id')->label('Templat')->searchable()->required()
+                        ->exists('instrument_templates', 'id')->options(fn (): array => InstrumentTemplate::orderBy('name')->pluck('name', 'id')->all()),
+                ])->modalSubmitActionLabel('Mulai Menyusun')
+                ->action(function (array $data): void {
+                    $draft = app(InstrumentBuilder::class)->start(Auth::guard('web')->user(), (int) $data['instrument_template_id']);
+                    $this->redirect(InstrumentVersionResource::getUrl('builder', ['draft' => $draft->id]));
+                }),
+            Action::make('resume')->label('Lanjutkan Draf')->color('gray')->icon('heroicon-o-folder-open')
+                ->authorize(fn (): bool => Gate::allows('create', InstrumentVersion::class))
+                ->schema([
+                    Select::make('draft_id')->label('Draf versi baru')->searchable()->required()
+                        ->options(fn (): array => InstrumentBuilderDraft::where('user_id', Auth::guard('web')->id())
+                            ->whereNull('instrument_version_id')->with('instrumentTemplate')->latest('updated_at')->get()
+                            ->mapWithKeys(fn (InstrumentBuilderDraft $draft): array => [
+                                $draft->id => $draft->instrumentTemplate->name.' · Draf #'.$draft->id.' · '.$draft->updated_at->format('d/m/Y H:i'),
+                            ])->all()),
+                ])->modalSubmitActionLabel('Buka Draf')
+                ->action(function (array $data): void {
+                    $draft = app(InstrumentBuilder::class)->get(Auth::guard('web')->user(), (int) $data['draft_id']);
+                    $this->redirect(InstrumentVersionResource::getUrl('builder', ['draft' => $draft->id]));
+                }),
         ];
     }
 }

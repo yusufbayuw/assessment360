@@ -3,7 +3,7 @@
 ## Prepare
 
 1. Add organizational units, positions, employees, and reviewer categories. Use the Excel templates for bulk data.
-2. Add an instrument template and a version. Build dimensions, indicators, and questions in order. Use preview to inspect the structure.
+2. Add an instrument template. In Versi Instrumen, choose Buat Versi Instrumen, select the template, and open Penyusun Instrumen. Add dimensions in the structure panel, select a dimension to add indicators, and select an indicator to add questions. Each confirmed edit is saved as a draft; use Lanjutkan Draf for a new version or Susun Instrumen on an existing unfrozen version. Set group weights to Otomatis or Manual, preview the reviewer form, and choose Selesaikan only when the structure and weights are valid. XLSX import is optional for an empty new-version draft. Discard unwanted editing drafts before scheduling. Frozen versions remain read-only; duplicate one to make a new version.
 3. Add a scoring policy with category weights and response minimums.
 4. Create a draft period with participating units, optional explicitly selected employees, start and deadline, scoring policy, and a position/category instrument rule for each relevant pair.
 5. Schedule the period. The system freezes membership, instruments, and scoring configuration.
