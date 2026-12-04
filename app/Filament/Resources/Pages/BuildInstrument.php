@@ -387,13 +387,13 @@ class BuildInstrument extends Page
                 Section::make('Rentang dan slider')
                     ->description('Penilai dapat menggeser slider atau mengetik angka secara langsung. Tidak ada nilai yang dipilih otomatis.')
                     ->visible($isNumeric)->columns(2)->schema([
-                        TextInput::make('min')->label('Nilai Minimum')->numeric()->minValue(-100000)->maxValue(100000)->required()->live(onBlur: true),
-                        TextInput::make('max')->label('Nilai Maksimum')->numeric()->minValue(-100000)->maxValue(100000)->gt('min')->required()->live(onBlur: true),
+                        TextInput::make('min')->label('Nilai Minimum')->numeric()->minValue(-100000)->maxValue(100000)->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-min']),
+                        TextInput::make('max')->label('Nilai Maksimum')->numeric()->minValue(-100000)->maxValue(100000)->gt('min')->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-max']),
                         TextInput::make('slider_step')->label('Interval slider')->numeric()->rule('gt:0')
                             ->maxValue(fn (Get $get): float => max(0, (float) $get('max') - (float) $get('min')))
-                            ->placeholder('Otomatis')->helperText('Opsional. Kosongkan untuk interval otomatis. Input manual tetap menerima desimal dalam rentang.')->columnSpanFull(),
-                        TextInput::make('slider_min_label')->label('Label minimum (opsional)')->maxLength(100)->placeholder('Sangat rendah'),
-                        TextInput::make('slider_max_label')->label('Label maksimum (opsional)')->maxLength(100)->placeholder('Sangat tinggi'),
+                            ->extraInputAttributes(['data-testid' => 'builder-number-step'])->placeholder('Otomatis')->helperText('Opsional. Kosongkan untuk interval otomatis. Input manual tetap menerima desimal dalam rentang.')->columnSpanFull(),
+                        TextInput::make('slider_min_label')->label('Label minimum (opsional)')->maxLength(100)->placeholder('Sangat rendah')->extraInputAttributes(['data-testid' => 'builder-number-min-label']),
+                        TextInput::make('slider_max_label')->label('Label maksimum (opsional)')->maxLength(100)->placeholder('Sangat tinggi')->extraInputAttributes(['data-testid' => 'builder-number-max-label']),
                     ]),
                 Section::make('Skala dan opsi jawaban')
                     ->description(fn (Get $get): string => match ($get('type')) {
@@ -403,7 +403,7 @@ class BuildInstrument extends Page
                         default => 'Penilai memilih satu jawaban. Tambahkan setidaknya dua opsi dengan skor yang sesuai.',
                     })
                     ->visible(fn (Get $get): bool => QuestionType::tryFrom((string) $get('type'))?->hasOptions() ?? false)
-                    ->collapsible()
+                    ->collapsible(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
                     ->collapsed(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
                     ->schema([
                         Select::make('likert_preset')->label('Preset skala')->placeholder('Kustom / gunakan opsi saat ini')
@@ -422,7 +422,8 @@ class BuildInstrument extends Page
                                 TextInput::make('label')->label('Jawaban')->required()->maxLength(255)->columnSpan(['default' => 1, 'sm' => 2])
                                     ->disabled(fn (Get $get): bool => $get('../../type') === QuestionType::Boolean->value)->dehydrated()
                                     ->extraInputAttributes(['data-testid' => 'builder-option-label']),
-                                TextInput::make('score')->label('Skor')->numeric()->minValue(-100000)->maxValue(100000)->required(),
+                                TextInput::make('score')->label('Skor')->numeric()->minValue(-100000)->maxValue(100000)->required()
+                                    ->extraInputAttributes(['data-testid' => 'builder-option-score']),
                                 Hidden::make('code')->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D'),
                             ])->addActionLabel('Tambah opsi jawaban'),
                     ]),

@@ -10,6 +10,13 @@ class InstrumentBuilderState
 {
     public const array MODES = ['auto' => 'Otomatis (sama rata)', 'manual' => 'Manual'];
 
+    public const array LIKERT_PRESETS = [
+        'agreement' => 'Persetujuan (1–5)',
+        'frequency' => 'Frekuensi (1–5)',
+        'quality' => 'Kualitas (1–5)',
+        'competency' => 'Kompetensi (1–5)',
+    ];
+
     public static function fromDefinition(array $definition = [], ?array $modes = null): array
     {
         $dimensions = array_map(function (array $dimension) use ($modes): array {
@@ -69,13 +76,6 @@ class InstrumentBuilderState
             'score' => $index + 1,
         ], $labels, array_keys($labels));
     }
-
-    public const array LIKERT_PRESETS = [
-        'agreement' => 'Persetujuan (1–5)',
-        'frequency' => 'Frekuensi (1–5)',
-        'quality' => 'Kualitas (1–5)',
-        'competency' => 'Kompetensi (1–5)',
-    ];
 
     public static function likertPreset(string $preset): array
     {

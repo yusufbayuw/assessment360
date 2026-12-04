@@ -62,6 +62,38 @@ class InstrumentBuilderTest extends TestCase
         $this->assertNull($draft->fresh());
     }
 
+    public function test_numeric_slider_metadata_survives_versioning_and_legacy_definitions_are_not_rewritten(): void
+    {
+        $scenario = new AssessmentScenario;
+        $legacy = $scenario->version->definition;
+        $this->assertSame(1.0, InstrumentDefinition::sliderStep($legacy[0]['indicators'][0]['questions'][0]));
+        $this->assertArrayNotHasKey('slider_step', $scenario->version->fresh()->definition[0]['indicators'][0]['questions'][0]);
+        $this->actingAs($scenario->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $builder = app(InstrumentBuilder::class);
+        $draft = $builder->start($scenario->hr, $scenario->version->instrument_template_id);
+        $state = InstrumentBuilderState::fromDefinition(AssessmentScenario::allTypesDefinition());
+        $draft = $builder->save($scenario->hr, $draft->id, $draft->revision, $state);
+        $page = Livewire::test(BuildInstrument::class, ['draft' => $draft->id])->call('selectIndicator', 0, 0);
+        $page->callAction(TestAction::make('editNode')->arguments(['level' => 'question', 'dimension' => 0, 'indicator' => 0, 'index' => 1]), data: [
+            'label' => 'Numerik QA', 'type' => 'numeric', 'min' => 0, 'max' => 100,
+            'slider_step' => 2.5, 'slider_min_label' => 'Awal', 'slider_max_label' => 'Akhir',
+            'required' => true, 'active' => true, 'allow_na' => true, 'weight' => 20,
+        ])->assertHasNoActionErrors();
+        $saved = $draft->fresh();
+        $version = $builder->finish($scenario->hr, $draft->id, $saved->revision);
+        $numeric = InstrumentDefinition::questions($version->definition)['q_numeric'];
+        $this->assertEquals(2.5, $numeric['slider_step']);
+        $this->assertSame('Awal', $numeric['slider_min_label']);
+        $this->assertSame('Akhir', $numeric['slider_max_label']);
+        $this->assertSame($legacy, $scenario->version->fresh()->definition);
+
+        $invalid = $version->definition;
+        $invalid[0]['indicators'][0]['questions'][1]['slider_step'] = 101;
+        $this->expectException(ValidationException::class);
+        InstrumentDefinition::validate($invalid);
+    }
+
     public function test_same_named_indicators_in_different_dimensions_keep_the_correct_question_context(): void
     {
         $scenario = new AssessmentScenario;

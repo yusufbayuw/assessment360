@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ReviewerCredentials;
+use App\Services\Assessment\ScoringEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -129,6 +130,52 @@ class ReviewerWorkflowTest extends TestCase
         $this->assertSame(AssignmentStatus::Completed, $mine->fresh()->status);
         $this->expectException(\DomainException::class);
         $response->update(['answers' => ['helps' => 1]]);
+    }
+
+    public function test_all_seven_answer_types_are_validated_reviewed_and_submitted_without_changing_scoring(): void
+    {
+        $scenario = new AssessmentScenario;
+        $definition = AssessmentScenario::allTypesDefinition();
+        $scenario->version->update(['definition' => $definition]);
+        app(PeriodLifecycle::class)->schedule($scenario->hr, $scenario->period->id);
+        app(PeriodLifecycle::class)->advance($scenario->period->id);
+        $issued = $this->issue($scenario)[0];
+        $this->assign($scenario, [$issued]);
+        $assignment = $issued['account']->assignments()->firstOrFail();
+
+        $this->post(route('reviewer.login'), $this->loginData($issued))->assertRedirect(route('reviewer.home'));
+        $form = $this->get(route('reviewer.assignment', $assignment))->assertOk()
+            ->assertSee('data-number-slider', false)->assertSee('Belum dijawab')->assertSee('step="5"', false);
+        foreach (['likert', 'numeric', 'single_choice', 'multiple_choice', 'short_text', 'long_text', 'yes_no'] as $type) {
+            $form->assertSee('data-question-type="'.$type.'"', false);
+        }
+
+        $answers = [
+            'q_likert' => 'opsi_5', 'q_numeric' => 72.5, 'q_single' => 'high',
+            'q_multiple' => ['high', 'low'], 'q_short' => 'Umpan balik singkat',
+            'q_long' => 'Umpan balik panjang yang bersifat rahasia', 'q_yes_no' => 'opsi_2',
+        ];
+        $this->postJson(route('reviewer.autosave', $assignment), ['revision' => 0, 'answers' => array_replace($answers, ['q_numeric' => 101])])
+            ->assertUnprocessable()->assertJsonValidationErrors('answers.q_numeric');
+        $this->postJson(route('reviewer.autosave', $assignment), ['revision' => 0, 'answers' => array_replace($answers, ['q_multiple' => ['invalid']])])
+            ->assertUnprocessable()->assertJsonValidationErrors('answers.q_multiple');
+        $this->postJson(route('reviewer.autosave', $assignment), ['revision' => 0, 'answers' => $answers, 'answers_na' => ['q_numeric' => '1']])
+            ->assertOk()->assertJsonPath('revision', 1);
+        $this->assertSame('__na', $assignment->draft()->firstOrFail()->answers['q_numeric']);
+        $this->postJson(route('reviewer.autosave', $assignment), ['revision' => 1, 'answers' => $answers])
+            ->assertOk()->assertJsonPath('revision', 2);
+        $this->get(route('reviewer.assignment', $assignment))->assertOk()->assertSee('value="72.5"', false)->assertSee('Umpan balik singkat');
+        $this->post(route('reviewer.prepare-review', $assignment), ['revision' => 2, 'answers' => $answers])
+            ->assertRedirect(route('reviewer.review', $assignment));
+        $this->get(route('reviewer.review', $assignment))->assertOk()->assertSee('Selalu')->assertSee('72.5')
+            ->assertSee('Rendah, Tinggi')->assertSee('Umpan balik panjang yang bersifat rahasia')->assertSee('Ya');
+        $this->post(route('reviewer.submit', $assignment), ['revision' => 3, 'confirm' => 1])
+            ->assertRedirect(route('reviewer.assignment', $assignment));
+        $response = AssessmentResponse::firstOrFail();
+        $this->assertEquals(array_replace($answers, ['q_multiple' => ['low', 'high']]), $response->answers);
+        $this->assertEqualsWithDelta(84.5, app(ScoringEngine::class)->grade($definition, $response->answers, 'strict')['overall'], 0.00001);
+        $this->assertArrayNotHasKey('reviewer_account_id', $response->getAttributes());
+        $this->assertDatabaseCount('assessment_drafts', 0);
     }
 
     public function test_expiration_revocation_and_reset_end_reviewer_sessions(): void
