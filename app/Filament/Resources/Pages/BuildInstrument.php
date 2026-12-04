@@ -344,7 +344,7 @@ class BuildInstrument extends Page
                 'dimension' => 'Nama Dimensi',
                 'indicator' => 'Nama Indikator',
                 'question' => 'Pertanyaan',
-            })->required()->maxLength(255),
+            })->required()->maxLength(255)->extraInputAttributes(['data-testid' => 'builder-node-label']),
         ];
         if ($level === 'question') {
             $fields = [...$fields,
@@ -360,12 +360,19 @@ class BuildInstrument extends Page
                 Toggle::make('required')->label('Wajib Diisi'),
                 TextInput::make('min')->label('Nilai Minimum')->numeric()->visible(fn (Get $get): bool => $get('type') === QuestionType::Number->value)->required(),
                 TextInput::make('max')->label('Nilai Maksimum')->numeric()->visible(fn (Get $get): bool => $get('type') === QuestionType::Number->value)->required(),
-                Repeater::make('options')->label('Opsi Jawaban')->visible(fn (Get $get): bool => QuestionType::tryFrom((string) $get('type'))?->hasOptions() ?? false)
-                    ->minItems(2)->maxItems(30)->columns(3)->schema([
-                        TextInput::make('label')->label('Jawaban')->required()->maxLength(255),
-                        TextInput::make('score')->label('Skor')->numeric()->required(),
-                        TextInput::make('code')->label('Kode Opsi (opsional)')->maxLength(40)->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D'),
-                    ])->addActionLabel('Tambah opsi jawaban'),
+                Section::make('Skala dan opsi jawaban')
+                    ->description('Likert baru otomatis menggunakan skala 1–5. Buka bagian ini untuk melihat atau menyesuaikan opsi dan skor.')
+                    ->visible(fn (Get $get): bool => QuestionType::tryFrom((string) $get('type'))?->hasOptions() ?? false)
+                    ->collapsible()
+                    ->collapsed(fn (Get $get): bool => in_array($get('type'), [QuestionType::Likert->value, QuestionType::Boolean->value], true))
+                    ->schema([
+                        Repeater::make('options')->hiddenLabel()->minItems(2)->maxItems(30)->columns(3)->schema([
+                            TextInput::make('label')->label('Jawaban')->required()->maxLength(255)
+                                ->extraInputAttributes(['data-testid' => 'builder-option-label']),
+                            TextInput::make('score')->label('Skor')->numeric()->required(),
+                            TextInput::make('code')->label('Kode Opsi (opsional)')->maxLength(40)->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D'),
+                        ])->addActionLabel('Tambah opsi jawaban'),
+                    ]),
             ];
             $advanced = [...$advanced,
                 Textarea::make('description')->label('Deskripsi')->maxLength(1000),

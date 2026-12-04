@@ -34,10 +34,28 @@ async function open(url) {
     assert.ok(response?.ok(), 'Page failed: ' + url);
     await page.waitForFunction(() => Boolean(window.Livewire && window.Alpine));
 }
-async function saveNode(name, field, value) {
+async function saveNode(name, field, value, inspectOptions = false) {
     await button(name).click();
-    await page.getByLabel(field).fill(value);
+    const input = page.getByTestId('builder-node-label');
+    await input.waitFor({ state: 'visible' });
+    const actualLabel = await input.evaluate(element => Array.from(element.labels ?? [], label => label.textContent.trim()).join(' '));
+    assert.match(actualLabel, field, 'The visible editor must retain an associated field label');
+    if (inspectOptions) {
+        const optionsHeading = page.getByText('Skala dan opsi jawaban', { exact: true });
+        const firstOption = page.getByTestId('builder-option-label').first();
+        await optionsHeading.waitFor({ state: 'visible' });
+        await firstOption.waitFor({ state: 'hidden' });
+        await page.screenshot({ path: path.join(screenshots, 'desktop-question-editor.png') });
+        await optionsHeading.click();
+        await firstOption.waitFor({ state: 'visible' });
+        assert.equal(await firstOption.inputValue(), 'Sangat tidak setuju');
+        await optionsHeading.click();
+        await firstOption.waitFor({ state: 'hidden' });
+        console.log('PASS default Likert options are collapsed and editable');
+    }
+    await input.fill(value);
     await button('Simpan').click();
+    await input.waitFor({ state: 'hidden' });
 }
 async function checkLayout(columns, name) {
     await layout.waitFor({ state: 'visible' });
@@ -68,7 +86,7 @@ try {
     await button('Tambah Indikator pada QA Integritas').waitFor();
     await saveNode('Tambah Indikator pada QA Integritas', /Nama Indikator/, 'QA Kejujuran');
     await button('Tambah Pertanyaan pada QA Kejujuran').waitFor();
-    await saveNode('Tambah Pertanyaan pada QA Kejujuran', /^Pertanyaan/, 'QA Menyampaikan fakta');
+    await saveNode('Tambah Pertanyaan pada QA Kejujuran', /Pertanyaan/, 'QA Menyampaikan fakta', true);
     await page.getByText('QA Menyampaikan fakta', { exact: false }).first().waitFor();
     await open(builder(fixture.empty));
     await page.locator('.assessment-builder-nav').filter({ hasText: 'QA Kejujuran' }).click();
@@ -88,6 +106,12 @@ try {
     await checkLayout(2, 'desktop-large-instrument');
     await page.setViewportSize({ width: 390, height: 844 });
     await checkLayout(1, 'mobile-large-instrument');
+    await button('Tambah Pertanyaan pada Indikator 3').click();
+    await page.getByTestId('builder-node-label').waitFor({ state: 'visible' });
+    await page.getByTestId('builder-option-label').first().waitFor({ state: 'hidden' });
+    await page.screenshot({ path: path.join(screenshots, 'mobile-question-editor.png') });
+    await button('Batal').click();
+    await page.getByTestId('builder-node-label').waitFor({ state: 'hidden' });
     assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
     console.log('PASS 10 dimensions / 30 indicators / 100 questions on desktop and mobile');
 } catch (error) {

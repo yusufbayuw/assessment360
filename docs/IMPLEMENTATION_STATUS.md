@@ -42,3 +42,5 @@ Implemented a dedicated Filament workspace, contextual node editors, automatic c
 ## Integrated acceptance candidate
 
 PR #2 and PR #3 are combined on a separate QA branch. A Chromium smoke test runs using a disposable runner-only SQLite database, synthetic HR account and 10-dimension/30-indicator/100-question draft. It checks real browser login, contextual actions, reload, reviewer preview and responsive widths. The browser package is installed only in the runner temporary directory. Test screenshots are synthetic and retained for seven days. No production readiness claim is made until the exact candidate passes CI and staging acceptance.
+
+Browser evidence from CI run 47057875328 showed the question editor opened correctly, with the field visible, but the anchored label selector timed out. The initial editor also exposed all five default Likert options, making it unnecessarily tall. Default Likert and Yes/No option configuration now starts collapsed; the browser test uses a stable field identifier and verifies its associated accessible label, expansion/collapse, default values and persistence. Browser acceptance remains subject to exact-commit CI.
