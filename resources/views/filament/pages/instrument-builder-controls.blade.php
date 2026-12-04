@@ -1,4 +1,4 @@
-<div class="assessment-builder-controls flex flex-wrap gap-2">
+<div class="assessment-builder-controls">
     <x-filament::button size="xs" color="gray" wire:click="mountAction('editNode', { level: '{{ $level }}', dimension: {{ $d }}, indicator: {{ $i }}, index: {{ $index }} })" wire:loading.attr="disabled" icon="heroicon-o-pencil">Edit</x-filament::button>
     <x-filament::button size="xs" color="gray" wire:click="duplicateNode('{{ $level }}', {{ $d }}, {{ $i }}, {{ $index }})" wire:loading.attr="disabled" icon="heroicon-o-document-duplicate">Duplikat</x-filament::button>
     @if ($index > 0)

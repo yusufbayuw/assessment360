@@ -57,6 +57,43 @@ async function saveNode(name, field, value, inspectOptions = false) {
     await button('Simpan').click();
     await input.waitFor({ state: 'hidden' });
 }
+async function checkBrandLogo() {
+    const logo = page.locator('img.fi-logo:visible').first();
+    await logo.waitFor({ state: 'visible' });
+    await logo.evaluate(element => element.decode());
+    const dimensions = await logo.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return { width: rect.width, height: rect.height, naturalWidth: element.naturalWidth, naturalHeight: element.naturalHeight };
+    });
+    assert.ok(dimensions.height >= 40 && dimensions.height <= 48, 'Logo must use a proportional 44 px height: ' + JSON.stringify(dimensions));
+    assert.ok(Math.abs(dimensions.width / dimensions.height - dimensions.naturalWidth / dimensions.naturalHeight) < .05, 'Logo aspect ratio must be preserved');
+    console.log('PASS uploaded brand logo dimensions: ' + JSON.stringify(dimensions));
+}
+
+async function checkSectionSpacing(columns, name) {
+    const root = page.locator('.assessment-builder-page');
+    await root.waitFor({ state: 'visible' });
+    const metrics = await root.evaluate(element => {
+        const cards = [...element.children].filter(node => node.getBoundingClientRect().height > 0);
+        const panes = [...element.querySelector('.assessment-builder-layout').children];
+        const rect = node => node.getBoundingClientRect();
+        const outerGaps = cards.slice(1).map((card, index) => rect(card).top - rect(cards[index]).bottom);
+        const paneGap = panes.length === 2
+            ? (rect(panes[1]).left > rect(panes[0]).left ? rect(panes[1]).left - rect(panes[0]).right : rect(panes[1]).top - rect(panes[0]).bottom)
+            : -1;
+        const help = element.querySelector('.assessment-builder-help');
+        const toolbar = element.querySelector('.assessment-builder-section-body .assessment-builder-help + .assessment-builder-actions');
+        return { outerGaps, paneGap, helpGap: help && toolbar ? rect(toolbar).top - rect(help).bottom : null };
+    });
+    const minGap = columns === 2 ? 24 : 16;
+    assert.ok(metrics.outerGaps.length > 0 && metrics.outerGaps.every(gap => gap >= minGap - 1), name + ': insufficient vertical card spacing ' + JSON.stringify(metrics));
+    assert.ok(metrics.paneGap >= minGap - 1, name + ': insufficient workspace separation ' + JSON.stringify(metrics));
+    if (metrics.helpGap !== null) {
+        assert.ok(metrics.helpGap >= (columns === 2 ? 16 : 12) - 1, name + ': Excel instructions touch action buttons');
+    }
+    console.log(name + ' card spacing: ' + JSON.stringify(metrics));
+}
+
 async function checkLayout(columns, name) {
     await layout.waitFor({ state: 'visible' });
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -88,6 +125,7 @@ async function checkLayout(columns, name) {
     assert.ok(metrics.containerWidth <= metrics.usableWidth + 2, name + ': builder wider than viewport ' + JSON.stringify(metrics));
     assert.deepEqual(metrics.overflow, [], name + ': visible controls clipped outside viewport ' + JSON.stringify(metrics));
     console.log(name + ' layout: ' + JSON.stringify(metrics));
+    await checkSectionSpacing(columns, name);
     await page.screenshot({ path: path.join(screenshots, name + '.png'), fullPage: true });
 }
 
@@ -98,7 +136,14 @@ try {
     await page.locator('button[type=submit]').click();
     await page.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
     console.log('PASS authenticated SDM browser session');
+    await checkBrandLogo();
 
+    await open(builder(fixture.empty));
+    await checkLayout(2, 'desktop-empty-instrument');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(builder(fixture.empty));
+    await checkLayout(1, 'mobile-empty-instrument');
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await open(builder(fixture.empty));
     await saveNode('Tambah Dimensi', /Nama Dimensi/, 'QA Integritas');
     await button('Tambah Indikator pada QA Integritas').waitFor();

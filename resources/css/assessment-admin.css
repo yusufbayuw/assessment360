@@ -24,6 +24,10 @@
 
 .fi-body .fi-topbar { background: var(--assessment-surface); box-shadow: 0 1px 0 var(--assessment-border); }
 .fi-body .fi-topbar .fi-logo, .fi-body .fi-simple-header .fi-logo { color: var(--assessment-ink); letter-spacing: -.035em; }
+.fi-body img.fi-logo { width: auto; max-width: 12.5rem; object-fit: contain; object-position: left center; }
+@media (max-width: 639px) {
+    .fi-body img.fi-logo { max-width: 10rem; }
+}
 .fi-body .fi-sidebar { background: var(--assessment-nav); color: var(--assessment-nav-text); }
 .fi-body .fi-sidebar-header { background: var(--assessment-nav); border-bottom: 1px solid var(--assessment-nav-border); }
 .fi-body .fi-sidebar-header .fi-logo { color: var(--assessment-nav-text); letter-spacing: -.035em; }
@@ -43,7 +47,7 @@
 
 
 /* The builder's two-pane layout stays usable without a separate frontend framework. */
-.assessment-builder-layout { display: grid; gap: 1.25rem; align-items: start; grid-template-columns: minmax(0, 1fr); }
+.assessment-builder-layout { display: grid; gap: var(--builder-section-gap); align-items: start; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1280px) {
     .assessment-builder-layout { grid-template-columns: minmax(17rem, 1fr) minmax(0, 2fr); }
 }
@@ -60,15 +64,47 @@
 
 
 /* Explicit local layout rules: the stock panel stylesheet does not scan app Blade utilities. */
-.assessment-builder-page { display: grid; gap: 1.25rem; min-width: 0; }
+.assessment-builder-page {
+    --builder-section-gap: 1.5rem;
+    --builder-content-gap: 1rem;
+    display: grid;
+    gap: var(--builder-section-gap);
+    min-width: 0;
+}
 .assessment-builder-layout > *, .assessment-builder-workspace { min-width: 0; }
-.assessment-builder-layout .fi-section-content > div { display: grid; gap: .75rem; min-width: 0; }
-.assessment-builder-summary, .assessment-builder-meta, .assessment-builder-controls {
+.assessment-builder-workspace, .assessment-builder-stack, .assessment-builder-section-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--builder-content-gap);
+    min-width: 0;
+}
+.assessment-builder-workspace { gap: var(--builder-section-gap); }
+.assessment-builder-stack > .fi-btn { justify-self: start; max-width: 100%; }
+.assessment-builder-section-body > .assessment-builder-help { margin: 0; }
+.assessment-builder-help {
+    padding: .875rem 1rem;
+    border: 1px solid var(--assessment-border);
+    border-radius: .65rem;
+    color: var(--assessment-muted);
+    font-size: .875rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.assessment-builder-help summary { color: var(--assessment-ink); cursor: pointer; font-weight: 600; }
+.assessment-builder-help[open] > p { margin-top: .625rem; }
+.assessment-builder-notices { display: grid; gap: .5rem; font-size: .875rem; color: var(--assessment-muted); }
+.assessment-builder-notices:empty { display: none; }
+.assessment-builder-notices > p { margin: 0; }
+.assessment-builder-notices [role="alert"] { color: #b45309; }
+.dark .assessment-builder-notices [role="alert"] { color: #fbbf24; }
+.assessment-builder-empty { font-size: .875rem; line-height: 1.5; color: var(--assessment-muted); }
+.assessment-builder-summary, .assessment-builder-meta, .assessment-builder-controls, .assessment-builder-actions {
     display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0;
 }
-.assessment-builder-summary { gap: .75rem 1rem; }
+.assessment-builder-summary { gap: .75rem 1rem; font-size: .875rem; }
+.assessment-builder-actions { gap: .75rem; }
 .assessment-builder-dimension, .assessment-builder-item {
-    display: grid; gap: .65rem; min-width: 0; border: 1px solid var(--assessment-border); border-radius: .65rem; padding: .75rem;
+    display: grid; gap: .875rem; min-width: 0; border: 1px solid var(--assessment-border); border-radius: .65rem; padding: 1rem;
     overflow-wrap: anywhere;
 }
 .assessment-builder-nav-row { display: flex; align-items: center; gap: .35rem; min-width: 0; }
@@ -77,11 +113,12 @@
 .assessment-builder-nav:disabled { opacity: .65; cursor: wait; }
 .assessment-builder-nav:focus-visible { outline: 2px solid var(--assessment-muted); outline-offset: 2px; }
 .assessment-builder-workspace .fi-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.assessment-builder-weights { font-size: .875rem; color: var(--assessment-muted); }
+.assessment-builder-weights { font-size: .875rem; color: var(--assessment-muted); line-height: 1.5; background: var(--assessment-bg); }
+.assessment-builder-weights > p:first-child { color: var(--assessment-ink); }
 .assessment-builder-item > p:first-child { font-weight: 600; }
 @media (max-width: 639px) {
-    .assessment-builder-page, .assessment-builder-layout { gap: .85rem; }
-    .assessment-builder-dimension, .assessment-builder-item { padding: .55rem; }
+    .assessment-builder-page { --builder-section-gap: 1rem; --builder-content-gap: .75rem; }
+    .assessment-builder-dimension, .assessment-builder-item { padding: .75rem; }
     .assessment-builder-nav-row { gap: .25rem; }
     .assessment-builder-nav { padding: .45rem .35rem; }
 }
@@ -108,7 +145,6 @@
     max-width: 100%;
     overflow-wrap: anywhere;
 }
-.assessment-builder-layout .fi-section-content > div,
 .assessment-builder-dimension,
 .assessment-builder-item,
 .assessment-builder-children { grid-template-columns: minmax(0, 1fr); }

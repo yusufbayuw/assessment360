@@ -33,6 +33,7 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->brandName(fn (): string => ApplicationSetting::current()->application_name)
             ->brandLogo(fn (): ?string => ApplicationSetting::current()->logo_path ? route('branding.asset', 'logo') : null)
+            ->brandLogoHeight('2.75rem')
             ->favicon(fn (): ?string => ApplicationSetting::current()->favicon_path ? route('branding.asset', 'favicon') : null)
             ->colors(fn (): array => ['primary' => ApplicationSetting::current()->primary_color])
             ->sidebarWidth('16rem')
