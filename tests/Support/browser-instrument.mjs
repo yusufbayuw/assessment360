@@ -137,6 +137,20 @@ try {
     await page.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
     console.log('PASS authenticated SDM browser session');
     await checkBrandLogo();
+    const sidebar = page.locator('.fi-sidebar-nav').first();
+    await sidebar.waitFor({ state: 'visible' });
+    const sidebarPaths = await sidebar.locator('a[href]').evaluateAll(links => links.map(link => new URL(link.href).pathname));
+    const expectedWorkflow = [
+        '/admin/organizational-units', '/admin/positions', '/admin/employees', '/admin/reviewer-categories',
+        '/admin/instrument-templates', '/admin/instrument-versions', '/admin/scoring-policies', '/admin/assessment-periods',
+        '/admin/issue-reviewer-accounts', '/admin/reviewer-accounts', '/admin/map-reviewers', '/admin/completion-progress',
+        '/admin/process-results', '/admin/aggregate-results', '/admin/unit-analytics', '/admin/development-plans',
+        '/admin/report-files', '/admin/import-data',
+    ];
+    const systemPaths = ['/admin/settings', '/admin/role-permissions', '/admin/users', '/admin/document-templates', '/admin/audit-entries'];
+    assert.deepEqual(sidebarPaths.filter(item => expectedWorkflow.includes(item) || systemPaths.includes(item)), expectedWorkflow);
+    await page.screenshot({ path: path.join(screenshots, 'workflow-sidebar-sdm.png') });
+    console.log('PASS actual SDM sidebar workflow order and restricted system menu absence');
 
     await open(builder(fixture.empty));
     await checkLayout(2, 'desktop-empty-instrument');

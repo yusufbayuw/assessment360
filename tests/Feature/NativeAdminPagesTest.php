@@ -42,6 +42,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class NativeAdminPagesTest extends TestCase
@@ -189,7 +190,19 @@ class NativeAdminPagesTest extends TestCase
         }
     }
 
-    public function test_sidebar_follows_workflow_and_respects_role_and_module_permissions(): void
+    public static function sidebarRoles(): array
+    {
+        return [
+            'super admin' => [AdminRole::SuperAdministrator],
+            'SDM' => [AdminRole::HumanResources],
+            'analyst' => [AdminRole::Analyst],
+            'monitor' => [AdminRole::Monitor],
+            'SDM with only master enabled' => [AdminRole::HumanResources, true],
+        ];
+    }
+
+    #[DataProvider('sidebarRoles')]
+    public function test_sidebar_follows_workflow_and_respects_role_and_module_permissions(AdminRole $role, bool $masterOnly = false): void
     {
         $this->seed(AssessmentDemoSeeder::class);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
@@ -231,27 +244,32 @@ class NativeAdminPagesTest extends TestCase
             $paths[$page] = parse_url($page::getUrl(panel: 'admin'), PHP_URL_PATH);
         }
 
-        foreach ($all as $role) {
-            $user = User::factory()->create(['role' => $role, 'active' => true]);
-            $response = $this->actingAs($user, 'web')->get('/admin')->assertOk();
-            $expected = [];
-            foreach ($ordered as $page => $roles) {
-                if (in_array($role, $roles, true)) {
-                    $expected[] = $paths[$page];
-                }
-            }
-            $this->assertSame($expected, $this->sidebarPaths($response->getContent(), $paths), $role->value);
+        // Filament's NavigationManager is request-scoped. Each dataset receives a
+        // fresh Laravel application, rather than reusing mounted navigation after
+        // switching users inside one feature-test application instance.
+        if ($masterOnly) {
+            ApplicationSetting::updateOrCreate(['id' => 1], ['enabled_modules' => ['master']]);
         }
-
-        ApplicationSetting::updateOrCreate(['id' => 1], ['enabled_modules' => ['master']]);
-        $user = User::factory()->create(['role' => $hr, 'active' => true]);
+        $user = User::factory()->create(['role' => $role, 'active' => true]);
         $response = $this->actingAs($user, 'web')->get('/admin')->assertOk();
         $visible = $this->sidebarPaths($response->getContent(), $paths);
-        foreach ([InstrumentVersionResource::class, AssessmentPeriodResource::class, IssueReviewerAccounts::class, ReviewerAccountResource::class, MapReviewers::class, CompletionProgress::class, ProcessResults::class, AggregateResultResource::class] as $page) {
-            $this->assertNotContains($paths[$page], $visible);
+        if ($masterOnly) {
+            foreach ([InstrumentVersionResource::class, AssessmentPeriodResource::class, IssueReviewerAccounts::class, ReviewerAccountResource::class, MapReviewers::class, CompletionProgress::class, ProcessResults::class, AggregateResultResource::class, Settings::class, UserResource::class] as $page) {
+                $this->assertNotContains($paths[$page], $visible);
+            }
+            $this->assertContains($paths[OrganizationalUnitResource::class], $visible);
+            $this->assertContains($paths[ImportData::class], $visible);
+
+            return;
         }
-        $this->assertContains($paths[OrganizationalUnitResource::class], $visible);
-        $this->assertContains($paths[ImportData::class], $visible);
+
+        $expected = [];
+        foreach ($ordered as $page => $roles) {
+            if (in_array($role, $roles, true)) {
+                $expected[] = $paths[$page];
+            }
+        }
+        $this->assertSame($expected, $visible, $role->value);
     }
 
     private function sidebarPaths(string $html, array $knownPaths): array
