@@ -37,7 +37,7 @@ class AdminPanelProvider extends PanelProvider
             ->favicon(fn (): ?string => ApplicationSetting::current()->favicon_path ? route('branding.asset', 'favicon') : null)
             ->colors(fn (): array => ['primary' => ApplicationSetting::current()->primary_color])
             ->sidebarWidth('16rem')
-            ->navigationGroups(['Master Data', 'Persiapan Penilaian', 'Pelaksanaan', 'Hasil dan Evaluasi', 'Sistem'])
+            ->navigationGroups(['Master Data', 'Persiapan Penilaian', 'Pelaksanaan', 'Hasil dan Evaluasi', 'Alat Bantu', 'Sistem'])
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('filament.assessment-style'))
             ->renderHook(PanelsRenderHook::PAGE_HEADER_WIDGETS_BEFORE, fn (): View => view('filament.dashboard-workspace'), scopes: Dashboard::class)
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

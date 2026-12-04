@@ -27,7 +27,7 @@
                 <x-filament::button type="submit" color="gray">Pilih Periode</x-filament::button>
             </form>
             <form method="post" action="{{ route('admin.letters.issue') }}" class="grid gap-5"
-                x-data="{ planned: [], category: '', confirmed: false }"
+                x-data="{ planned: [], category: '', confirmed: false, selectedCategory: '' }"
                 x-on:change="confirmed = false; planned = []"
                 x-on:submit="if (!confirmed && $refs.targets?.selectedOptions.length) { $event.preventDefault(); planned = Array.from($refs.targets.selectedOptions, option => option.text); category = $refs.category.selectedOptions[0].text; confirmed = true; }">
                 @csrf
@@ -72,18 +72,21 @@
                         <label class="grid gap-1">
                             <span class="text-sm font-medium">Kategori Penilai</span>
                             <x-filament::input.wrapper>
-                                <x-filament::input.select name="category_id" x-ref="category">
+                                <x-filament::input.select name="category_id" x-ref="category" x-model="selectedCategory" x-on:change="if ($refs.targets) Array.from($refs.targets.options).forEach(option => option.selected = false)">
                                     <option value="">Pilih kategori</option>
-                                    @foreach($period->frozen_scoring_policy['categories'] as $id => $category)<option value="{{ $id }}">{{ $category['name'] }}</option>@endforeach
+                                    @foreach($period->frozenCategories() as $id => $category)<option value="{{ $id }}">{{ $category['name'] }}</option>@endforeach
                                 </x-filament::input.select>
                             </x-filament::input.wrapper>
                         </label>
                         <label class="grid gap-1">
                             <span class="text-sm font-medium">Pegawai yang Dinilai</span>
+                            <span class="text-sm text-gray-500">Pilih kategori terlebih dahulu. Hanya peserta yang memiliki kategori tersebut dapat dipilih.</span>
                             <x-filament::input.wrapper>
                             <x-filament::input.select name="participant_ids[]" x-ref="targets" multiple size="5">
                                 @foreach($period->participants()->get() as $participant)
-                                    <option value="{{ $participant->id }}">{{ $participant->identity_snapshot['name'] }} · {{ $participant->identity_snapshot['unit'] }}</option>
+                                    <option value="{{ $participant->id }}"
+                                        data-categories="{{ implode(',', array_keys($participant->scoringConfiguration($period)['categories'])) }}"
+                                        x-bind:disabled="!selectedCategory || !$el.dataset.categories.split(',').includes(selectedCategory)">{{ $participant->identity_snapshot['name'] }} · {{ $participant->identity_snapshot['unit'] }}</option>
                                 @endforeach
                             </x-filament::input.select>
                         </x-filament::input.wrapper>

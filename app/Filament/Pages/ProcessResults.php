@@ -26,6 +26,8 @@ class ProcessResults extends Page implements HasTable
 
     protected static string|\UnitEnum|null $navigationGroup = 'Hasil dan Evaluasi';
 
+    protected static ?int $navigationSort = 310;
+
     protected string $view = 'filament.pages.operations-table';
 
     public static function canAccess(): bool

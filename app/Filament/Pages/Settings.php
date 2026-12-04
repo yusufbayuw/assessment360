@@ -24,6 +24,8 @@ class Settings extends Page
 
     protected static string|\UnitEnum|null $navigationGroup = 'Sistem';
 
+    protected static ?int $navigationSort = 510;
+
     protected string $view = 'filament.pages.settings';
 
     public ?array $data = [];
