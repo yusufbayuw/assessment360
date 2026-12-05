@@ -381,6 +381,122 @@ try {
     await weights.first().waitFor({ state: 'hidden' });
     await page.screenshot({ path: path.join(screenshots, 'participant-configuration-table.png'), fullPage: true });
     console.log('PASS participant template copy, editable weights, manual bypass and persistent independent configurations');
+    const reviewer = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    reviewer.setDefaultTimeout(25000);
+    reviewer.on('pageerror', error => errors.push(error.message));
+    reviewer.on('response', response => {
+        if (response.status() >= 500) errors.push('HTTP ' + response.status() + ' ' + new URL(response.url()).pathname);
+    });
+    try {
+        await reviewer.goto(base + '/', { waitUntil: 'networkidle' });
+        await reviewer.locator('#username').fill(fixture.portalAccount.username);
+        await reviewer.locator('#password').fill(fixture.portalAccount.password);
+        await reviewer.locator('button[type=submit]').click();
+        await reviewer.getByRole('link', { name: 'Mulai Penilaian' }).click();
+        const form = reviewer.locator('[data-autosave]');
+        await form.waitFor({ state: 'visible' });
+        await reviewer.waitForLoadState('networkidle');
+        const numeric = form.locator('[data-number-input]');
+        const slider = form.locator('[data-number-slider]');
+        const na = form.locator('[data-question-type="numeric"] [data-not-applicable]');
+        const progress = form.locator('[data-answered]');
+        const status = form.locator('[data-save-status]');
+        const revision = form.locator('input[name=revision]');
+        assert.equal(await numeric.inputValue(), '');
+        assert.equal(await slider.getAttribute('name'), null);
+        assert.equal(await progress.innerText(), '0');
+        assert.equal(await form.locator('[data-number-status]').innerText(), 'Belum dijawab');
+
+        async function expectSaved(action, predicate) {
+            const response = reviewer.waitForResponse(res => {
+                if (!res.url().endsWith('/draf') || !res.ok() || res.request().method() !== 'POST') return false;
+                const payload = res.request().postDataJSON();
+                return predicate(payload);
+            });
+            await action();
+            const saved = await response;
+            const result = await saved.json();
+            await reviewer.waitForFunction(expected => document.querySelector('[data-autosave] input[name=revision]').value === String(expected), result.revision);
+            await status.getByText('Draf tersimpan', { exact: true }).or(status.filter({ hasText: /^Draf tersimpan$/ })).waitFor({ state: 'visible' });
+        }
+
+        await expectSaved(async () => {
+            await slider.focus();
+            await slider.press('Home');
+        }, payload => payload.answers.q_numeric === '0');
+        assert.equal(await numeric.inputValue(), '0');
+        assert.equal(await progress.innerText(), '1');
+
+        const priorRevision = await revision.inputValue();
+        await numeric.fill('101');
+        await form.locator('[data-number-error]').waitFor({ state: 'visible' });
+        await status.filter({ hasText: 'Periksa rentang nilai' }).waitFor({ state: 'visible' });
+        assert.equal(await revision.inputValue(), priorRevision);
+        await expectSaved(() => numeric.fill('72.5'), payload => payload.answers.q_numeric === '72.5');
+        await form.locator('[data-number-error]').waitFor({ state: 'hidden' });
+        assert.ok(Math.abs(Number(await slider.inputValue()) - 72.5) <= 2.5);
+
+        await expectSaved(() => na.check(), payload => payload.answers_na.q_numeric === '1' && !Object.hasOwn(payload.answers, 'q_numeric'));
+        assert.ok(await numeric.isDisabled());
+        assert.ok(await slider.isDisabled());
+        await expectSaved(() => na.uncheck(), payload => payload.answers.q_numeric === '72.5' && !Object.hasOwn(payload.answers_na, 'q_numeric'));
+        assert.equal(await numeric.inputValue(), '72.5');
+
+        await expectSaved(async () => {
+            await form.locator('input[name="answers[q_likert]"][value="opsi_5"]').check();
+            await form.locator('input[name="answers[q_single]"][value="high"]').check();
+            await form.locator('input[name="answers[q_multiple][]"][value="low"]').check();
+            await form.locator('input[name="answers[q_multiple][]"][value="high"]').check();
+            await form.locator('input[name="answers[q_short]"]').fill('QA singkat');
+            await form.locator('textarea[name="answers[q_long]"]').fill('QA masukan panjang');
+            await form.locator('input[name="answers[q_yes_no]"][value="opsi_2"]').check();
+        }, payload => payload.answers.q_yes_no === 'opsi_2'
+            && payload.answers.q_numeric === '72.5'
+            && payload.answers.q_multiple?.length === 2
+            && payload.answers.q_long === 'QA masukan panjang');
+
+        await reviewer.reload({ waitUntil: 'networkidle' });
+        assert.equal(await numeric.inputValue(), '72.5');
+        assert.equal(await progress.innerText(), '7');
+        assert.equal(await form.locator('[data-choice-count]').innerText(), '2 pilihan dipilih');
+        assert.ok(await form.locator('input[name="answers[q_likert]"][value="opsi_5"]').isChecked());
+        assert.ok(await form.locator('input[name="answers[q_single]"][value="high"]').isChecked());
+        assert.ok(await form.locator('input[name="answers[q_multiple][]"][value="low"]').isChecked());
+        assert.ok(await form.locator('input[name="answers[q_multiple][]"][value="high"]').isChecked());
+        assert.ok(await form.locator('input[name="answers[q_yes_no]"][value="opsi_2"]').isChecked());
+        assert.equal(await form.locator('input[name="answers[q_short]"]').inputValue(), 'QA singkat');
+        assert.equal(await form.locator('textarea[name="answers[q_long]"]').inputValue(), 'QA masukan panjang');
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-all-types-desktop.png'), fullPage: true });
+
+        await reviewer.setViewportSize({ width: 390, height: 844 });
+        assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));
+        const visibleControls = await form.locator('.answer-option, [data-number-input], [data-number-slider]').evaluateAll(elements => elements.map(element => {
+            const bounds = element.getBoundingClientRect();
+            return { height: bounds.height, left: bounds.left, right: bounds.right };
+        }));
+        assert.ok(visibleControls.every(control => control.height >= 44 && control.left >= -2 && control.right <= 392));
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-all-types-mobile.png'), fullPage: true });
+        await reviewer.getByRole('button', { name: 'Tinjau Jawaban' }).click();
+        await reviewer.getByRole('heading', { name: 'Tinjau Jawaban' }).waitFor({ state: 'visible' });
+        await reviewer.getByText('72.5', { exact: true }).waitFor({ state: 'visible' });
+        await reviewer.getByText('Rendah, Tinggi', { exact: true }).waitFor({ state: 'visible' });
+        await reviewer.getByText('QA singkat', { exact: true }).waitFor({ state: 'visible' });
+        await reviewer.locator('input[name=confirm]').check();
+        await reviewer.getByRole('button', { name: 'Kirim Penilaian' }).click();
+        await reviewer.getByRole('heading', { name: 'Penilaian Terkirim' }).waitFor({ state: 'visible' });
+        await reviewer.reload({ waitUntil: 'networkidle' });
+        assert.equal(await reviewer.locator('[data-autosave]').count(), 0);
+        await reviewer.getByRole('link', { name: 'Kembali ke Penugasan' }).click();
+        await reviewer.getByRole('link', { name: 'Lihat Status' }).waitFor({ state: 'visible' });
+        console.log('PASS actual reviewer login, seven answer types, slider/manual synchronization, invalid range, N/A, autosave, reload, mobile touch targets, review, final submission and completed status');
+    } catch (error) {
+        if (await reviewer.locator('[data-autosave]').count()) {
+            await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-qa-failure.png'), fullPage: true }).catch(() => {});
+        }
+        throw error;
+    } finally {
+        await reviewer.close();
+    }
     assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
 } catch (error) {
     await page.screenshot({ path: path.join(screenshots, 'failure.png'), fullPage: true }).catch(() => {});
