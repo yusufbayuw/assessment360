@@ -225,7 +225,12 @@ try {
         }
         await button('Simpan').click();
         await label.waitFor({ state: 'hidden' });
-        await page.getByText(title, { exact: true }).first().waitFor({ state: 'visible' });
+        const code = title.toLowerCase().replaceAll(' ', '_');
+        const card = page.getByTestId('builder-question-' + code);
+        await card.waitFor({ state: 'visible' });
+        assert.ok((await card.innerText()).includes(title));
+        assert.ok((await card.innerText()).includes(type));
+        console.log('PASS editor persisted ' + type + ' as ' + code);
     }
     await open(builder(fixture.empty));
     await page.locator('.assessment-builder-nav').filter({ hasText: 'QA Kejujuran' }).click();
