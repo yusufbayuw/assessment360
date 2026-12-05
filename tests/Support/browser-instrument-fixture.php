@@ -3,14 +3,20 @@
 use App\Enums\AdminRole;
 use App\Filament\Resources\AssessmentPeriodResource;
 use App\Models\ApplicationSetting;
+use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\InstrumentTemplate;
 use App\Models\ReviewerCategory;
+use App\Models\ScoringPolicy;
 use App\Models\User;
+use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\InstrumentBuilder;
 use App\Services\Assessment\InstrumentSpreadsheet;
+use App\Services\Assessment\PeriodLifecycle;
+use App\Services\Assessment\ReviewerCredentials;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\AssessmentScenario;
 
 $database = (string) getenv('DB_DATABASE');
@@ -82,8 +88,38 @@ $scenario->period->update([
     'scope_employee_ids' => [$scenario->employee->id, $manual->id],
 ]);
 
+$portalVersion = $scenario->version->instrumentTemplate->versions()->create([
+    'version' => 2,
+    'definition' => AssessmentScenario::allTypesDefinition(),
+]);
+$portalPolicy = ScoringPolicy::create([
+    'name' => 'QA Semua Tipe',
+    'missing_policy' => 'strict',
+    'categories' => [['reviewer_category_id' => $scenario->category->id, 'weight' => 100, 'minimum' => 3, 'instrument_version_id' => $portalVersion->id]],
+]);
+$portalPeriod = AssessmentPeriod::create([
+    'name' => 'QA Portal Penilai',
+    'year' => now()->year,
+    'starts_at' => now()->subMinute(),
+    'ends_at' => now()->addHour(),
+    'scope_employee_ids' => [$scenario->employee->id],
+    'scoring_policy_id' => $portalPolicy->id,
+]);
+app(PeriodLifecycle::class)->schedule($actor, $portalPeriod->id);
+app(PeriodLifecycle::class)->advance($portalPeriod->id);
+$issued = app(ReviewerCredentials::class)->issue($actor, $portalPeriod->id, [
+    'type' => 'external_unidentified',
+    'quantity' => 1,
+], (string) Str::uuid())[0];
+app(AssignmentMapping::class)->confirm($actor, $portalPeriod->id, [[
+    'reviewer_account_id' => $issued['account']->id,
+    'period_employee_id' => $portalPeriod->participants()->value('id'),
+    'reviewer_category_id' => $scenario->category->id,
+]]);
+
 echo json_encode([
     'empty' => $empty->id,
     'large' => $large->id,
+    'portalAccount' => ['username' => $issued['account']->username, 'password' => $issued['password']],
     'participantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $scenario->period->id], panel: 'admin'),
 ], JSON_THROW_ON_ERROR);

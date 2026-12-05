@@ -158,6 +158,9 @@ class InstrumentSpreadsheet
         if ($value === '') {
             return QuestionType::Likert;
         }
+        if (mb_strtolower($value) === 'pilihan ganda') {
+            return QuestionType::MultipleChoice;
+        }
         foreach (QuestionType::cases() as $type) {
             if (in_array(mb_strtolower($value), [$type->value, mb_strtolower($type->label())], true)) {
                 return $type;
