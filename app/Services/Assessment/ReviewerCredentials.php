@@ -10,6 +10,7 @@ use App\Models\Employee;
 use App\Models\ReviewerAccount;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -91,6 +92,54 @@ class ReviewerCredentials
             AuditEntry::record('reviewer.password_reset', $account, $actor);
 
             return ['account' => $account, 'password' => $password];
+        }, 3);
+    }
+
+    public function batchSelection(User $actor, array $ids, string $operation, bool $lock = false): Collection
+    {
+        Gate::forUser($actor)->authorize('create', ReviewerAccount::class);
+        $data = Validator::make(['account_ids' => $ids, 'operation' => $operation], [
+            'account_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'account_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'operation' => ['required', 'in:reset,print'],
+        ])->validate();
+
+        $query = ReviewerAccount::whereKey($data['account_ids'])->orderBy('id')->with('period');
+        $accounts = ($lock ? $query->lockForUpdate() : $query)->get();
+        $this->require($accounts->count() === count($data['account_ids']), 'Pilihan akun tidak lengkap.');
+        $this->require($accounts->pluck('assessment_period_id')->unique()->count() === 1, 'Pilih akun dari satu periode yang sama.');
+
+        foreach ($accounts as $account) {
+            Gate::forUser($actor)->authorize($operation === 'reset' ? 'update' : 'print', $account);
+            if ($operation === 'reset') {
+                $this->ensureIssuable($account->period);
+                $this->require($account->usable(), 'Seluruh akun harus aktif dan belum kedaluwarsa.');
+            }
+        }
+
+        return $accounts;
+    }
+
+    /** The caller wraps rotation and document rendering in the same transaction. */
+    public function resetMany(User $actor, array $ids, string $requestId): array
+    {
+        Validator::make(['request_id' => $requestId], ['request_id' => ['required', 'uuid']])->validate();
+
+        return DB::transaction(function () use ($actor, $ids, $requestId): array {
+            $accounts = $this->batchSelection($actor, $ids, 'reset');
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($accounts->first()->assessment_period_id);
+            $this->ensureIssuable($period);
+            $accounts = $this->batchSelection($actor, $ids, 'reset', lock: true);
+            $this->require($accounts->first()->assessment_period_id === $period->id, 'Periode akun berubah.');
+            $reserved = DB::table('reviewer_issuances')->insertOrIgnore([
+                'id' => $requestId,
+                'assessment_period_id' => $period->id,
+                'issued_by' => $actor->id,
+                'created_at' => now(),
+            ]);
+            $this->require($reserved === 1, 'Permintaan telah diproses. Jangan kirim ulang formulir ini.');
+
+            return $accounts->map(fn (ReviewerAccount $account): array => $this->reset($actor, $account))->all();
         }, 3);
     }
 

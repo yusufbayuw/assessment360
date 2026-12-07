@@ -22,7 +22,7 @@ Scheduling validates the scoring policy, participant scope and rule coverage. It
 
 ## Credential issuance and response separation
 
-A dedicated reviewer guard authenticates period-specific accounts. Passwords are generated and hashed during issuance. Dompdf streams the confidential letter from memory with local assets only. Reprints have no password. Each issuance request has a unique idempotency token.
+A dedicated reviewer guard authenticates period-specific accounts. Passwords are generated and hashed during issuance. Dompdf streams the confidential letter from memory with local assets only. An optional bounded XLSX credential download is built in memory using inline text cells, with no temporary files, queued export records, or retrieval of previously generated passwords. Reprints have no password. Issuance and batch reset use unique idempotency tokens. Batch operations are limited to 100 accounts in one period and recheck account permissions; a batch reset and document rendering are atomic.
 
 The draft is encrypted and attached to its assignment. A single transaction inserts an encrypted response into its cohort, marks the assignment complete, and removes the draft. The submitted row uses a random UUID and contains neither a reviewer nor an assignment key. Row locks and revisions prevent concurrent changes or duplicate submission.
 
@@ -32,7 +32,7 @@ Apply privacy checks before writing immutable snapshots. Only administrators wit
 
 ## Operational file boundaries
 
-OpenSpout reads and writes bounded XLSX data. Master and mapping imports preview before writes and revalidate in their authorized transaction. PDF and XLSX reports use queued export records whose permissions are checked at request, generation and download. The credential-letter path stays separate from the report queue.
+OpenSpout reads and writes bounded XLSX data. Master and mapping imports preview before writes and revalidate in their authorized transaction. PDF and XLSX reports use queued export records whose permissions are checked at request, generation and download. The credential-letter path stays separate from the report queue. The noncredential reviewer roster is restricted to actors authorized to administer recipients, and contains account metadata and assignment counts only, never responses, scores or passwords.
 
 ## Release verification
 

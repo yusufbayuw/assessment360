@@ -46,7 +46,11 @@ class ReportFiles extends Page implements HasTable
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->form->fill(['format' => 'xlsx']);
+        $type = request()->query('type');
+        $this->form->fill([
+            'format' => 'xlsx',
+            'type' => is_string($type) && array_key_exists($type, static::types()) ? $type : null,
+        ]);
     }
 
     public function form(Schema $schema): Schema

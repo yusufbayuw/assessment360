@@ -196,6 +196,71 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     console.log('PASS global native theme spacing, unclipped sidebar and mobile stacked tables');
 
+    // All credentials produced here are disposable synthetic fixtures.
+    // Never capture the downloaded credential contents in screenshots or logs.
+    await open(base + '/admin/issue-reviewer-accounts');
+    const issueForm = page.locator('form[method=post]').filter({ has: page.locator('input[name=request_id]') });
+    await issueForm.locator('select[name=type]').selectOption('external_unidentified');
+    await issueForm.locator('input[name=quantity]').fill('2');
+    await issueForm.locator('select[name=format]').selectOption('xlsx');
+    const [issuedFile] = await Promise.all([
+        page.waitForEvent('download'),
+        issueForm.locator('button[type=submit]').click(),
+    ]);
+    assert.equal(issuedFile.suggestedFilename(), 'surat-penugasan-rahasia.xlsx');
+    assert.equal(await issuedFile.failure(), null);
+    await issuedFile.delete();
+
+    await open(base + '/admin/reviewer-accounts');
+    const accountRows = page.locator('table tbody tr').filter({ has: page.locator('input[type=checkbox]') });
+    assert.ok(await accountRows.count() >= 3);
+    const newest = accountRows.nth(0);
+    const next = accountRows.nth(1);
+    assert.ok(!(await newest.innerText()).includes(fixture.portalAccount.username));
+    assert.ok(!(await next.innerText()).includes(fixture.portalAccount.username));
+    await newest.locator('input[type=checkbox]').first().check();
+    await next.locator('input[type=checkbox]').first().check();
+    await page.getByRole('button', { name: 'Aksi Massal' }).click();
+    await page.getByText('Reset Kata Sandi Massal', { exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'reset');
+    const batch = page.locator('form[method=post]').filter({ has: page.locator('input[name=operation]') });
+    await batch.waitFor();
+    assert.equal(await batch.locator('input[name="account_ids[]"]').count(), 2);
+    assert.ok(!(await batch.innerText()).includes(fixture.portalAccount.username));
+    await page.screenshot({ path: path.join(screenshots, 'credential-batch-confirmation.png') });
+    await batch.locator('select[name=format]').selectOption('xlsx');
+    await batch.locator('input[name=confirmed]').check();
+    const [resetFile] = await Promise.all([
+        page.waitForEvent('download'),
+        batch.getByRole('button', { name: 'Reset dan Unduh' }).click(),
+    ]);
+    assert.equal(resetFile.suggestedFilename(), 'kredensial-penilai-baru.xlsx');
+    assert.equal(await resetFile.failure(), null);
+    await resetFile.delete();
+
+    await open(base + '/admin/reviewer-accounts');
+    await accountRows.nth(0).locator('input[type=checkbox]').first().check();
+    await accountRows.nth(1).locator('input[type=checkbox]').first().check();
+    await page.getByRole('button', { name: 'Aksi Massal' }).click();
+    await page.getByText('Cetak Ulang Surat Massal', { exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'print');
+    await page.screenshot({ path: path.join(screenshots, 'credential-batch-print.png') });
+    const [printFile] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Unduh Surat PDF' }).click(),
+    ]);
+    assert.equal(printFile.suggestedFilename(), 'surat-penugasan-cetak-ulang-massal.pdf');
+    assert.equal(await printFile.failure(), null);
+    await printFile.delete();
+
+    await open(base + '/admin/reviewer-accounts');
+    await page.getByRole('link', { name: 'Ekspor Daftar Penilai' }).click();
+    await page.waitForURL(url => url.pathname === '/admin/report-files' && url.searchParams.get('type') === 'reviewer_accounts');
+    await page.getByText('Daftar Akun Penilai (Tanpa Kata Sandi)', { exact: true }).filter({ visible: true }).first().waitFor();
+    await page.screenshot({ path: path.join(screenshots, 'reviewer-roster-export.png') });
+    console.log('PASS credential issuance XLSX, confirmed batch rotation, PDF reprint and roster export navigation');
+
+
 
     await open(builder(fixture.empty));
     await checkLayout(2, 'desktop-empty-instrument');

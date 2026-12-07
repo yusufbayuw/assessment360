@@ -9,6 +9,7 @@ use App\Models\AssessmentPeriod;
 use App\Models\DocumentTemplate;
 use App\Models\Employee;
 use App\Models\ReviewerAccount;
+use App\Services\Assessment\ReviewerCredentials;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -31,7 +32,17 @@ class IssueReviewerAccounts extends Page
     protected function getViewData(): array
     {
         Gate::authorize('create', ReviewerAccount::class);
-        $account = request()->integer('account') ? ReviewerAccount::findOrFail(request()->integer('account')) : null;
+        $operation = request()->query('operation');
+        $batch = null;
+        if ($operation !== null) {
+            $data = request()->validate([
+                'operation' => ['required', 'in:reset,print'],
+                'account_ids' => ['required', 'array', 'min:1', 'max:100'],
+                'account_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            ]);
+            $batch = app(ReviewerCredentials::class)->batchSelection(request()->user('web'), $data['account_ids'], $data['operation']);
+        }
+        $account = $batch === null && request()->integer('account') ? ReviewerAccount::findOrFail(request()->integer('account')) : null;
         if ($account !== null) {
             Gate::authorize('update', $account);
         }
@@ -41,6 +52,8 @@ class IssueReviewerAccounts extends Page
 
         return [
             'account' => $account,
+            'batch' => $batch,
+            'operation' => $operation,
             'period' => $period,
             'periods' => $periods,
             'employees' => Employee::where('active', true)->orderBy('full_name')->get(['id', 'full_name', 'employee_number']),

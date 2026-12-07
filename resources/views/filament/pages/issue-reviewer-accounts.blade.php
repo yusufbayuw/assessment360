@@ -1,16 +1,54 @@
 <x-filament-panels::page>
-    <x-filament::section heading="Surat Penugasan Rahasia" description="Terbitkan atau atur ulang kredensial melalui unduhan PDF yang aman.">
+    <x-filament::section heading="Surat Penugasan Rahasia" description="Terbitkan atau atur ulang kredensial melalui unduhan langsung PDF atau Excel yang rahasia.">
         @if($errors->any())
             <ul class="mb-4 list-inside list-disc text-danger-600 dark:text-danger-400" role="alert">
                 @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
             </ul>
         @endif
 
-        @if($account)
+        @if($batch)
+            <form method="post" action="{{ route('admin.letters.batch') }}" class="assessment-admin-form">
+                @csrf
+                <input type="hidden" name="operation" value="{{ $operation }}">
+                <input type="hidden" name="request_id" value="{{ $requestId }}">
+                <div class="assessment-admin-prose">
+                    <p class="font-semibold">{{ $operation === 'reset' ? 'Konfirmasi Reset Kata Sandi Massal' : 'Cetak Ulang Surat Massal' }}</p>
+                    <p>Periode: {{ $batch->first()->period->name }} · {{ $batch->count() }} akun dipilih.</p>
+                    <ul class="grid gap-2 sm:grid-cols-2">
+                        @foreach($batch as $selected)
+                            <li class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                                <input type="hidden" name="account_ids[]" value="{{ $selected->id }}">
+                                <span>{{ $selected->username }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+                @if($operation === 'reset')
+                    <x-filament::callout color="warning" heading="Perubahan kredensial" description="Seluruh kata sandi lama dan sesi aktif akun yang dipilih akan dinonaktifkan. Unduhan hanya tersedia saat reset; simpan secara rahasia." />
+                    @include('filament.pages.reviewer-credential-format')
+                    <label class="flex items-start gap-3">
+                        <x-filament::input.checkbox name="confirmed" value="1" required />
+                        <span class="text-sm">Saya memahami dampak reset dan menyetujui penerbitan kredensial baru untuk semua akun di atas.</span>
+                    </label>
+                    <div class="assessment-admin-actions">
+                        <x-filament::button type="submit" color="danger" icon="heroicon-o-arrow-path">Reset dan Unduh</x-filament::button>
+                        <x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\ReviewerAccountResource::getUrl()">Batal</x-filament::button>
+                    </div>
+                @else
+                    <input type="hidden" name="format" value="pdf">
+                    <p>Surat cetak ulang tidak memuat kata sandi dan tidak mengubah kredensial.</p>
+                    <div class="assessment-admin-actions">
+                        <x-filament::button type="submit" icon="heroicon-o-printer">Unduh Surat PDF</x-filament::button>
+                        <x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\ReviewerAccountResource::getUrl()">Batal</x-filament::button>
+                    </div>
+                @endif
+            </form>
+        @elseif($account)
             <form method="post" action="{{ route('admin.letters.reset', $account) }}" class="assessment-admin-form">
                 @csrf
                 <p>Atur ulang kata sandi <strong>{{ $account->username }}</strong>. Sesi yang masih aktif akan berakhir dan surat baru akan diunduh.</p>
-                <x-filament::button type="submit" color="danger" icon="heroicon-o-arrow-path">Atur Ulang dan Unduh Surat</x-filament::button>
+                @include('filament.pages.reviewer-credential-format')
+                <x-filament::button type="submit" color="danger" icon="heroicon-o-arrow-path">Atur Ulang dan Unduh</x-filament::button>
             </form>
         @elseif($period)
             <form method="get" class="assessment-period-picker">
@@ -102,7 +140,8 @@
                         </x-filament::input.select>
                     </x-filament::input.wrapper>
                 </label>
-                <p class="text-sm text-gray-600 dark:text-gray-400">Kata sandi hanya muncul pada surat yang diunduh saat penerbitan. Bagikan surat secara rahasia.</p>
+                @include('filament.pages.reviewer-credential-format')
+                <p class="text-sm text-gray-600 dark:text-gray-400">Kata sandi hanya muncul pada unduhan saat penerbitan atau reset. Excel berisi daftar kredensial, bukan surat bertemplat. Simpan dan bagikan secara rahasia.</p>
                 <div x-show="confirmed" x-cloak class="rounded-lg border border-gray-200 p-4 dark:border-gray-700" aria-live="polite">
                     <p class="font-semibold">Pratinjau Penugasan untuk Setiap Akun Baru</p>
                     <p class="mt-1 text-sm" x-text="category"></p>

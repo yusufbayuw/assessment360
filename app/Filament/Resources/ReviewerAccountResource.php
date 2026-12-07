@@ -11,11 +11,15 @@ use App\Models\ReviewerAccount;
 use App\Services\Assessment\ReviewerCredentials;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class ReviewerAccountResource extends Resource
 {
@@ -67,6 +71,25 @@ class ReviewerAccountResource extends Resource
                         ->visible(fn (ReviewerAccount $record): bool => $record->revoked_at === null)
                         ->action(fn (ReviewerAccount $record) => app(ReviewerCredentials::class)->revoke(Auth::guard('web')->user(), $record)),
                 ])->label('Aksi akun')->button()->color('gray'),
+            ])->maxSelectableRecords(100)->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('resetSelected')->label('Reset Kata Sandi Massal')->icon('heroicon-o-arrow-path')->color('danger')
+                        ->authorize(fn (): bool => Gate::allows('create', ReviewerAccount::class))
+                        ->action(function (Collection $records, BulkAction $action): void {
+                            $ids = $records->modelKeys();
+                            sort($ids, SORT_NUMERIC);
+                            app(ReviewerCredentials::class)->batchSelection(Auth::guard('web')->user(), $ids, 'reset');
+                            $action->getLivewire()->redirect(IssueReviewerAccounts::getUrl(['operation' => 'reset', 'account_ids' => $ids]));
+                        }),
+                    BulkAction::make('printSelected')->label('Cetak Ulang Surat Massal')->icon('heroicon-o-printer')
+                        ->authorize(fn (): bool => Gate::allows('create', ReviewerAccount::class))
+                        ->action(function (Collection $records, BulkAction $action): void {
+                            $ids = $records->modelKeys();
+                            sort($ids, SORT_NUMERIC);
+                            app(ReviewerCredentials::class)->batchSelection(Auth::guard('web')->user(), $ids, 'print');
+                            $action->getLivewire()->redirect(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => $ids]));
+                        }),
+                ])->label('Aksi Massal')->visible(fn (): bool => Gate::allows('create', ReviewerAccount::class)),
             ])->defaultSort('id', 'desc');
     }
 
