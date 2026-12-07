@@ -39,9 +39,9 @@ try {
     await page.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
     await page.goto(base + '/admin/scoring-policies');
     await page.getByRole('button', { name: 'Buat Template Pembobotan', exact: true }).click();
-    const modal = page.locator('[role=dialog]:visible').last();
+    const modal = page.locator('.fi-modal-window:visible').filter({ has: page.locator('input[id$=".name"]') }).last();
     const items = modal.locator('.fi-fo-repeater-item');
-    await modal.getByLabel('Nama', { exact: false }).first().fill('QA Template Validasi Browser');
+    await modal.locator('input[id$=".name"]').fill('QA Template Validasi Browser');
     await items.first().waitFor({ state: 'visible' });
     const width = await modal.locator('.fi-fo-repeater').first().evaluate(element => ({
         repeater: element.getBoundingClientRect().width,
@@ -74,6 +74,10 @@ try {
     await page.getByRole('row').filter({ hasText: 'QA Template Validasi Browser' }).waitFor({ state: 'visible' });
     assert.deepEqual(errors, []);
     console.log('PASS scoring policy modal: full-width repeater, automatic self values, visible validation, mobile correction and save');
+} catch (error) {
+    await page.screenshot({ path: path.join(screenshots, 'scoring-policy-qa-failure.png') }).catch(() => {});
+    console.log('Modal QA state:', await page.locator('.fi-modal-window:visible').evaluateAll(nodes => nodes.map(node => ({ heading: node.querySelector('.fi-modal-heading')?.textContent?.trim(), inputIds: [...node.querySelectorAll('input')].map(input => input.id) }))));
+    throw error;
 } finally {
     await browser.close();
 }
