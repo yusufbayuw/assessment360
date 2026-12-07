@@ -8,15 +8,15 @@ Assessment360 provides operational pseudonymity. The privacy guarantee concerns 
 - Completion monitoring shows pseudonymous assignments and progress. It reads the tracking table and uses the same data for monitoring exports.
 - A reviewer sees only their own active assignments and drafts. Submission removes the draft and keeps the encrypted response in the fixed employee/category/version cohort. The response row contains neither an assignment key nor a reviewer key or ordinary timestamp.
 - Administrative result views, charts, and exports use the published snapshots. They offer no inspection of an individual response or reviewer score. Free text is encrypted and omitted from dashboards, exports, and administrative reports.
-- A self-assessment is explicitly attributable. A single supervisor response remains suppressed. Publish with clear language about these differences.
+- Self-assessment is explicitly attributable and may carry weight. A non-self category may be explicitly nonanonymous and release a single score if its response minimum is met. Such a score can disclose the individual assessment; label it clearly before submission and in published results, charts and exports. No new reviewer-to-answer lookup or raw-answer export is provided.
 
 ## Suppression and release
 
-Each non-self category needs at least three distinct eligible reviewers. Policy may raise that minimum. A completed assignment contributes only once, and a reviewer can score a participant under one category. For external batches, HR must give each account to a distinct person. The service cannot verify that externally distributed credentials reached distinct people.
+Anonymous categories default to a threshold of three distinct eligible reviewers. A policy may explicitly select a threshold from 2 to 1000; a threshold of two substantially increases inference risk and is warned about in configuration and the portal. Nonanonymous categories may use a minimum of one. The effective threshold is the greater of minimum responses and anonymity threshold; both submitted and complete scored responses must meet it. Self-assessment is always nonanonymous with minimum one. All category weights, including self, sum to 100%. A completed assignment contributes only once, and a reviewer can score a participant under one category. For external batches, HR must give each account to a distinct person. The service cannot verify that externally distributed credentials reached distinct people.
 
 All metrics within a released category use the same set of complete scored submissions. An unavailable weighted category suppresses the overall numeric score and self gap. Unit recaps summarize only already-released and comparable individual scores from frozen units with three or more eligible employees. If any participant score in that unit is unavailable, its numeric recap is suppressed.
 
-The application releases one snapshot per participant and period. It exposes no arbitrary score filters, threshold changes after opening, or alternate slices of the same scores. Period recaps show counts of result statuses. Historical comparisons require the same frozen comparability checksum.
+Master category defaults are copied when a category is selected; stored template and participant overrides do not inherit later edits. Legacy snapshots retain the original three-reviewer floor and self weight zero. The application releases one snapshot per participant and period. It exposes no arbitrary score filters, threshold changes after opening, or alternate slices of the same scores. Period recaps show counts of result statuses. Historical comparisons require the same frozen comparability checksum.
 
 ## Residual risks
 

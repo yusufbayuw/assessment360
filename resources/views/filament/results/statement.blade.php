@@ -32,7 +32,17 @@
         <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['default' => 1, 'md' => 2])->class(['fi-wi']) }}>
             @foreach($report['categories'] as $category)
                 <x-filament::section :heading="$category['name']" compact>
-                    @if($category['attributable_self'])<p class="text-sm">Penilaian diri dapat dikaitkan dengan pegawai.</p>@endif
+                    @if($category['attributable_self'])
+                        <p class="text-sm">Penilaian diri dapat dikaitkan dengan pegawai.</p>
+                    @elseif(!($category['anonymous'] ?? true))
+                        <p class="text-sm text-amber-600 dark:text-amber-400">Tidak anonim. Skor kelompok kecil dapat dikaitkan dengan penilai.</p>
+                    @elseif(isset($category['anonymity_threshold']))
+                        <p class="text-sm">Anonim · ambang {{ $category['anonymity_threshold'] }} respons valid.</p>
+                        @if($category['anonymity_threshold'] === 2)<p class="text-sm text-amber-600 dark:text-amber-400">Ambang 2 memiliki risiko identifikasi lebih tinggi.</p>@endif
+                    @endif
+                    @if(isset($category['weight']))
+                        <p class="text-sm">Bobot {{ $category['weight'] }}% · minimum {{ $category['minimum'] }} respons valid.</p>
+                    @endif
                     <p class="mt-1 text-sm">{{ $category['score'] === null ? \App\Enums\ResultStatus::from($category['status'])->label() : number_format($category['score'], 2, ',', '.') }}</p>
                     @if($category['dimensions'])
                         <details class="mt-2 text-sm">

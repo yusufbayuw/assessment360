@@ -3,12 +3,11 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\Pages\ManageScoringPolicies;
+use App\Filament\Support\CategoryPolicyFields;
 use App\Models\AuditEntry;
-use App\Models\InstrumentVersion;
-use App\Models\ReviewerCategory;
 use App\Models\ScoringPolicy;
+use App\Services\Assessment\ScoringConfiguration;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -33,16 +32,8 @@ class ScoringPolicyResource extends Resource
             TextInput::make('name')->label('Nama')->maxLength(255)->unique(ignoreRecord: true)->required(),
             Select::make('missing_policy')->label('Jawaban Opsional Kosong')->required()->default('strict')
                 ->options(['strict' => 'Tahan skor', 'omit_optional' => 'Hitung dari pertanyaan yang tersedia']),
-            Repeater::make('categories')->label('Bobot dan Ambang Kategori')->minItems(1)->maxItems(30)->columns(2)->schema([
-                Select::make('reviewer_category_id')->label('Kategori')->required()->distinct()->searchable()
-                    ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
-                TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required(),
-                TextInput::make('minimum')->label('Penilai Minimum')->integer()->minValue(1)->maxValue(1000)->default(3)->required()
-                    ->helperText('Kategori anonim minimal 3; penilaian diri 1.'),
-                Select::make('instrument_version_id')->label('Versi Instrumen (opsional)')->searchable()->preload()
-                    ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
-                        ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
-            ]),
+            CategoryPolicyFields::summary(),
+            CategoryPolicyFields::repeater('Bobot dan Ambang Kategori'),
         ]);
     }
 
@@ -54,6 +45,11 @@ class ScoringPolicyResource extends Resource
                 ->formatStateUsing(fn (string $state): string => $state === 'strict' ? 'Tahan skor' : 'Hitung nilai yang tersedia'),
         ])->recordActions([
             EditAction::make()->databaseTransaction()
+                ->mutateRecordDataUsing(function (array $data): array {
+                    $data['categories'] = ScoringConfiguration::formRows($data['categories'] ?? []);
+
+                    return $data;
+                })
                 ->after(fn (ScoringPolicy $record) => AuditEntry::record('scoring.policy_updated', $record, Auth::guard('web')->user())),
         ]);
     }

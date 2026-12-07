@@ -34,6 +34,7 @@
             <input type="hidden" name="revision" value="{{ $assignment->revision }}">
             <div class="portal-card answer-progress">
                 <div><strong>Jawaban terisi</strong><span><span data-answered>{{ $answered }}</span> dari {{ count($questions) }}</span></div>
+                @include('reviewer.privacy-notice')
                 <progress data-answer-progress value="{{ $answered }}" max="{{ max(1, count($questions)) }}" aria-label="Jawaban terisi"></progress>
             </div>
             @foreach($dimensions as $dimension)

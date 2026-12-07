@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Assessment\ScoringConfiguration;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class ScoringPolicy extends Model
 {
@@ -17,5 +18,17 @@ class ScoringPolicy extends Model
     protected static function booted(): void
     {
         static::saving(fn (self $policy): array => ScoringConfiguration::snapshot($policy));
+        static::created(fn (self $policy) => $policy->auditRules(true));
+        static::updated(fn (self $policy) => $policy->auditRules(false));
+    }
+
+    private function auditRules(bool $created): void
+    {
+        if ($created || $this->wasChanged(['categories', 'missing_policy'])) {
+            AuditEntry::record('scoring.policy_rules_saved', $this, Auth::guard('web')->user(), [
+                'before' => $created ? null : json_encode(['categories' => $this->getOriginal('categories'), 'missing_policy' => $this->getOriginal('missing_policy')], JSON_THROW_ON_ERROR),
+                'after' => json_encode($this->only(['categories', 'missing_policy']), JSON_THROW_ON_ERROR),
+            ]);
+        }
     }
 }

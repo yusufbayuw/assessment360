@@ -25,7 +25,7 @@ class AggregateCategoryChart extends ChartWidget
 
         return [
             'datasets' => [['label' => 'Skor Kategori', 'data' => $categories->pluck('score')->all(), 'backgroundColor' => '#087e75']],
-            'labels' => $categories->map(fn (array $category): string => $category['name'].($category['attributable_self'] ? ' (diri)' : ''))->all(),
+            'labels' => $categories->map(fn (array $category): string => $category['name'].($category['attributable_self'] ? ' (diri)' : (($category['anonymous'] ?? true) ? '' : ' (tidak anonim)')))->all(),
         ];
     }
 

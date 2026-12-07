@@ -39,7 +39,7 @@ class CompletionMonitoring
         $completed = $completeByTeam->keyBy(fn ($row): string => $row->period_employee_id.':'.$row->reviewer_category_id);
         foreach ($units->flatten(1) as $participant) {
             foreach ($participant->scoringConfiguration($period)['categories'] as $id => $category) {
-                if ($category['weight'] > 0 && ($completed->get($participant->id.':'.$id)?->count ?? 0) < $category['minimum']) {
+                if ($category['weight'] > 0 && ($completed->get($participant->id.':'.$id)?->count ?? 0) < CategoryPrivacy::effectiveMinimum($category)) {
                     $insufficient++;
                 }
             }

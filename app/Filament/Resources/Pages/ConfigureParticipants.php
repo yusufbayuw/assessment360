@@ -4,21 +4,19 @@ namespace App\Filament\Resources\Pages;
 
 use App\Enums\PeriodStatus;
 use App\Filament\Resources\AssessmentPeriodResource;
+use App\Filament\Support\CategoryPolicyFields;
 use App\Models\AssessmentPeriod;
 use App\Models\Employee;
-use App\Models\InstrumentVersion;
 use App\Models\OrganizationalUnit;
 use App\Models\PeriodEmployee;
 use App\Models\Position;
-use App\Models\ReviewerCategory;
 use App\Models\ScoringPolicy;
 use App\Models\User;
 use App\Services\Assessment\ParticipantPlans;
+use App\Services\Assessment\ScoringConfiguration;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Utilities\Set;
@@ -175,10 +173,12 @@ class ConfigureParticipants extends Page implements HasTable
         $period = $this->period();
         $plan = $record === null ? null : $period->participantPlans()->where('employee_id', $record->id)->first();
         if ($plan !== null) {
-            return ['template_id' => $plan->source_policy_id, ...$plan->configuration];
+            return ['template_id' => $plan->source_policy_id, ...$plan->configuration, 'categories' => ScoringConfiguration::formRows($plan->configuration['categories'])];
         }
         if ($period->scoring_policy_id !== null) {
-            return ['template_id' => $period->scoring_policy_id, ...app(ParticipantPlans::class)->template($this->actor(), $period->scoring_policy_id)];
+            $data = app(ParticipantPlans::class)->template($this->actor(), $period->scoring_policy_id);
+
+            return ['template_id' => $period->scoring_policy_id, ...$data, 'categories' => ScoringConfiguration::formRows($data['categories'])];
         }
 
         return ['template_id' => null, 'missing_policy' => 'strict', 'categories' => []];
@@ -195,24 +195,13 @@ class ConfigureParticipants extends Page implements HasTable
                     if (filled($state)) {
                         $data = app(ParticipantPlans::class)->template($this->actor(), (int) $state);
                         $set('missing_policy', $data['missing_policy']);
-                        $set('categories', $data['categories']);
+                        $set('categories', ScoringConfiguration::formRows($data['categories']));
                     }
                 }),
             Select::make('missing_policy')->label('Jawaban Opsional Kosong')->required()->default('strict')
                 ->options(['strict' => 'Tahan skor', 'omit_optional' => 'Hitung dari pertanyaan yang tersedia']),
-            Repeater::make('categories')->label('Kategori, Bobot, dan Instrumen')->minItems(1)->maxItems(30)->columns(2)->addActionLabel('Tambah kategori penilai')->schema([
-                Select::make('reviewer_category_id')->label('Kategori')->required()->distinct()->searchable()->preload()
-                    ->extraAttributes(['data-testid' => 'participant-category-field'])
-                    ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
-                TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()
-                    ->extraInputAttributes(['data-testid' => 'participant-category-weight']),
-                TextInput::make('minimum')->label('Minimum penilai')->integer()->minValue(1)->maxValue(1000)->default(3)->required()
-                    ->helperText('Minimal 3 untuk kategori anonim. Penilaian diri berbobot 0 dan minimum 1.'),
-                Select::make('instrument_version_id')->label('Versi Instrumen')->searchable()->preload()
-                    ->helperText('Kosongkan hanya jika aturan instrumen default untuk jabatan dan kategori sudah tersedia.')
-                    ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
-                        ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
-            ])->columnSpanFull(),
+            CategoryPolicyFields::summary(),
+            CategoryPolicyFields::repeater('Kategori, Bobot, dan Instrumen', participant: true),
         ];
     }
 

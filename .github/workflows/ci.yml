@@ -112,6 +112,7 @@ jobs:
           done
           curl --fail --silent --output /dev/null http://127.0.0.1:8765/up
           node tests/Support/browser-instrument.mjs
+          node tests/Support/browser-scoring-policy.mjs
 
       - name: Upload synthetic browser screenshots
         if: always()

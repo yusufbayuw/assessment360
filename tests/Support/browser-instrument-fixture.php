@@ -75,6 +75,9 @@ $manual = Employee::factory()->create([
 ]);
 $scenario->category->update(['name' => 'QA Rekan Kerja']);
 $secondCategory = ReviewerCategory::factory()->create(['name' => 'QA Penerima Layanan']);
+ReviewerCategory::factory()->create(['name' => 'QA Penilaian Diri', 'is_self' => true, 'default_weight' => 10]);
+ReviewerCategory::factory()->create(['name' => 'QA Rekan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1, 'anonymity_threshold' => 2]);
+ReviewerCategory::factory()->create(['name' => 'QA Atasan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1, 'anonymous' => false]);
 $scenario->period->scoringPolicy->update([
     'name' => 'QA Template Pembobotan',
     'categories' => [
@@ -86,6 +89,17 @@ $scenario->period->update([
     'name' => 'QA Konfigurasi Peserta',
     'scoring_policy_id' => null,
     'scope_employee_ids' => [$scenario->employee->id, $manual->id],
+]);
+
+$policyEmployee = Employee::factory()->create([
+    'full_name' => 'QA Peserta Kebijakan',
+    'position_id' => $scenario->employee->position_id,
+    'organizational_unit_id' => $scenario->employee->organizational_unit_id,
+]);
+$policyPeriod = AssessmentPeriod::create([
+    'name' => 'QA Ambang Peserta', 'year' => now()->year,
+    'starts_at' => now()->addHour(), 'ends_at' => now()->addDay(),
+    'scope_employee_ids' => [$policyEmployee->id],
 ]);
 
 $portalVersion = $scenario->version->instrumentTemplate->versions()->create([
@@ -121,5 +135,6 @@ echo json_encode([
     'empty' => $empty->id,
     'large' => $large->id,
     'portalAccount' => ['username' => $issued['account']->username, 'password' => $issued['password']],
+    'policyParticipantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $policyPeriod->id], panel: 'admin'),
     'participantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $scenario->period->id], panel: 'admin'),
 ], JSON_THROW_ON_ERROR);
