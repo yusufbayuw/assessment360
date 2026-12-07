@@ -24,7 +24,7 @@ enum AdminRole: string
         $roles = match ($permission) {
             'master.read' => self::cases(),
             'master.write', 'configuration', 'reviewers', 'assignments', 'development', 'publication' => [self::SuperAdministrator, self::HumanResources],
-            'recipients' => [self::HumanResources],
+            'recipients' => [self::SuperAdministrator, self::HumanResources],
             'monitoring' => [self::SuperAdministrator, self::HumanResources, self::Monitor],
             'results' => [self::SuperAdministrator, self::HumanResources, self::Analyst],
             'system', 'audit' => [self::SuperAdministrator],

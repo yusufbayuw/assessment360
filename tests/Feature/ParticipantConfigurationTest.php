@@ -231,8 +231,8 @@ class ParticipantConfigurationTest extends TestCase
         $this->get(MapReviewers::getUrl(['period' => $period->id, 'reviewer' => $reviewer->id], panel: 'admin'))->assertOk();
         $this->get(ImportData::getUrl(['kind' => 'assignments', 'period' => $period->id], panel: 'admin'))->assertOk();
         $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
-        $this->actingAs($admin)->get($url)->assertForbidden();
-        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertForbidden();
+        $this->actingAs($admin)->get($url)->assertOk();
+        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk();
     }
 
     private function category(int $id, int $weight, int $version): array

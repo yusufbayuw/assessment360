@@ -38,8 +38,8 @@ class RolePermissions extends Page implements HasTable
             'roles' => AdminRole::cases(),
             'permissions' => [
                 'master.read' => 'Lihat master data', 'master.write' => 'Ubah master data',
-                'configuration' => 'Persiapan periode dan instrumen', 'reviewers' => 'Terbitkan akun dan surat penilai',
-                'recipients' => 'Lihat pemetaan penerima', 'assignments' => 'Kelola penugasan',
+                'configuration' => 'Persiapan periode dan instrumen', 'reviewers' => 'Lihat daftar akun penilai',
+                'recipients' => 'Kelola penerima, akun, kredensial dan surat penilai', 'assignments' => 'Kelola penugasan',
                 'monitoring' => 'Pantau pengisian', 'results' => 'Lihat hasil agregat',
                 'publication' => 'Proses dan publikasikan hasil', 'development' => 'Kelola tindak lanjut',
                 'system' => 'Kelola pengguna dan pengaturan', 'audit' => 'Lihat log audit',

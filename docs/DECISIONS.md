@@ -22,6 +22,8 @@ Scheduling validates the scoring policy, participant scope and rule coverage. It
 
 ## Credential issuance and response separation
 
+Active Super Administrators have the same reviewer account and assignment management permissions as HR, including recipient identity, issuance, reset, confidential letters and roster export. This explicit access-policy change does not grant individual response lookup, waive module gates or allow downloading another operator's private export.
+
 A dedicated reviewer guard authenticates period-specific accounts. Passwords are generated and hashed during issuance. Dompdf streams the confidential letter from memory with local assets only. An optional bounded XLSX credential download is built in memory using inline text cells, with no temporary files, queued export records, or retrieval of previously generated passwords. Reprints have no password. Issuance and batch reset use unique idempotency tokens. Batch operations are limited to 100 accounts in one period and recheck account permissions; a batch reset and document rendering are atomic.
 
 The draft is encrypted and attached to its assignment. A single transaction inserts an encrypted response into its cohort, marks the assignment complete, and removes the draft. The submitted row uses a random UUID and contains neither a reviewer nor an assignment key. Row locks and revisions prevent concurrent changes or duplicate submission.
