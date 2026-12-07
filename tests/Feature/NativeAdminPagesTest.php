@@ -59,7 +59,7 @@ class NativeAdminPagesTest extends TestCase
         foreach ([CompletionProgress::class, UnitAnalytics::class, RolePermissions::class, ImportData::class] as $page) {
             $this->assertSame(200, $this->get($page::getUrl(panel: 'admin'))->getStatusCode(), $page);
         }
-        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertForbidden();
+        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk();
 
         $hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
         $this->actingAs($hr, 'web');
@@ -157,8 +157,8 @@ class NativeAdminPagesTest extends TestCase
         $matrix = [
             CompletionProgress::class => [$admin, $hr, $monitor],
             ImportData::class => $operators,
-            IssueReviewerAccounts::class => [$hr],
-            MapReviewers::class => [$hr],
+            IssueReviewerAccounts::class => $operators,
+            MapReviewers::class => $operators,
             ProcessResults::class => $operators,
             ReportFiles::class => $all,
             RolePermissions::class => [$admin],
@@ -222,9 +222,9 @@ class NativeAdminPagesTest extends TestCase
             InstrumentVersionResource::class => $operators,
             ScoringPolicyResource::class => $operators,
             AssessmentPeriodResource::class => $operators,
-            IssueReviewerAccounts::class => [$hr],
+            IssueReviewerAccounts::class => $operators,
             ReviewerAccountResource::class => $operators,
-            MapReviewers::class => [$hr],
+            MapReviewers::class => $operators,
             CompletionProgress::class => [$admin, $hr, $monitor],
             ProcessResults::class => $operators,
             AggregateResultResource::class => $results,
@@ -290,7 +290,7 @@ class NativeAdminPagesTest extends TestCase
         return $paths;
     }
 
-    public function test_only_hr_can_see_named_reviewer_recipient(): void
+    public function test_only_recipient_administrators_can_see_named_reviewer_recipient(): void
     {
         $this->seed(AssessmentDemoSeeder::class);
         $hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
@@ -304,8 +304,15 @@ class NativeAdminPagesTest extends TestCase
         $this->actingAs($hr, 'web')->get($url)->assertOk()
             ->assertSee('Penerima Sintetis Rahasia')->assertDontSee($entry['password']);
         $this->actingAs($admin, 'web')->get($url)->assertOk()
-            ->assertSee($entry['account']->username)->assertDontSee('Penerima Sintetis Rahasia')->assertDontSee($entry['password']);
-        $this->get(route('admin.letters.print', $entry['account']))->assertForbidden();
+            ->assertSee($entry['account']->username)->assertSee('Penerima Sintetis Rahasia')->assertDontSee($entry['password']);
+        $this->get(route('admin.letters.print', $entry['account']))->assertOk()
+            ->assertDownload('surat-penugasan-cetak-ulang.pdf');
+
+        foreach ([AdminRole::Analyst, AdminRole::Monitor] as $role) {
+            $restricted = User::factory()->create(['role' => $role, 'active' => true]);
+            $this->actingAs($restricted, 'web')->get($url)->assertForbidden();
+            $this->get(route('admin.letters.print', $entry['account']))->assertForbidden();
+        }
     }
 
     public function test_monitor_cannot_access_published_results_or_role_matrix(): void

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\AdminRole;
 use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Resources\Pages\ListReviewerAccounts;
+use App\Models\ApplicationSetting;
 use App\Models\ReviewerAccount;
 use App\Models\User;
 use App\Services\Assessment\AssignmentLetters;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\AssessmentScenario;
 use Tests\TestCase;
 
@@ -58,16 +60,31 @@ class ReviewerCredentialManagementTest extends TestCase
         $this->actingAs($s->hr)->get(route('admin.report-download', $export))->assertOk();
 
         $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
-        $this->assertFalse($catalog->available($admin, 'reviewer_accounts'));
+        $this->assertTrue($catalog->available($admin, 'reviewer_accounts'));
+        $this->assertSame($rows, iterator_to_array($catalog->records($admin, 'reviewer_accounts', $params)));
+        $adminExport = $delivery->request($admin, 'reviewer_accounts', 'xlsx', $params);
+        $delivery->generate($adminExport->id);
+        $this->assertTrue($adminExport->fresh()->ready());
+        $this->actingAs($admin)->get(route('admin.report-download', $adminExport))->assertOk();
         $this->actingAs($admin)->get(route('admin.report-download', $export))->assertForbidden();
-        $s->hr->update(['role' => AdminRole::SuperAdministrator]);
+        $s->hr->update(['role' => AdminRole::Analyst]);
         $this->actingAs($s->hr->fresh())->get(route('admin.report-download', $export))->assertForbidden();
     }
 
-    public function test_new_credentials_xlsx_is_a_literal_valid_workbook_and_is_not_retained(): void
+    public static function recipientAdministrators(): array
+    {
+        return [
+            'SDM' => [AdminRole::HumanResources],
+            'Super Admin' => [AdminRole::SuperAdministrator],
+        ];
+    }
+
+    #[DataProvider('recipientAdministrators')]
+    public function test_new_credentials_xlsx_is_a_literal_valid_workbook_and_is_not_retained(AdminRole $role): void
     {
         Storage::fake('local');
         $s = $this->scenario();
+        $s->hr->update(['role' => $role]);
         $data = [
             'period_id' => $s->period->id, 'type' => 'external_named',
             'recipient_name' => '=2+2 & <QA>', 'quantity' => 1, 'request_id' => (string) Str::uuid(),
@@ -89,14 +106,18 @@ class ReviewerCredentialManagementTest extends TestCase
         $this->assertDatabaseCount('reviewer_accounts', 1);
     }
 
-    public function test_batch_rotation_is_confirmed_atomic_and_idempotent_and_print_does_not_rotate(): void
+    #[DataProvider('recipientAdministrators')]
+    public function test_batch_rotation_is_confirmed_atomic_and_idempotent_and_print_does_not_rotate(AdminRole $role): void
     {
         $s = $this->scenario();
+        $s->hr->update(['role' => $role]);
         $entries = app(ReviewerCredentials::class)->issue($s->hr, $s->period->id, ['type' => 'external_unidentified', 'quantity' => 3], (string) Str::uuid());
         $ids = array_map(fn (array $entry): int => $entry['account']->id, $entries);
         $data = ['operation' => 'reset', 'account_ids' => array_slice($ids, 0, 2), 'format' => 'xlsx', 'request_id' => (string) Str::uuid()];
-        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
-        $this->actingAs($admin)->postJson(route('admin.letters.batch'), $data + ['confirmed' => '1'])->assertForbidden();
+        foreach ([AdminRole::Analyst, AdminRole::Monitor] as $restrictedRole) {
+            $restricted = User::factory()->create(['role' => $restrictedRole, 'active' => true]);
+            $this->actingAs($restricted)->postJson(route('admin.letters.batch'), $data + ['confirmed' => '1'])->assertForbidden();
+        }
         $this->actingAs($s->hr)->postJson(route('admin.letters.batch'), $data)->assertUnprocessable();
         $this->assertSame([1, 1, 1], ReviewerAccount::orderBy('id')->pluck('credential_version')->all());
         $this->get(IssueReviewerAccounts::getUrl(['operation' => 'reset', 'account_ids' => $data['account_ids']], panel: 'admin'))
@@ -145,9 +166,11 @@ class ReviewerCredentialManagementTest extends TestCase
         $this->assertDatabaseMissing('audit_entries', ['event' => 'reviewer.password_reset']);
     }
 
-    public function test_native_bulk_action_redirects_to_confirmation_without_rotating_accounts(): void
+    #[DataProvider('recipientAdministrators')]
+    public function test_native_bulk_action_redirects_to_confirmation_without_rotating_accounts(AdminRole $role): void
     {
         $s = $this->scenario();
+        $s->hr->update(['role' => $role]);
         $entries = app(ReviewerCredentials::class)->issue($s->hr, $s->period->id, ['type' => 'external_unidentified', 'quantity' => 2], (string) Str::uuid());
         $ids = array_map(fn ($entry) => $entry['account']->id, $entries);
         $this->actingAs($s->hr, 'web');
@@ -158,6 +181,25 @@ class ReviewerCredentialManagementTest extends TestCase
             ->assertHasNoActionErrors()
             ->assertRedirect(IssueReviewerAccounts::getUrl(['operation' => 'reset', 'account_ids' => $ids]));
         $this->assertSame([1, 1], ReviewerAccount::orderBy('id')->pluck('credential_version')->all());
+    }
+
+    public function test_super_admin_recipient_access_still_requires_active_user_and_enabled_modules(): void
+    {
+        $s = $this->scenario();
+        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
+        $data = ['period_id' => $s->period->id, 'type' => 'external_unidentified', 'quantity' => 1, 'request_id' => (string) Str::uuid()];
+
+        $this->actingAs($admin)->post(route('admin.letters.issue'), $data)
+            ->assertOk()->assertDownload('surat-penugasan-rahasia.pdf');
+        $account = ReviewerAccount::firstOrFail();
+        $admin->update(['active' => false]);
+        $this->actingAs($admin->fresh())->get(route('admin.letters.print', $account))->assertForbidden();
+        $admin->update(['active' => true]);
+        ApplicationSetting::updateOrCreate(['id' => 1], ['enabled_modules' => ['master']]);
+        $this->actingAs($admin->fresh())->get(route('admin.letters.print', $account))->assertForbidden();
+        $this->postJson(route('admin.letters.reset', $account))->assertForbidden();
+        $this->assertFalse(app(ReportCatalog::class)->available($admin->fresh(), 'reviewer_accounts'));
+        $this->assertSame(1, $account->fresh()->credential_version);
     }
 
     private function scenario(): AssessmentScenario

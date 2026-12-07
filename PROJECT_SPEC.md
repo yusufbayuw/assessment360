@@ -293,7 +293,7 @@ External reviewers must not require employee records.
 Allow HR to generate external reviewer accounts
 in batches without collecting unnecessary personal data.
 
-Only authorized HR personnel may access recipient mappings.
+Only authorized Super Administrators and HR personnel may access recipient mappings, issue or reset credentials, and manage assignment letters. Analyst and monitor roles cannot access these operations. No administrative role gains access to individual submitted responses.
 
 # 11. ASSESSMENT ASSIGNMENTS
 
