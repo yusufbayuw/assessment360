@@ -6,13 +6,12 @@ use App\Services\Assessment\CategoryPrivacy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\ValidationException;
 
 class ReviewerCategory extends MasterRecord
 {
     use HasFactory;
 
-    protected $fillable = ['code', 'name', 'is_self', 'active', 'default_weight', 'default_minimum', 'anonymous', 'anonymity_threshold'];
+    protected $fillable = ['code', 'name', 'is_self', 'active', 'default_weight', 'default_minimum', 'anonymous'];
 
     protected $attributes = [
         'active' => true, 'is_self' => false,
@@ -60,12 +59,11 @@ class ReviewerCategory extends MasterRecord
             'default_weight' => ['required', 'numeric', 'between:0,100'],
             'default_minimum' => ['required', 'integer', 'between:1,1000'],
             'anonymous' => ['required', 'boolean'],
-            'anonymity_threshold' => ['nullable', 'integer', 'between:2,1000'],
         ]);
         $validator->validate();
-        if ($this->anonymous && $this->anonymity_threshold === null) {
-            throw ValidationException::withMessages(['anonymity_threshold' => 'Isi ambang anonimitas minimal 2.']);
-        }
+        // Retain the legacy database column as a compatibility mirror only.
+        // The single minimum is authoritative, including a value of one.
+        $this->anonymity_threshold = $this->anonymous ? $this->default_minimum : null;
     }
 
     public function policyDefaults(): array
@@ -74,7 +72,6 @@ class ReviewerCategory extends MasterRecord
             'weight' => (float) $this->default_weight,
             'minimum' => $this->is_self ? 1 : $this->default_minimum,
             'anonymous' => ! $this->is_self && $this->anonymous,
-            'anonymity_threshold' => ! $this->is_self && $this->anonymous ? $this->anonymity_threshold : null,
         ];
     }
 }

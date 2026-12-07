@@ -37,11 +37,16 @@
                     @elseif(!($category['anonymous'] ?? true))
                         <p class="text-sm text-amber-600 dark:text-amber-400">Tidak anonim. Skor kelompok kecil dapat dikaitkan dengan penilai.</p>
                     @elseif(isset($category['anonymity_threshold']))
-                        <p class="text-sm">Anonim · ambang {{ $category['anonymity_threshold'] }} respons valid.</p>
-                        @if($category['anonymity_threshold'] === 2)<p class="text-sm text-amber-600 dark:text-amber-400">Ambang 2 memiliki risiko identifikasi lebih tinggi.</p>@endif
+                        <p class="text-sm">Anonim · identitas penilai tidak ditampilkan.</p>
+                        @php($minimum = \App\Services\Assessment\CategoryPrivacy::reportMinimum($category))
+                        @if($minimum === 1)
+                            <p class="text-sm text-amber-600 dark:text-amber-400">Minimum 1: skor dapat berasal dari satu orang dan identitasnya dapat disimpulkan.</p>
+                        @elseif($minimum === 2)
+                            <p class="text-sm text-amber-600 dark:text-amber-400">Minimum 2 memiliki risiko identifikasi lebih tinggi.</p>
+                        @endif
                     @endif
                     @if(isset($category['weight']))
-                        <p class="text-sm">Bobot {{ $category['weight'] }}% · minimum {{ $category['minimum'] }} respons valid.</p>
+                        <p class="text-sm">Bobot {{ $category['weight'] }}% · minimum {{ \App\Services\Assessment\CategoryPrivacy::reportMinimum($category) }} respons valid.</p>
                     @endif
                     <p class="mt-1 text-sm">{{ $category['score'] === null ? \App\Enums\ResultStatus::from($category['status'])->label() : number_format($category['score'], 2, ',', '.') }}</p>
                     @if($category['dimensions'])

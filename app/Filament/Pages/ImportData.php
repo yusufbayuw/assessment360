@@ -94,7 +94,7 @@ class ImportData extends Page implements HasTable
 
         $isAssignment = $kind === 'assignments';
         $periodId = $isAssignment ? (int) $data['period'] : null;
-        $rows = $workbook->read($file->getRealPath(), $isAssignment ? AssignmentSpreadsheet::HEADERS : $master->headers($kind), $isAssignment ? [] : $master->optionalHeaders($kind));
+        $rows = $workbook->read($file->getRealPath(), $isAssignment ? AssignmentSpreadsheet::HEADERS : $master->importHeaders($kind), $isAssignment ? [] : $master->optionalHeaders($kind));
         $plan = $isAssignment ? $assignment->preview($actor, $periodId, $rows) : $master->preview($actor, $kind, $rows);
         $this->previewToken = (string) Str::uuid();
         Cache::put($this->key(), Crypt::encryptString(json_encode(['kind' => $kind, 'period' => $periodId, 'rows' => $rows], JSON_THROW_ON_ERROR)), now()->addMinutes(15));

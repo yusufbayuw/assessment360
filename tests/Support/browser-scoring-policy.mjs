@@ -50,11 +50,12 @@ try {
     }));
     assert.ok(width.repeater / width.form > .85, 'Repeater must span full modal width: ' + JSON.stringify(width));
     await chooseCategory(items.first(), 'QA Rekan Konfigurabel');
-    await page.waitForFunction(() => document.querySelector('.fi-modal-open .fi-fo-repeater-item input[id$=".anonymity_threshold"]')?.value === '2');
+    await page.waitForFunction(() => document.querySelector('.fi-modal-open .fi-fo-repeater-item input[id$=".minimum"]')?.value === '1');
+    assert.equal(await modal.locator('input[id$=".anonymity_threshold"]').count(), 0);
     assert.equal(await items.first().locator('input[id$=".weight"]').inputValue(), '45');
     assert.equal(await items.first().locator('input[id$=".minimum"]').inputValue(), '1');
-    await items.first().getByText('Minimum efektif: 2.', { exact: false }).waitFor();
-    await items.first().getByText('dua penilai dapat lebih mudah saling menyimpulkan skor', { exact: false }).waitFor();
+    await items.first().getByText('Minimum penilai: 1.', { exact: false }).waitFor();
+    await items.first().getByText('identitasnya dapat disimpulkan', { exact: false }).waitFor();
     await modal.getByRole('button', { name: 'Tambah kategori penilai', exact: true }).click();
     await items.nth(1).waitFor({ state: 'visible' });
     await chooseCategory(items.nth(1), 'QA Atasan Konfigurabel');
@@ -70,11 +71,10 @@ try {
             && rows[2].querySelector('input[id$=".minimum"]')?.value === '1';
     });
     await modal.getByText('Total bobot: 100% / 100%', { exact: false }).waitFor({ state: 'visible' });
-    // Prove that template-level overrides can change the copied minimum and threshold independently.
-    await items.first().locator('input[id$=".minimum"]').fill('3');
-    await items.first().locator('input[id$=".anonymity_threshold"]').fill('4');
+    // Prove that template-level overrides can change the single minimum without a separate threshold.
+    await items.first().locator('input[id$=".minimum"]').fill('4');
     await items.first().locator('input[id$=".weight"]').click();
-    await items.first().getByText('Minimum efektif: 4.', { exact: false }).waitFor();
+    await items.first().getByText('Minimum penilai: 4.', { exact: false }).waitFor();
     await items.first().locator('input[id$=".weight"]').fill('40');
     await items.first().locator('input[id$=".minimum"]').click();
     await modal.getByText('Total bobot: 95% / 100%', { exact: false }).waitFor({ state: 'visible' });
@@ -112,12 +112,13 @@ try {
     await participantItems.first().locator('input[id$=".weight"]').waitFor();
     assert.equal(await participantItems.first().locator('input[id$=".weight"]').inputValue(), '100');
     assert.equal(await participantItems.first().locator('input[id$=".minimum"]').inputValue(), '1');
-    assert.equal(await participantItems.first().locator('input[id$=".anonymity_threshold"]').inputValue(), '2');
+    assert.equal(await participantModal.locator('input[id$=".anonymity_threshold"]').count(), 0);
+    await participantItems.first().getByText('identitasnya dapat disimpulkan', { exact: false }).waitFor();
     await page.screenshot({ path: path.join(screenshots, 'participant-policy-override.png') });
     await participantModal.getByRole('button', { name: 'Batal', exact: true }).click();
     console.log('PASS participant policy override saved with a single immediate submit click');
     assert.deepEqual(errors, []);
-    console.log('PASS configurable scoring: copied defaults, weighted self, threshold override, visible validation and mobile save');
+    console.log('PASS configurable scoring: copied defaults, weighted self, unified minimum override, visible validation and mobile save');
 } catch (error) {
     await page.screenshot({ path: path.join(screenshots, 'scoring-policy-qa-failure.png') }).catch(() => {});
     console.log('Modal QA state:', await page.locator('.fi-modal-window:visible').evaluateAll(nodes => nodes.map(node => ({ heading: node.querySelector('.fi-modal-heading')?.textContent?.trim(), inputIds: [...node.querySelectorAll('input')].map(input => input.id) }))));

@@ -48,7 +48,7 @@ final class CategoryPolicyFields
 
         return Repeater::make('categories')->label($label)->columnSpanFull()
             ->minItems(1)->maxItems(30)->addActionLabel('Tambah kategori penilai')->columns(['default' => 1, 'md' => 2])->live()
-            ->helperText('Minimum efektif adalah nilai terbesar antara minimum penilai dan ambang anonimitas. Konfigurasi dibekukan saat periode dijadwalkan.')
+            ->helperText('Minimum penilai juga merupakan batas rilis skor, termasuk kategori anonim. Konfigurasi dibekukan saat periode dijadwalkan.')
             ->rule(fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_array($value)) {
                     return;
@@ -75,34 +75,28 @@ final class CategoryPolicyFields
                 Toggle::make('anonymous')->label('Anonimitas')->default(true)->live()
                     ->hidden(fn (Get $get): bool => self::isSelf($get('reviewer_category_id')))
                     ->dehydratedWhenHidden()
-                    ->dehydrateStateUsing(fn (Get $get, mixed $state): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $state)
-                    ->afterStateUpdated(function (Set $set, mixed $state): void {
-                        $set('anonymity_threshold', $state ? CategoryPrivacy::DEFAULT_THRESHOLD : null);
-                    }),
-                TextInput::make('anonymity_threshold')->label('Ambang anonimitas')->integer()
-                    ->minValue(CategoryPrivacy::LOWEST_ANONYMOUS_THRESHOLD)->maxValue(1000)
-                    ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->live(debounce: 300)
-                    ->visible(fn (Get $get): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $get('anonymous'))
-                    ->required(fn (Get $get): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $get('anonymous'))
-                    ->helperText('Default 3; minimum 2. Ambang lebih rendah meningkatkan risiko identifikasi.'),
+                    ->dehydrateStateUsing(fn (Get $get, mixed $state): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $state),
                 Text::make(fn (Get $get): string => self::notice($get))->columnSpanFull()
                     ->color(fn (Get $get): string => self::isSelf($get('reviewer_category_id')) ? 'gray'
-                        : (! $get('anonymous') || (int) $get('anonymity_threshold') < 3 ? 'warning' : 'gray')),
+                        : (! $get('anonymous') || (int) $get('minimum') < 3 ? 'warning' : 'gray')),
             ]);
     }
 
     private static function notice(Get $get): string
     {
         if (self::isSelf($get('reviewer_category_id'))) {
-            return 'Penilaian diri tidak anonim. Minimum efektif: 1.';
+            return 'Penilaian diri tidak anonim. Minimum penilai: 1.';
         }
         $minimum = (int) $get('minimum');
         if (! $get('anonymous')) {
-            return 'Tidak anonim: skor kelompok kecil dapat mengungkap penilaian seseorang. Minimum efektif: '.$minimum.'.';
+            return 'Tidak anonim: skor kelompok kecil dapat mengungkap penilaian seseorang. Minimum penilai: '.$minimum.'.';
         }
-        $threshold = (int) $get('anonymity_threshold');
 
-        return 'Minimum efektif: '.max($minimum, $threshold).'.'.($threshold === 2 ? ' Perhatian: dua penilai dapat lebih mudah saling menyimpulkan skor.' : '');
+        return 'Minimum penilai: '.$minimum.'.'.match ($minimum) {
+            1 => ' Perhatian: identitas disembunyikan, tetapi skor berasal dari satu orang dan identitasnya dapat disimpulkan.',
+            2 => ' Perhatian: dua penilai dapat lebih mudah saling menyimpulkan skor.',
+            default => '',
+        };
     }
 
     private static function category(mixed $id): ?ReviewerCategory

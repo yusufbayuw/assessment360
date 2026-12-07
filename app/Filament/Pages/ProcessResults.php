@@ -62,7 +62,7 @@ class ProcessResults extends Page implements HasTable
                     Notification::make()->success()->title('Hasil difinalisasi')->send();
                 }),
             Action::make('publish')->label('Setujui Publikasi')->requiresConfirmation()
-                ->modalDescription('Hasil yang dipublikasikan akan menjadi snapshot tetap. Periksa kebijakan beku: kategori tidak anonim dapat mengungkap skor seorang penilai; ambang anonim 2 meningkatkan risiko identifikasi. Pastikan penilai telah diberi informasi sebelum publikasi.')
+                ->modalDescription('Hasil yang dipublikasikan akan menjadi snapshot tetap. Periksa kebijakan beku: kategori tidak anonim atau minimum anonim 1–2 meningkatkan risiko identifikasi. Jika hanya satu orang menilai, skor tersebut adalah skor individu meskipun identitas disembunyikan. Pastikan penilai telah diberi informasi sebelum publikasi.')
                 ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Finalized)
                 ->authorize(fn (AssessmentPeriod $record): bool => Gate::allows('publish', [AggregateResult::class, $record]))
                 ->action(function (AssessmentPeriod $record, ResultPublication $publication): void {
