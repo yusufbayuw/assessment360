@@ -12,9 +12,11 @@
 
 1. In Surat Penugasan, issue credentials and download the confidential PDF in the same request. Use an internal employee, a named external recipient, or a batch of unidentified external recipients.
 2. Map one reviewer to several employees or one employee to several reviewers. Unit, hierarchy, and Excel mapping also present a preview and confirmation. Issuance can include direct assignments to put them in the first letter.
-3. Distribute letters individually. Confirm a panel reprint to include the active password where an encrypted copy exists. Legacy GET reprints are redacted. Older accounts without a copy require reset once; reset ends existing reviewer sessions. The optional list of assessed employees is hidden by default; the portal is authoritative.
+3. Distribute letters individually. In Daftar Akun Penilai, choose Kredensial, confirm confidentiality, and view/copy or download PDF or Excel with the existing password when an encrypted copy exists. Old print bookmarks redirect to this confirmed workflow. Older accounts without a copy require reset once; reset ends existing sessions. The optional assessed-employee list is hidden by default; the portal is authoritative.
 4. At the scheduled start, reviewers can sign in, save a server-side draft, review it and submit it. Monitor completion and follow up using the separate monitoring page.
-5. A deadline extension requires an allowed reason. A closed period can be reopened by extending its deadline before processing its results.
+5. A deadline extension requires an allowed reason. A closed period can be reopened by extending its deadline before processing results. Per-account or same-period batch access extension does not rotate credentials. Restore a revoked account with a new password and download its credentials.
+6. Kelola Penugasan lets SDM and Super Admin replace or cancel an unsubmitted assignment with a reason and explicit confirmation. A replaced assignment gets a fresh ID; drafts are discarded without being read. Completed submissions remain immutable.
+7. Before any existing draft or completed response, use Kembalikan ke Draf to correct a scheduled/open period. Untouched pending mappings and frozen participant snapshots are removed; existing reviewer accounts, credentials and participant plan overrides remain. Previously frozen instrument versions stay immutable. Reschedule and remap before distributing assignments again.
 
 ## Close and release
 

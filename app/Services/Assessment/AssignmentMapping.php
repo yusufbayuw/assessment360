@@ -2,6 +2,7 @@
 
 namespace App\Services\Assessment;
 
+use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
@@ -12,6 +13,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AssignmentMapping
@@ -43,6 +45,65 @@ class AssignmentMapping
             }
 
             return $created;
+        }, 3);
+    }
+
+    public const array CORRECTION_REASONS = [
+        'mistake' => 'Kesalahan mapping',
+        'replacement' => 'Penggantian penilai',
+        'scope' => 'Perubahan kebutuhan penugasan',
+        'technical' => 'Gangguan teknis',
+    ];
+
+    /**
+     * Replace with a NEW assignment ID; an open browser cannot submit answers
+     * from the old instrument to the new assignment. Never read draft answers.
+     * A completed assignment is immutable and has no reviewer-to-response link.
+     */
+    public function correct(User $actor, int $assignmentId, int $expectedRevision, string $reason, ?array $replacement = null): ?AssessmentAssignment
+    {
+        Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
+        Validator::make(['reason' => $reason, 'revision' => $expectedRevision], [
+            'reason' => ['required', Rule::in(array_keys(self::CORRECTION_REASONS))],
+            'revision' => ['required', 'integer', 'min:0'],
+        ])->validate();
+
+        return DB::transaction(function () use ($actor, $assignmentId, $expectedRevision, $reason, $replacement): ?AssessmentAssignment {
+            $initial = AssessmentAssignment::findOrFail($assignmentId);
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($initial->assessment_period_id);
+            Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
+            $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at,
+                'Koreksi hanya dapat dilakukan pada periode terjadwal atau dibuka yang belum berakhir.');
+            $reviewerIds = [$initial->reviewer_account_id];
+            if ($replacement !== null && isset($replacement['reviewer_account_id'])) {
+                $reviewerIds[] = $replacement['reviewer_account_id'];
+            }
+            $this->lockReviewers($period, $reviewerIds);
+            $assignment = AssessmentAssignment::where('assessment_period_id', $period->id)->lockForUpdate()->findOrFail($assignmentId);
+            $this->require($assignment->status !== AssignmentStatus::Completed, 'Penilaian terkirim tidak dapat diubah atau dihapus.');
+            $this->require($assignment->revision === $expectedRevision, 'Penugasan telah berubah. Muat ulang sebelum melakukan koreksi.');
+            $before = $assignment->only(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id', 'instrument_version_id']);
+            $hadDraft = $assignment->draft()->exists();
+            if ($replacement !== null) {
+                $this->require(collect(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id'])->contains(
+                    fn (string $field): bool => (int) ($replacement[$field] ?? 0) !== (int) $before[$field]), 'Tidak ada perubahan penugasan.');
+            }
+            $assignment->delete(); // FK removes only the unsubmitted encrypted draft.
+            $newAssignment = null;
+            if ($replacement !== null) {
+                $plan = $this->prepare($period, [$replacement]);
+                $this->require(! $plan[0]['existing'], 'Penugasan pengganti sudah ada. Hapus penugasan lama saja jika memang diperlukan.');
+                $newAssignment = AssessmentAssignment::create($plan[0]['attributes']);
+            }
+            AuditEntry::record($replacement === null ? 'assignment.cancelled' : 'assignment.replaced', $assignment, $actor, [
+                'period_id' => $period->id, ...$before, 'reason_code' => $reason, 'draft_discarded' => $hadDraft,
+                'replacement_id' => $newAssignment?->id,
+            ]);
+            if ($newAssignment !== null) {
+                AuditEntry::record('assignment.created', $newAssignment, $actor, ['period_id' => $period->id, 'replaces_assignment_id' => $assignment->id]);
+            }
+
+            return $newAssignment;
         }, 3);
     }
 

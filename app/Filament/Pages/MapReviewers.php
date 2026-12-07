@@ -57,13 +57,15 @@ class MapReviewers extends Page implements HasTable
         $period = AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
             ->where('ends_at', '>', now())->find(request()->integer('period'));
         $reviewer = $period === null ? null : ReviewerAccount::where('assessment_period_id', $period->id)
-            ->whereNull('revoked_at')->find(request()->integer('reviewer'));
+            ->whereNull('revoked_at')->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->find(request()->integer('reviewer'));
         $this->form->fill(['mode' => 'reviewer', 'period_id' => $period?->id, 'reviewer_id' => $reviewer?->id]);
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('manageAssignments')->label('Kelola Penugasan')->icon('heroicon-o-clipboard-document-list')
+                ->url(fn (): string => ManageAssignments::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('importMapping')->label('Impor Mapping Excel')->color('gray')->icon('heroicon-o-arrow-up-tray')
                 ->visible(fn (): bool => array_key_exists('assignments', ImportData::types()))
                 ->url(fn (): string => ImportData::getUrl(['kind' => 'assignments', 'period' => $this->data['period_id'] ?? null])),
@@ -207,7 +209,7 @@ class MapReviewers extends Page implements HasTable
 
     private function reviewers(int|string|null $periodId): array
     {
-        return ReviewerAccount::where('assessment_period_id', $periodId)->whereNull('revoked_at')->orderBy('username')->pluck('username', 'id')->all();
+        return ReviewerAccount::where('assessment_period_id', $periodId)->whereNull('revoked_at')->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->orderBy('username')->pluck('username', 'id')->all();
     }
 
     private function participants(int|string|null $periodId): array

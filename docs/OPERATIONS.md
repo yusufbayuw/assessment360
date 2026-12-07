@@ -2,7 +2,7 @@
 
 ## Routine work
 
-- Provision one account per actual reviewer. Deliver credentials only through confidential issuance, reset or confirmed panel reprint. Treat downloaded credentials as sensitive documents and distribute only to the intended recipient. Preserve the application key securely; never regenerate it on an existing installation. Schedule retention hourly; if an expired copy was purged, a reopened account needs reset before reprinting its password.
+- Provision one account per actual reviewer. Deliver credentials only through confidential issuance, reset, confirmed view/copy or panel PDF/XLSX reprint. Treat downloaded credentials as sensitive documents and distribute only to the intended recipient. Preserve the application key securely; never regenerate it on an existing installation. Schedule retention hourly; if an expired copy was purged, a reopened account needs reset before reprinting its password.
 - Use monitoring to follow up before a deadline. View and update only the mappings needed for the assignment. A revoked account cannot start a new session or change its answers.
 - Use imports to preview and confirm data. Templates come from Impor Excel. The service reads the first sheet with a header row, accepts at most 1,000 data rows and 5 MB compressed, and rejects formula-like input that the reader identifies as a formula. For identifiers with leading zeros, use text cells.
 - Request exports in Ekspor dan Unduhan. They are queued and visible only to the requester while access and retention permit. Use XLSX for reports beyond 1,500 rows. PDF files from credential issuance use a separate in-memory download and are not listed with queued reports.
@@ -14,7 +14,9 @@ Inspect the scheduler and worker logs for repeated errors. For a late scheduler,
 
 Review queue status and use `php artisan queue:failed` when an export fails. Retry a transient job with an authorized operator once the underlying issue is resolved, or request a replacement export. Permission failures require a current authorized operator. Failed large PDFs can be regenerated as XLSX.
 
-A password reset invalidates older credentials and sessions. A mistaken assignment or final response requires documented HR handling. Published results have no edit or republish operation.
+A password reset and access restoration invalidate older credentials and sessions. Extend access from the account action or a same-period batch. If the encrypted copy is missing, an extension preserves the existing password; reset once if it needs to be retrieved. Filter Kredensial by Perlu reset to locate legacy accounts. Internal recipients are searchable by name or employee number; encrypted external names are not searchable.
+
+Use Kelola Penugasan to replace or cancel a pending/draft mapping. The explicit confirmation discards only the unsubmitted draft, and concurrent edits or submission reject a stale correction. A submitted response is deliberately not correctable through a reviewer-linked action. Use a documented organizational correction policy for such cases; published results have no edit or republish operation. A scheduled/open period with no draft/response/result can be returned to draft after explicit confirmation; this discards untouched mappings, not accounts, and requires remapping. Do not change frozen instruments in place.
 
 ## Backups and restore
 

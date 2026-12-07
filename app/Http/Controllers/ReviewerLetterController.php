@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Pages\IssueReviewerAccounts;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
@@ -16,7 +17,9 @@ use App\Services\Assessment\PdfRenderer;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerLetterSecrets;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -84,7 +87,7 @@ class ReviewerLetterController
         return $this->credentialDownload($document, $format, 'surat-penugasan-baru');
     }
 
-    public function batch(Request $request, ReviewerCredentials $credentials): StreamedResponse
+    public function batch(Request $request, ReviewerCredentials $credentials): StreamedResponse|Response
     {
         $actor = $request->user('web');
         Gate::forUser($actor)->authorize('create', ReviewerAccount::class);
@@ -92,15 +95,16 @@ class ReviewerLetterController
             'operation' => ['required', 'in:reset,print'],
             'account_ids' => ['required', 'array', 'min:1', 'max:100'],
             'account_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
-            'format' => ['required', 'in:pdf,xlsx'],
+            'format' => ['required', 'in:pdf,xlsx,view'],
             'request_id' => ['required', 'uuid'],
             'confirmed' => ['required', 'accepted'],
         ]);
         if ($data['operation'] === 'print') {
-            if ($data['format'] !== 'pdf') {
-                throw ValidationException::withMessages(['format' => 'Cetak ulang surat hanya tersedia dalam PDF.']);
+            if ($data['format'] === 'view' && count($data['account_ids']) !== 1) {
+                throw ValidationException::withMessages(['format' => 'Lihat kredensial hanya untuk satu akun. Gunakan Excel untuk beberapa akun.']);
             }
-            $document = DB::transaction(function () use ($credentials, $actor, $data): string {
+            $viewNonce = bin2hex(random_bytes(16));
+            $document = DB::transaction(function () use ($credentials, $actor, $data, $viewNonce): string {
                 $accounts = $credentials->batchSelection($actor, $data['account_ids'], 'print');
                 // Match issuance/reset lock order; do not reprint a stale password during rotation.
                 $period = AssessmentPeriod::lockForUpdate()->findOrFail($accounts->first()->assessment_period_id);
@@ -118,17 +122,51 @@ class ReviewerLetterController
                             : 'Akun tidak aktif atau periode telah berakhir.'),
                     ];
                 })->all();
-                $document = $this->renderCredentials($entries, 'pdf', $actor, 'reprint');
+                if ($data['format'] === 'view') {
+                    $entry = $entries[0];
+                    if ($entry['password'] !== null) {
+                        AuditEntry::record('letter.credentials_viewed', $entry['account'], $actor, [
+                            'credential_version' => $entry['account']->credential_version,
+                        ]);
+                    }
+
+                    return view('documents.credential-access', [
+                        'entry' => $entry,
+                        'viewNonce' => $viewNonce,
+                        'portal' => rtrim(config('app.url'), '/').'/',
+                        'backUrl' => IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$entry['account']->id]]),
+                        'resetUrl' => $secrets->eligible($entry['account']) ? IssueReviewerAccounts::getUrl(['account' => $entry['account']->id]) : null,
+                    ])->render();
+                }
+                $document = $this->renderCredentials($entries, $data['format'], $actor, 'reprint');
                 foreach ($entries as $entry) {
-                    AuditEntry::record('letter.reprinted', $entry['account'], $actor, ['with_password' => $entry['password'] !== null]);
+                    AuditEntry::record('letter.reprinted', $entry['account'], $actor, ['with_password' => $entry['password'] !== null, 'format' => $data['format']]);
                 }
 
                 return $document;
             }, 3);
 
+            if ($data['format'] === 'view') {
+                return response($document, 200, [
+                    'Cache-Control' => 'private, no-store, max-age=0',
+                    'Pragma' => 'no-cache',
+                    'Referrer-Policy' => 'no-referrer',
+                    'X-Content-Type-Options' => 'nosniff',
+                    'X-Frame-Options' => 'DENY',
+                    'X-Robots-Tag' => 'noindex, nofollow',
+                    'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{$viewNonce}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+                ]);
+            }
+            if ($data['format'] === 'xlsx') {
+                return $this->credentialDownload($document, 'xlsx', 'kredensial-penilai-cetak-ulang');
+            }
+
             return $this->pdf->download($document, count($data['account_ids']) === 1 ? 'surat-penugasan-cetak-ulang.pdf' : 'surat-penugasan-cetak-ulang-massal.pdf');
         }
 
+        if ($data['format'] === 'view') {
+            throw ValidationException::withMessages(['format' => 'Reset memerlukan unduhan PDF atau Excel.']);
+        }
         $document = DB::transaction(fn (): string => $this->renderCredentials(
             $credentials->resetMany($actor, $data['account_ids'], $data['request_id']),
             $data['format'], $actor, 'batch_reset',
@@ -139,7 +177,9 @@ class ReviewerLetterController
 
     private function renderCredentials(#[\SensitiveParameter] array $entries, string $format, User $actor, string $source, ?DocumentTemplate $template = null): string
     {
-        $document = $format === 'xlsx' ? $this->workbook->render($entries) : $this->letters->render($entries, $template);
+        $document = $format === 'xlsx'
+            ? ($source === 'reprint' ? $this->workbook->render($entries, reprint: true) : $this->workbook->render($entries))
+            : $this->letters->render($entries, $template);
         foreach ($entries as $entry) {
             if (isset($entry['password'])) {
                 AuditEntry::record('letter.credentials_downloaded', $entry['account'], $actor, [
@@ -157,13 +197,12 @@ class ReviewerLetterController
         return $format === 'xlsx' ? $this->workbook->download($document, $name.'.xlsx') : $this->pdf->download($document, $name.'.pdf');
     }
 
-    public function print(Request $request, ReviewerAccount $account): StreamedResponse
+    public function print(Request $request, ReviewerAccount $account): RedirectResponse
     {
-        $actor = $request->user('web');
-        Gate::forUser($actor)->authorize('print', $account);
-        $pdf = $this->letters->render([['account' => $account]], null);
-        AuditEntry::record('letter.reprinted', $account, $actor, ['with_password' => false]);
+        Gate::forUser($request->user('web'))->authorize('print', $account);
 
-        return $this->pdf->download($pdf, 'surat-penugasan-cetak-ulang.pdf');
+        // Old bookmarks must lead to the same confirmed confidential workflow.
+        // Never release a password from a GET request.
+        return redirect(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$account->id]]));
     }
 }

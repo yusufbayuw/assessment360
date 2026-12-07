@@ -19,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -143,6 +144,15 @@ class AssessmentPeriodResource extends Resource
                     ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
                     ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
                     ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
+                Action::make('returnToDraft')->label('Kembalikan ke Draf')->color('warning')->icon('heroicon-o-arrow-uturn-left')
+                    ->authorize('transition')
+                    ->visible(fn (AssessmentPeriod $record): bool => in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->ends_at > now())
+                    ->schema([
+                        Select::make('reason')->label('Alasan')->options(PeriodLifecycle::DEADLINE_REASONS)->required(),
+                        Checkbox::make('confirmed')->label('Saya memahami penugasan yang belum disentuh akan dihapus dan perlu dibuat ulang. Akun penilai tetap ada.')->accepted()->required(),
+                    ])
+                    ->modalDescription('Hanya tersedia sebelum ada draf atau jawaban terkirim. Versi instrumen yang pernah dibekukan tetap beku. Setelah memperbaiki konfigurasi, jadwalkan kembali dan buat ulang mapping.')
+                    ->action(fn (AssessmentPeriod $record, array $data) => app(PeriodLifecycle::class)->returnToDraft(Auth::guard('web')->user(), $record->id, $data['reason'])),
                 Action::make('issueReviewers')->label('Terbitkan Akun Penilai')->icon('heroicon-o-user-plus')
                     ->visible(fn (AssessmentPeriod $record): bool => IssueReviewerAccounts::canAccess()
                         && in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->ends_at > now())

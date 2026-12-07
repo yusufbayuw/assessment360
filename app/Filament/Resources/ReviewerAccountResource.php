@@ -4,21 +4,29 @@ namespace App\Filament\Resources;
 
 use App\Enums\PeriodStatus;
 use App\Filament\Pages\IssueReviewerAccounts;
+use App\Filament\Pages\ManageAssignments;
 use App\Filament\Pages\MapReviewers;
 use App\Filament\Resources\Pages\ListReviewerAccounts;
 use App\Models\ApplicationSetting;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\ReviewerCredentials;
+use App\Services\Assessment\ReviewerLetterSecrets;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class ReviewerAccountResource extends Resource
@@ -36,6 +44,7 @@ class ReviewerAccountResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->stackedOnMobile()->modifyQueryUsing(fn ($query) => $query->with('period')->withCount('assignments')
+            ->addSelect(['credential_copy_present' => DB::table('reviewer_letter_secrets')->selectRaw('1')->whereColumn('reviewer_account_id', 'reviewer_accounts.id')])
             ->when(Auth::guard('web')->user()?->hasPermission('recipients') ?? false, fn ($query) => $query->with('recipient.employee')))
             ->columns([
                 TextColumn::make('username')->label('Nama Pengguna')->searchable()->sortable(),
@@ -43,9 +52,20 @@ class ReviewerAccountResource extends Resource
                 TextColumn::make('assignments_count')->label('Penugasan')->sortable(),
                 TextColumn::make('recipient_display')->label('Penerima')
                     ->visible(fn (): bool => Auth::guard('web')->user()?->hasPermission('recipients') ?? false)
-                    ->state(fn (ReviewerAccount $record): ?string => Auth::guard('web')->user()->hasPermission('recipients') ? $record->recipient?->displayName() : null),
+                    ->state(fn (ReviewerAccount $record): ?string => Auth::guard('web')->user()->hasPermission('recipients') ? $record->recipient?->displayName() : null)
+                    // The external name is encrypted; do not try to search ciphertext or expose it.
+                    ->searchable(query: fn (Builder $query, string $search): Builder => Auth::guard('web')->user()?->hasPermission('recipients')
+                        ? $query->whereHas('recipient.employee', fn (Builder $employee): Builder => $employee->where(fn (Builder $person): Builder => $person
+                            ->where('full_name', 'like', '%'.$search.'%')->orWhere('employee_number', 'like', '%'.$search.'%')))
+                        : $query->whereRaw('1 = 0')),
+                TextColumn::make('credential_status')->label('Kredensial')->badge()
+                    ->state(fn (ReviewerAccount $record): string => ! app(ReviewerLetterSecrets::class)->eligible($record) ? 'Tidak aktif'
+                        : ($record->credential_copy_present ? 'Tersedia' : 'Perlu reset'))
+                    ->color(fn (string $state): string => match ($state) {
+                        'Tersedia' => 'success', 'Perlu reset' => 'warning', default => 'gray',
+                    }),
                 TextColumn::make('access')->label('Akses')->badge()
-                    ->state(fn (ReviewerAccount $record): string => $record->revoked_at !== null ? 'Dicabut' : ($record->usable() ? 'Aktif' : 'Kedaluwarsa'))
+                    ->state(fn (ReviewerAccount $record): string => $record->revoked_at !== null ? 'Dicabut' : ($record->period->status === PeriodStatus::Draft ? 'Periode draf' : ($record->usable() ? 'Aktif' : 'Kedaluwarsa')))
                     ->color(fn (string $state): string => match ($state) {
                         'Aktif' => 'success',
                         'Dicabut' => 'danger',
@@ -56,16 +76,38 @@ class ReviewerAccountResource extends Resource
                     ->dateTime(timezone: ApplicationSetting::current()->timezone),
             ])->filters([
                 SelectFilter::make('assessment_period_id')->label('Periode')->relationship('period', 'name')->searchable()->preload(),
+                SelectFilter::make('credential_status')->label('Status Kredensial')->options([
+                    'ready' => 'Tersedia', 'missing' => 'Perlu reset', 'inactive' => 'Tidak aktif',
+                ])->query(function (Builder $query, array $data): Builder {
+                    $status = $data['value'] ?? null;
+                    if ($status === 'inactive') {
+                        return $query->where(fn (Builder $account): Builder => $account->whereNotNull('revoked_at')
+                            ->orWhere('expires_at', '<=', now())
+                            ->orWhereHas('period', fn (Builder $period): Builder => $period->whereNotIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])->orWhere('ends_at', '<=', now())));
+                    }
+                    if (! in_array($status, ['ready', 'missing'], true)) {
+                        return $query;
+                    }
+                    $query->whereNull('revoked_at')->where(fn (Builder $account): Builder => $account->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                        ->whereHas('period', fn (Builder $period): Builder => $period->whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])->where('ends_at', '>', now()));
+                    $copy = DB::table('reviewer_letter_secrets')->selectRaw('1')->whereColumn('reviewer_account_id', 'reviewer_accounts.id');
+
+                    return $status === 'ready' ? $query->whereExists($copy) : $query->whereNotExists($copy);
+                }),
             ])->recordActions([
+                Action::make('credentials')->label('Kredensial')->icon('heroicon-o-key')->authorize('print')
+                    ->url(fn (ReviewerAccount $record): string => IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$record->id]])),
                 Action::make('map')->label('Mapping Penilai')->icon('heroicon-o-user-group')
-                    ->visible(fn (ReviewerAccount $record): bool => MapReviewers::canAccess() && $record->revoked_at === null
-                        && in_array($record->period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->period->ends_at > now())
+                    ->visible(fn (ReviewerAccount $record): bool => MapReviewers::canAccess() && app(ReviewerLetterSecrets::class)->eligible($record))
                     ->url(fn (ReviewerAccount $record): string => MapReviewers::getUrl(['period' => $record->assessment_period_id, 'reviewer' => $record->id])),
                 ActionGroup::make([
-                    Action::make('print')->label('Cetak Ulang')->authorize('print')
-                        ->url(fn (ReviewerAccount $record): string => IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$record->id]])),
+                    Action::make('manageAssignments')->label('Kelola Penugasan')->icon('heroicon-o-clipboard-document-list')
+                        ->visible(fn (): bool => ManageAssignments::canAccess())
+                        ->url(fn (ReviewerAccount $record): string => ManageAssignments::getUrl(['period' => $record->assessment_period_id, 'reviewer' => $record->id])),
+                    self::accessAction('extend'),
+                    self::accessAction('restore'),
                     Action::make('reset')->label('Atur Ulang Kata Sandi')->authorize('update')
-                        ->visible(fn (ReviewerAccount $record): bool => $record->usable())
+                        ->visible(fn (ReviewerAccount $record): bool => app(ReviewerLetterSecrets::class)->eligible($record))
                         ->url(fn (ReviewerAccount $record): string => IssueReviewerAccounts::getUrl(['account' => $record->id])),
                     Action::make('revoke')->label('Cabut Akses')->color('danger')->authorize('update')->requiresConfirmation()
                         ->visible(fn (ReviewerAccount $record): bool => $record->revoked_at === null)
@@ -73,6 +115,8 @@ class ReviewerAccountResource extends Resource
                 ])->label('Aksi akun')->button()->color('gray'),
             ])->maxSelectableRecords(100)->toolbarActions([
                 BulkActionGroup::make([
+                    self::bulkAccessAction('extend'),
+                    self::bulkAccessAction('restore'),
                     BulkAction::make('resetSelected')->label('Reset Kata Sandi Massal')->icon('heroicon-o-arrow-path')->color('danger')
                         ->authorize(fn (): bool => Gate::allows('create', ReviewerAccount::class))
                         ->action(function (Collection $records, BulkAction $action): void {
@@ -91,6 +135,52 @@ class ReviewerAccountResource extends Resource
                         }),
                 ])->label('Aksi Massal')->visible(fn (): bool => Gate::allows('create', ReviewerAccount::class)),
             ])->defaultSort('id', 'desc');
+    }
+
+    private static function accessFields(): array
+    {
+        return [
+            DateTimePicker::make('deadline')->label('Batas akses baru (kosong = tenggat periode)')
+                ->timezone(ApplicationSetting::current()->timezone)->seconds(false),
+            Select::make('reason')->label('Alasan')->options(ReviewerCredentials::ACCESS_REASONS)->required(),
+        ];
+    }
+
+    private static function accessAction(string $mode): Action
+    {
+        return Action::make($mode.'Access')->label($mode === 'restore' ? 'Aktifkan Kembali' : 'Perpanjang Akses')
+            ->icon($mode === 'restore' ? 'heroicon-o-arrow-path' : 'heroicon-o-calendar-days')
+            ->authorize('update')
+            ->visible(fn (ReviewerAccount $record): bool => ($record->revoked_at !== null) === ($mode === 'restore')
+                && in_array($record->period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->period->ends_at > now())
+            ->schema(self::accessFields())
+            ->modalDescription($mode === 'restore' ? 'Akun akan aktif dengan kata sandi baru. Sesi lama tidak berlaku. Penugasan dan jawaban terkirim tetap utuh.'
+                : 'Perpanjangan tidak mengubah kata sandi, penugasan atau jawaban. Batas tidak boleh melebihi tenggat periode.')
+            ->action(function (ReviewerAccount $record, array $data, Action $action) use ($mode): void {
+                $deadline = filled($data['deadline'] ?? null) ? CarbonImmutable::parse($data['deadline'], 'UTC') : null;
+                app(ReviewerCredentials::class)->changeAccess(Auth::guard('web')->user(), [$record->id], $mode, $deadline, $data['reason']);
+                Notification::make()->success()->title('Akses akun diperbarui')->send();
+                if ($mode === 'restore') {
+                    $action->getLivewire()->redirect(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$record->id]]));
+                }
+            });
+    }
+
+    private static function bulkAccessAction(string $mode): BulkAction
+    {
+        return BulkAction::make($mode.'AccessSelected')->label($mode === 'restore' ? 'Aktifkan Kembali Massal' : 'Perpanjang Akses Massal')
+            ->authorize(fn (): bool => Gate::allows('create', ReviewerAccount::class))
+            ->schema(self::accessFields())
+            ->modalDescription($mode === 'restore' ? 'Pilih hanya akun dicabut dari satu periode. Setiap akun memperoleh password baru.' : 'Pilih akun dari satu periode. Tidak mengubah password.')
+            ->action(function (Collection $records, array $data, BulkAction $action) use ($mode): void {
+                $ids = $records->modelKeys();
+                $deadline = filled($data['deadline'] ?? null) ? CarbonImmutable::parse($data['deadline'], 'UTC') : null;
+                $count = app(ReviewerCredentials::class)->changeAccess(Auth::guard('web')->user(), $ids, $mode, $deadline, $data['reason']);
+                Notification::make()->success()->title("{$count} akun diperbarui")->send();
+                if ($mode === 'restore') {
+                    $action->getLivewire()->redirect(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => $ids]));
+                }
+            });
     }
 
     public static function getPages(): array

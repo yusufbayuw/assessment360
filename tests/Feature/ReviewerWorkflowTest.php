@@ -71,7 +71,7 @@ class ReviewerWorkflowTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->streamedContent());
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
 
-        $this->get(route('admin.letters.print', ReviewerAccount::firstOrFail()))->assertOk()->assertDownload('surat-penugasan-cetak-ulang.pdf');
+        $this->get(route('admin.letters.print', ReviewerAccount::firstOrFail()))->assertRedirect(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [ReviewerAccount::firstOrFail()->id]]));
     }
 
     public function test_bulk_mapping_revalidates_and_never_duplicates_an_assignment(): void
