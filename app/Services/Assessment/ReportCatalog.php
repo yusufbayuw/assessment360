@@ -115,8 +115,11 @@ class ReportCatalog
         $report = $result->report;
         $groups = [['label' => 'Agregat', ...$report['overall']]];
         foreach ($report['categories'] as $category) {
+            $minimum = CategoryPrivacy::reportMinimum($category);
             $suffix = $category['attributable_self'] ? (array_key_exists('anonymous', $category) ? ' (penilaian diri, tidak anonim)' : ' (penilaian diri)')
-                : (array_key_exists('anonymous', $category) ? ($category['anonymous'] ? ' (anonim, ambang '.$category['anonymity_threshold'].')' : ' (tidak anonim)') : '');
+                : (array_key_exists('anonymous', $category) ? ($category['anonymous']
+                    ? ' (anonim, minimum '.$minimum.($minimum < 3 ? '; risiko identifikasi' : '').')'
+                    : ' (tidak anonim)') : '');
             $groups[] = ['label' => $category['name'].$suffix, ...$category];
         }
         foreach ($groups as $group) {

@@ -29,7 +29,7 @@ class MasterSpreadsheet
             'employee_number' => 'nomor_pegawai', 'full_name' => 'nama_lengkap', 'organizational_unit_id' => 'kode_unit',
             'position_id' => 'kode_jabatan', 'supervisor_id' => 'nomor_atasan', 'employment_status' => 'status_kepegawaian', 'active' => 'aktif',
         ]],
-        'categories' => [ReviewerCategory::class, 'code', ['code' => 'kode', 'name' => 'nama', 'is_self' => 'penilaian_diri', 'active' => 'aktif', 'default_weight' => 'bobot_default', 'default_minimum' => 'minimum_penilai_default', 'anonymous' => 'anonim_default', 'anonymity_threshold' => 'ambang_anonimitas_default']],
+        'categories' => [ReviewerCategory::class, 'code', ['code' => 'kode', 'name' => 'nama', 'is_self' => 'penilaian_diri', 'active' => 'aktif', 'default_weight' => 'bobot_default', 'default_minimum' => 'minimum_penilai_default', 'anonymous' => 'anonim_default']],
     ];
 
     public function model(string $type): string
@@ -40,6 +40,12 @@ class MasterSpreadsheet
     public function headers(string $type): array
     {
         return array_values($this->config($type)[2]);
+    }
+
+    /** Accept the old optional threshold column on import, but never export it again. */
+    public function importHeaders(string $type): array
+    {
+        return $type === 'categories' ? [...$this->headers($type), 'ambang_anonimitas_default'] : $this->headers($type);
     }
 
     public function optionalHeaders(string $type): array
@@ -178,9 +184,8 @@ class MasterSpreadsheet
                         break;
                     case 'default_weight':
                     case 'default_minimum':
-                    case 'anonymity_threshold':
                         $rules = $field === 'default_weight' ? ['numeric', 'between:0,100']
-                            : ['integer', $field === 'default_minimum' ? 'between:1,1000' : 'between:2,1000'];
+                            : ['integer', 'between:1,1000'];
                         $this->require(Validator::make([$header => $value], [$header => $rules])->passes(), $number, "Nilai {$header} tidak valid.");
                         break;
                     default:
@@ -199,18 +204,22 @@ class MasterSpreadsheet
                 $category = $current === null ? new ReviewerCategory : clone $current;
                 // When converting an old self category, reset to conservative defaults unless explicitly chosen.
                 if ($category->is_self && ! $attributes['is_self']) {
-                    $category->fill(['anonymous' => true, 'default_minimum' => CategoryPrivacy::DEFAULT_THRESHOLD, 'anonymity_threshold' => CategoryPrivacy::DEFAULT_THRESHOLD]);
+                    $category->fill(['anonymous' => true, 'default_minimum' => CategoryPrivacy::DEFAULT_THRESHOLD]);
                 }
                 $category->fill($attributes);
-                if ($category->anonymous && $category->anonymity_threshold === null && ! isset($attributes['anonymity_threshold'])) {
-                    $category->anonymity_threshold = CategoryPrivacy::DEFAULT_THRESHOLD;
+                $legacyThreshold = $row['ambang_anonimitas_default'] ?? '';
+                if ($legacyThreshold !== '') {
+                    $this->require(Validator::make(['threshold' => $legacyThreshold], ['threshold' => ['integer', 'between:1,1000']])->passes(), $number, 'Nilai ambang_anonimitas_default lama tidak valid.');
+                    if ($category->anonymous && ! $category->is_self) {
+                        $category->default_minimum = max($category->default_minimum, (int) $legacyThreshold);
+                    }
                 }
                 try {
                     $category->validatePolicyDefaults();
                 } catch (ValidationException $error) {
                     $this->require(false, $number, $error->validator->errors()->first());
                 }
-                $attributes = [...$attributes, ...$category->only(['default_weight', 'default_minimum', 'anonymous', 'anonymity_threshold'])];
+                $attributes = [...$attributes, ...$category->only(['default_weight', 'default_minimum', 'anonymous'])];
             }
             $code = $attributes[$key];
             $normalizedCode = mb_strtolower($code);

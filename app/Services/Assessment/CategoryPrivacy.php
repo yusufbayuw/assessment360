@@ -7,8 +7,6 @@ final class CategoryPrivacy
 {
     public const int DEFAULT_THRESHOLD = 3;
 
-    public const int LOWEST_ANONYMOUS_THRESHOLD = 2;
-
     public static function anonymous(array $category): bool
     {
         return ! $category['is_self'] && ($category['anonymous'] ?? true);
@@ -25,8 +23,11 @@ final class CategoryPrivacy
             return self::DEFAULT_THRESHOLD;
         }
 
-        $threshold = $category['anonymity_threshold'] ?? null;
-        if (! is_int($threshold) || $threshold < self::LOWEST_ANONYMOUS_THRESHOLD || $threshold > 1000) {
+        // New frozen policies have one minimum; prior explicit snapshots retain
+        // their original independent threshold and effective maximum.
+        $threshold = array_key_exists('anonymity_threshold', $category)
+            ? $category['anonymity_threshold'] : $category['minimum'];
+        if (! is_int($threshold) || $threshold < 1 || $threshold > 1000) {
             throw new \DomainException('Ambang anonimitas beku tidak valid.');
         }
 
@@ -38,6 +39,12 @@ final class CategoryPrivacy
         return $category['is_self'] ? 1 : max((int) $category['minimum'], self::threshold($category) ?? 1);
     }
 
+    /** Interpret historical report metadata without rewriting published snapshots. */
+    public static function reportMinimum(array $category): int
+    {
+        return $category['attributable_self'] ? 1 : max((int) ($category['minimum'] ?? 1), (int) ($category['anonymity_threshold'] ?? 1));
+    }
+
     public static function label(array $category): string
     {
         if ($category['is_self']) {
@@ -45,7 +52,7 @@ final class CategoryPrivacy
         }
 
         return self::anonymous($category)
-            ? 'Anonim · ambang '.self::threshold($category)
+            ? 'Anonim (identitas disembunyikan)'
             : 'Tidak anonim · skor dapat dikaitkan dengan penilai';
     }
 }

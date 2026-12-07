@@ -17,7 +17,10 @@ class ScoringPolicy extends Model
 
     protected static function booted(): void
     {
-        static::saving(fn (self $policy): array => ScoringConfiguration::snapshot($policy));
+        static::saving(function (self $policy): void {
+            $snapshot = ScoringConfiguration::snapshot($policy);
+            $policy->categories = ScoringConfiguration::normalizeRows($policy->categories, $snapshot);
+        });
         static::created(fn (self $policy) => $policy->auditRules(true));
         static::updated(fn (self $policy) => $policy->auditRules(false));
     }

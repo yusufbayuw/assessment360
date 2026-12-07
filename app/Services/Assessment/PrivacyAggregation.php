@@ -44,9 +44,15 @@ class PrivacyAggregation
                 $release[$id]['weight'] = $settings['weight'];
             }
             $comparable = $settings;
+            // Reuse the historical representation where the unified minimum is
+            // equivalent. Do not change the key algorithm for older frozen policies.
+            if (array_key_exists('anonymous', $settings) && ! array_key_exists('anonymity_threshold', $settings)) {
+                $comparable['anonymity_threshold'] = CategoryPrivacy::anonymous($settings)
+                    ? min(CategoryPrivacy::DEFAULT_THRESHOLD, $settings['minimum']) : null;
+            }
             // Explicit policies equivalent to the old policy keep its historical comparison key.
             if (($settings['is_self'] && $settings['weight'] == 0)
-                || (CategoryPrivacy::anonymous($settings) && CategoryPrivacy::threshold($settings) === CategoryPrivacy::DEFAULT_THRESHOLD && $settings['minimum'] >= CategoryPrivacy::DEFAULT_THRESHOLD)) {
+                || (CategoryPrivacy::anonymous($settings) && CategoryPrivacy::threshold($comparable) === CategoryPrivacy::DEFAULT_THRESHOLD && $settings['minimum'] >= CategoryPrivacy::DEFAULT_THRESHOLD)) {
                 unset($comparable['anonymous'], $comparable['anonymity_threshold']);
             }
             $comparison['categories'][$id] = [...$comparable, 'checksum' => $version?->checksum];

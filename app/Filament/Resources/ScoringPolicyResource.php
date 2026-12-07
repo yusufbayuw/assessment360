@@ -33,7 +33,7 @@ class ScoringPolicyResource extends Resource
             Select::make('missing_policy')->label('Jawaban Opsional Kosong')->required()->default('strict')
                 ->options(['strict' => 'Tahan skor', 'omit_optional' => 'Hitung dari pertanyaan yang tersedia']),
             CategoryPolicyFields::summary(),
-            CategoryPolicyFields::repeater('Bobot dan Ambang Kategori'),
+            CategoryPolicyFields::repeater('Bobot dan Minimum Penilai'),
         ]);
     }
 

@@ -44,7 +44,7 @@ class MonitoringOverview extends StatsOverviewWidget
             Stat::make('Akun Penilai', $data['reviewers'])->icon('heroicon-o-identification'),
             Stat::make('Penugasan', $data['assignments'])->description($data['incomplete'].' belum selesai')->icon('heroicon-o-clipboard-document-list'),
             Stat::make('Selesai', $data['complete'])->description(number_format($data['percentage'], 1, ',', '.').'%')->color('success'),
-            Stat::make('Kelompok di Bawah Ambang', $data['below_threshold'])->description('Kategori berbobot · minimum efektif')->color($data['below_threshold'] > 0 ? 'warning' : 'success')->icon('heroicon-o-shield-check'),
+            Stat::make('Kelompok di Bawah Ambang', $data['below_threshold'])->description('Kategori berbobot · minimum penilai')->color($data['below_threshold'] > 0 ? 'warning' : 'success')->icon('heroicon-o-shield-check'),
             Stat::make('Sisa Waktu', $remaining)->icon('heroicon-o-clock'),
         ];
     }

@@ -76,7 +76,7 @@ $manual = Employee::factory()->create([
 $scenario->category->update(['name' => 'QA Rekan Kerja']);
 $secondCategory = ReviewerCategory::factory()->create(['name' => 'QA Penerima Layanan']);
 ReviewerCategory::factory()->create(['name' => 'QA Penilaian Diri', 'is_self' => true, 'default_weight' => 10]);
-ReviewerCategory::factory()->create(['name' => 'QA Rekan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1, 'anonymity_threshold' => 2]);
+ReviewerCategory::factory()->create(['name' => 'QA Rekan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1]);
 ReviewerCategory::factory()->create(['name' => 'QA Atasan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1, 'anonymous' => false]);
 $scenario->period->scoringPolicy->update([
     'name' => 'QA Template Pembobotan',

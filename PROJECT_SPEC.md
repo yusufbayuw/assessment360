@@ -429,8 +429,7 @@ Separate:
 
 HR can monitor who has completed assessments.
 
-HR must not see individual anonymous answers
-or individual reviewer scores.
+HR must not see raw individual anonymous answers or a reviewer-to-answer lookup. A configured minimum of one can release a category score derived from one reviewer, with a clear warning.
 
 No administrative role, including Super Administrator,
 should receive a reviewer-to-answer lookup interface.
@@ -441,18 +440,11 @@ Do not export individual anonymous responses.
 
 Use configurable minimum response thresholds.
 
-Default minimum for anonymous category reporting:
-three distinct valid reviewers. The anonymous threshold may be configured from 2 to 1000 with an explicit warning at 2; nonanonymous categories may use a minimum of 1. Minimum responses and privacy threshold are independent; the effective minimum is their maximum. Defaults are copied from master categories, can be overridden in templates and participant plans, and are frozen when scheduling. Self-assessment is attributable with minimum 1 and configurable weight. All weights sum to 100%.
+Default minimum is three distinct valid reviewers. A single configurable minimum (1–1000) determines score release for both anonymous and nonanonymous categories. Anonymous mode conceals identities in results, not the possibility of inference. A minimum of one is allowed with an explicit warning that the resulting score may be the score of a single reviewer; a minimum of two also increases inference risk. Defaults can be overridden in templates and participant plans and are frozen at scheduling. Self-assessment is attributable, with minimum one and configurable weight. All weights sum to 100%.
 
-Suppress results below the privacy threshold.
+Suppress results below the configured minimum. Preserve the greater of the legacy minimum and threshold when interpreting or editing old configurations; never rewrite frozen snapshots or published results. Retain the prior implicit three-reviewer floor for old policies without explicit anonymity settings.
 
-Prevent identity inference through filters,
-small groups, overlapping reports, and aggregate totals.
-
-Self-assessment may be explicitly attributable.
-
-Single-supervisor assessments must not be
-misrepresented as anonymous.
+Do not provide reviewer-to-answer lookup, raw-response exports, or misleading assurances of anonymity in small groups. Prevent avoidable identity inference through filters and overlapping reports.
 
 Protect sensitive free-text responses.
 

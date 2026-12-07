@@ -30,22 +30,17 @@ class ReviewerCategoryResource extends MasterDataResource
                 ->afterStateUpdated(function (Set $set, mixed $state): void {
                     $set('default_minimum', $state ? 1 : CategoryPrivacy::DEFAULT_THRESHOLD);
                     $set('anonymous', ! $state);
-                    $set('anonymity_threshold', $state ? null : CategoryPrivacy::DEFAULT_THRESHOLD);
                 }),
             TextInput::make('default_weight')->label('Default bobot (%)')->numeric()->minValue(0)->maxValue(100)->default(0)->required(),
             TextInput::make('default_minimum')->label('Default minimum penilai')->integer()->minValue(1)
                 ->maxValue(fn (Get $get): int => $get('is_self') ? 1 : 1000)
                 ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(debounce: 300),
             Toggle::make('anonymous')->label('Default anonimitas')->default(true)->live()
-                ->hidden(fn (Get $get): bool => (bool) $get('is_self'))
-                ->afterStateUpdated(fn (Set $set, mixed $state) => $set('anonymity_threshold', $state ? CategoryPrivacy::DEFAULT_THRESHOLD : null)),
-            TextInput::make('anonymity_threshold')->label('Default ambang anonimitas')->integer()
-                ->minValue(CategoryPrivacy::LOWEST_ANONYMOUS_THRESHOLD)->maxValue(1000)->default(CategoryPrivacy::DEFAULT_THRESHOLD)
-                ->visible(fn (Get $get): bool => ! $get('is_self') && (bool) $get('anonymous'))
-                ->required(fn (Get $get): bool => ! $get('is_self') && (bool) $get('anonymous'))->live(debounce: 300),
+                ->hidden(fn (Get $get): bool => (bool) $get('is_self')),
             Text::make(fn (Get $get): string => $get('is_self') ? 'Penilaian diri selalu tidak anonim dan satu penilai.'
-                : (! $get('anonymous') ? 'Tidak anonim: kelompok kecil dapat mengungkap skor seseorang.'
-                    : ((int) $get('anonymity_threshold') === 2 ? 'Ambang 2 meningkatkan risiko saling menyimpulkan skor.' : 'Ambang default 3 dapat disesuaikan.')))
+                : (! $get('anonymous') ? 'Tidak anonim: skor kelompok kecil dapat dikaitkan dengan penilai.'
+                    : ((int) $get('default_minimum') === 1 ? 'Anonim dengan satu penilai: identitas tidak ditampilkan, tetapi skor berasal dari satu orang dan identitasnya dapat disimpulkan.'
+                        : ((int) $get('default_minimum') === 2 ? 'Dua penilai meningkatkan risiko saling menyimpulkan skor.' : 'Minimum penilai juga menentukan batas rilis skor.'))))
                 ->color('warning')->columnSpanFull(),
             Text::make('Default digunakan saat memilih kategori baru. Template dan peserta yang sudah disimpan tidak diubah.')->columnSpanFull(),
         ];
@@ -60,7 +55,6 @@ class ReviewerCategoryResource extends MasterDataResource
             TextColumn::make('default_weight')->label('Bobot default')->numeric(decimalPlaces: 2)->suffix('%')->sortable(),
             TextColumn::make('default_minimum')->label('Minimum')->sortable(),
             IconColumn::make('anonymous')->label('Anonim')->boolean()->sortable(),
-            TextColumn::make('anonymity_threshold')->label('Ambang')->placeholder('—')->sortable(),
         ];
     }
 

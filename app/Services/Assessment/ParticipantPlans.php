@@ -119,7 +119,7 @@ class ParticipantPlans
                 'weight' => $item['weight'],
                 'minimum' => $item['minimum'],
                 'instrument_version_id' => $item['instrument_version_id'] ?? null,
-                ...array_intersect_key($item, array_flip(['anonymous', 'anonymity_threshold'])),
+                ...array_intersect_key($item, array_flip(['anonymous'])),
             ];
         }
 
