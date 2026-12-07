@@ -23,10 +23,15 @@ class AssignmentLetters
         $letters = [];
         foreach ($entries as $entry) {
             /** @var ReviewerAccount $account */
-            $account = $entry['account']->loadMissing(['recipient.employee', 'period', 'assignments.participant']);
+            $account = $entry['account']->loadMissing(['recipient.employee', 'period']);
+            if ($settings->letter_show_assessed_employees) {
+                $account->loadMissing('assignments.participant');
+            }
             $period = $account->period;
             $deadline = $account->expires_at?->lessThan($period->ends_at) ? $account->expires_at : $period->ends_at;
-            $employees = $account->assignments->map(fn ($assignment): string => $assignment->participant->identity_snapshot['name'].' — '.$assignment->participant->scoringConfiguration($period)['categories'][$assignment->reviewer_category_id]['name'])->all();
+            $employees = $settings->letter_show_assessed_employees
+                ? $account->assignments->map(fn ($assignment): string => $assignment->participant->identity_snapshot['name'].' — '.$assignment->participant->scoringConfiguration($period)['categories'][$assignment->reviewer_category_id]['name'])->all()
+                : [];
             $values = [
                 'organization' => $settings->organization_name,
                 'application' => $settings->application_name,
@@ -36,8 +41,8 @@ class AssignmentLetters
                 'application_url' => rtrim(config('app.url'), '/').'/',
                 'period' => $period->name,
                 'deadline' => $deadline->timezone($settings->timezone)->format('d/m/Y H:i T'),
-                'employees' => implode(', ', $employees),
-                'instructions' => $settings->instructions ?? 'Masuk ke portal, pilih pegawai yang ditugaskan, lalu tinjau dan kirim penilaian sebelum tenggat.',
+                'employees' => $employees === [] ? 'Daftar pegawai yang dinilai tersedia di portal penilai.' : implode(', ', $employees),
+                'instructions' => $settings->instructions ?? 'Masuk ke portal menggunakan kredensial yang diberikan. Pilih pegawai yang akan dinilai pada halaman penugasan, isi instrumen, lalu tinjau dan kirim penilaian sebelum tenggat.',
                 'confidentiality' => $settings->confidentiality_notice ?? 'Surat ini bersifat rahasia. Simpan kredensial dan jangan bagikan dengan siapa pun.',
                 'signatory' => $settings->signatory ?? 'Bagian Sumber Daya Manusia',
             ];
@@ -45,6 +50,8 @@ class AssignmentLetters
             $letters[] = [
                 ...$values,
                 'employee_list' => $employees,
+                'show_employees' => $settings->letter_show_assessed_employees,
+                'credential_note' => $entry['credential_note'] ?? null,
                 'password' => $entry['password'] ?? null,
                 'body' => $template === null ? null : preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', fn (array $match): string => $values[$match[1]] ?? $match[0], $template->body),
             ];

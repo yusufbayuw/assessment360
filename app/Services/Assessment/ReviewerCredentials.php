@@ -72,6 +72,7 @@ class ReviewerCredentials
                     'employee_id' => $employeeId,
                     'recipient_name' => $type === RecipientType::NamedExternal ? $data['recipient_name'] : null,
                 ]);
+                app(ReviewerLetterSecrets::class)->store($account, $password);
                 AuditEntry::record('reviewer.issued', $account, $actor, ['period_id' => $period->id]);
                 $entries[] = ['account' => $account, 'password' => $password];
             }
@@ -90,6 +91,7 @@ class ReviewerCredentials
             $this->require($account->usable(), 'Akun dicabut atau kedaluwarsa.');
             $password = $this->password();
             $account->forceFill(['password' => $password, 'credential_version' => $account->credential_version + 1])->save();
+            app(ReviewerLetterSecrets::class)->store($account, $password);
             AuditEntry::record('reviewer.password_reset', $account, $actor);
 
             return ['account' => $account, 'password' => $password];
@@ -149,6 +151,7 @@ class ReviewerCredentials
         DB::transaction(function () use ($actor, $account): void {
             $account = ReviewerAccount::lockForUpdate()->findOrFail($account->id);
             Gate::forUser($actor)->authorize('update', $account);
+            app(ReviewerLetterSecrets::class)->forget($account);
             if ($account->revoked_at !== null) {
                 return;
             }

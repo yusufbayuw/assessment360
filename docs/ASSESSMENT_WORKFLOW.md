@@ -12,7 +12,7 @@
 
 1. In Surat Penugasan, issue credentials and download the confidential PDF in the same request. Use an internal employee, a named external recipient, or a batch of unidentified external recipients.
 2. Map one reviewer to several employees or one employee to several reviewers. Unit, hierarchy, and Excel mapping also present a preview and confirmation. Issuance can include direct assignments to put them in the first letter.
-3. Distribute letters individually. The assignment letter can be reprinted without a password. An explicit reset ends existing reviewer sessions and generates a new confidential letter.
+3. Distribute letters individually. Confirm a panel reprint to include the active password where an encrypted copy exists. Legacy GET reprints are redacted. Older accounts without a copy require reset once; reset ends existing reviewer sessions. The optional list of assessed employees is hidden by default; the portal is authoritative.
 4. At the scheduled start, reviewers can sign in, save a server-side draft, review it and submit it. Monitor completion and follow up using the separate monitoring page.
 5. A deadline extension requires an allowed reason. A closed period can be reopened by extending its deadline before processing its results.
 

@@ -245,6 +245,7 @@ try {
     await page.getByText('Cetak Ulang Surat Massal', { exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'print');
     await page.screenshot({ path: path.join(screenshots, 'credential-batch-print.png') });
+    await page.locator('input[name=confirmed]').check();
     const [printFile] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('button', { name: 'Unduh Surat PDF' }).click(),

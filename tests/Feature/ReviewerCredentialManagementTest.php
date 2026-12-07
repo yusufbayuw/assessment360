@@ -136,12 +136,12 @@ class ReviewerCredentialManagementTest extends TestCase
 
         $this->mock(AssignmentLetters::class, function ($mock): void {
             $mock->shouldReceive('render')->once()->withArgs(fn (array $entries, $template): bool => count($entries) === 2
-                && collect($entries)->every(fn (array $entry): bool => array_keys($entry) === ['account'])
+                && collect($entries)->every(fn (array $entry): bool => is_string($entry['password'] ?? null) && Hash::check($entry['password'], $entry['account']->password))
                 && $template === null)->andReturn('%PDF synthetic print');
         });
         app('router')->getRoutes()->getByName('admin.letters.batch')->flushController();
         $this->post(route('admin.letters.batch'), [
-            'operation' => 'print', 'account_ids' => array_slice($ids, 0, 2), 'format' => 'pdf', 'request_id' => (string) Str::uuid(),
+            'operation' => 'print', 'account_ids' => array_slice($ids, 0, 2), 'format' => 'pdf', 'request_id' => (string) Str::uuid(), 'confirmed' => '1',
         ])->assertOk()->assertDownload('surat-penugasan-cetak-ulang-massal.pdf');
         $this->assertSame([2, 2, 1], ReviewerAccount::orderBy('id')->pluck('credential_version')->all());
 
@@ -155,6 +155,7 @@ class ReviewerCredentialManagementTest extends TestCase
     {
         $s = $this->scenario();
         $entries = app(ReviewerCredentials::class)->issue($s->hr, $s->period->id, ['type' => 'external_unidentified', 'quantity' => 2], (string) Str::uuid());
+        $encryptedCopies = DB::table('reviewer_letter_secrets')->orderBy('reviewer_account_id')->pluck('ciphertext')->all();
         $id = (string) Str::uuid();
         $this->mock(CredentialWorkbook::class, fn ($mock) => $mock->shouldReceive('render')->once()->andThrow(new \RuntimeException('Synthetic rendering failure')));
         $this->actingAs($s->hr)->postJson(route('admin.letters.batch'), [
@@ -163,6 +164,7 @@ class ReviewerCredentialManagementTest extends TestCase
         ])->assertServerError();
         $this->assertSame([1, 1], ReviewerAccount::orderBy('id')->pluck('credential_version')->all());
         $this->assertDatabaseMissing('reviewer_issuances', ['id' => $id]);
+        $this->assertTrue($encryptedCopies === DB::table('reviewer_letter_secrets')->orderBy('reviewer_account_id')->pluck('ciphertext')->all());
         $this->assertDatabaseMissing('audit_entries', ['event' => 'reviewer.password_reset']);
     }
 

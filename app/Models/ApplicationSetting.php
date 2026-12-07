@@ -29,6 +29,7 @@ class ApplicationSetting extends Model
         'locale' => 'id',
         'primary_color' => '#087E75',
         'document_prefix' => 'A360',
+        'letter_show_assessed_employees' => false,
         'reviewer_username_prefix' => ReviewerUsername::DEFAULT_PREFIX,
         'draft_retention_days' => 30,
         'export_retention_hours' => 24,
@@ -36,7 +37,7 @@ class ApplicationSetting extends Model
 
     protected function casts(): array
     {
-        return ['enabled_modules' => 'array'];
+        return ['enabled_modules' => 'array', 'letter_show_assessed_employees' => 'boolean'];
     }
 
     public static function current(): self
