@@ -25,10 +25,16 @@ class ScoringConfiguration
         $total = 0;
         $selfCount = 0;
         foreach ($data['categories'] as $item) {
-            $category = $categories[$item['reviewer_category_id']];
+            $category = $categories->get($item['reviewer_category_id']);
             $weight = (float) $item['weight'];
-            if ($category === null || ! $category->active || ($category->is_self && ($weight !== 0.0 || ++$selfCount > 1))) {
-                throw ValidationException::withMessages(['categories' => 'Kategori harus aktif. Satu kategori penilaian diri diperbolehkan dengan bobot nol.']);
+            if ($category === null || ! $category->active) {
+                throw ValidationException::withMessages(['categories' => 'Kategori penilai harus aktif.']);
+            }
+            if ($category->is_self && $weight !== 0.0) {
+                throw ValidationException::withMessages(['categories' => 'Bobot penilaian diri harus 0% karena tidak termasuk skor agregat.']);
+            }
+            if ($category->is_self && ++$selfCount > 1) {
+                throw ValidationException::withMessages(['categories' => 'Hanya satu kategori penilaian diri yang diperbolehkan.']);
             }
             if (! $category->is_self && $item['minimum'] < 3) {
                 throw ValidationException::withMessages(['categories' => 'Hasil kategori penilai membutuhkan minimal tiga penilai berbeda.']);

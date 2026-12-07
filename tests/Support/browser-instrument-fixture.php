@@ -75,6 +75,7 @@ $manual = Employee::factory()->create([
 ]);
 $scenario->category->update(['name' => 'QA Rekan Kerja']);
 $secondCategory = ReviewerCategory::factory()->create(['name' => 'QA Penerima Layanan']);
+ReviewerCategory::factory()->create(['name' => 'QA Penilaian Diri', 'is_self' => true]);
 $scenario->period->scoringPolicy->update([
     'name' => 'QA Template Pembobotan',
     'categories' => [
