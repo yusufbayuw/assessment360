@@ -35,14 +35,14 @@ class ReviewerCategoryResource extends MasterDataResource
             TextInput::make('default_weight')->label('Default bobot (%)')->numeric()->minValue(0)->maxValue(100)->default(0)->required(),
             TextInput::make('default_minimum')->label('Default minimum penilai')->integer()->minValue(1)
                 ->maxValue(fn (Get $get): int => $get('is_self') ? 1 : 1000)
-                ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(onBlur: true),
+                ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(debounce: 300),
             Toggle::make('anonymous')->label('Default anonimitas')->default(true)->live()
                 ->hidden(fn (Get $get): bool => (bool) $get('is_self'))
                 ->afterStateUpdated(fn (Set $set, mixed $state) => $set('anonymity_threshold', $state ? CategoryPrivacy::DEFAULT_THRESHOLD : null)),
             TextInput::make('anonymity_threshold')->label('Default ambang anonimitas')->integer()
                 ->minValue(CategoryPrivacy::LOWEST_ANONYMOUS_THRESHOLD)->maxValue(1000)->default(CategoryPrivacy::DEFAULT_THRESHOLD)
                 ->visible(fn (Get $get): bool => ! $get('is_self') && (bool) $get('anonymous'))
-                ->required(fn (Get $get): bool => ! $get('is_self') && (bool) $get('anonymous'))->live(onBlur: true),
+                ->required(fn (Get $get): bool => ! $get('is_self') && (bool) $get('anonymous'))->live(debounce: 300),
             Text::make(fn (Get $get): string => $get('is_self') ? 'Penilaian diri selalu tidak anonim dan satu penilai.'
                 : (! $get('anonymous') ? 'Tidak anonim: kelompok kecil dapat mengungkap skor seseorang.'
                     : ((int) $get('anonymity_threshold') === 2 ? 'Ambang 2 meningkatkan risiko saling menyimpulkan skor.' : 'Ambang default 3 dapat disesuaikan.')))

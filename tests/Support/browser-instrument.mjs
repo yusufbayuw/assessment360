@@ -469,6 +469,7 @@ try {
         await button('Tambah kategori penilai').click();
     }
     await selectField('participant-category-field', 'QA Rekan Kerja');
+    await page.waitForFunction(() => document.querySelector('.fi-modal-open [data-testid="participant-category-weight"]')?.value === '0');
     await weights.first().fill('100');
     await page.screenshot({ path: path.join(screenshots, 'participant-manual-no-template.png') });
     await button('Simpan konfigurasi').click();

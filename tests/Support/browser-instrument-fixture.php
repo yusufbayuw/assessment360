@@ -91,6 +91,17 @@ $scenario->period->update([
     'scope_employee_ids' => [$scenario->employee->id, $manual->id],
 ]);
 
+$policyEmployee = Employee::factory()->create([
+    'full_name' => 'QA Peserta Kebijakan',
+    'position_id' => $scenario->employee->position_id,
+    'organizational_unit_id' => $scenario->employee->organizational_unit_id,
+]);
+$policyPeriod = AssessmentPeriod::create([
+    'name' => 'QA Ambang Peserta', 'year' => now()->year,
+    'starts_at' => now()->addHour(), 'ends_at' => now()->addDay(),
+    'scope_employee_ids' => [$policyEmployee->id],
+]);
+
 $portalVersion = $scenario->version->instrumentTemplate->versions()->create([
     'version' => 2,
     'definition' => AssessmentScenario::allTypesDefinition(),
@@ -124,5 +135,6 @@ echo json_encode([
     'empty' => $empty->id,
     'large' => $large->id,
     'portalAccount' => ['username' => $issued['account']->username, 'password' => $issued['password']],
+    'policyParticipantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $policyPeriod->id], panel: 'admin'),
     'participantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $scenario->period->id], panel: 'admin'),
 ], JSON_THROW_ON_ERROR);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -7,6 +7,7 @@ const runnerTemp = process.env.RUNNER_TEMP;
 assert.ok(runnerTemp && process.env.GITHUB_ACTIONS === 'true');
 const require = createRequire(path.join(runnerTemp, 'assessment360-browser-tool', 'package.json'));
 const { chromium } = require('playwright-core');
+const fixture = JSON.parse(await readFile(path.join(runnerTemp, 'assessment360-browser.json'), 'utf8'));
 const screenshots = path.join(runnerTemp, 'assessment360-browser-evidence');
 await mkdir(screenshots, { recursive: true });
 const base = process.env.APP_URL ?? 'http://127.0.0.1:8765';
@@ -90,6 +91,31 @@ try {
     await modal.locator('button[type=submit]').first().click();
     await modal.waitFor({ state: 'hidden' });
     await page.getByRole('row').filter({ hasText: 'QA Template Validasi Browser' }).waitFor({ state: 'visible' });
+    // A separate participant fixture is used so the existing full browser suite can still
+    // verify the original unconfigured employee states. Reproduce fast submit in a modal.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(fixture.policyParticipantUrl);
+    const participantRow = page.getByRole('row').filter({ hasText: 'QA Peserta Kebijakan' });
+    await participantRow.getByRole('button', { name: 'Atur', exact: true }).click();
+    const participantModal = page.locator('.fi-modal-window:visible').filter({ has: page.getByTestId('participant-template-field') }).last();
+    const participantItems = participantModal.locator('.fi-fo-repeater-item');
+    if (await participantItems.count() === 0) {
+        await participantModal.getByRole('button', { name: 'Tambah kategori penilai', exact: true }).click();
+    }
+    await chooseCategory(participantItems.first(), 'QA Rekan Konfigurabel');
+    await page.waitForFunction(() => document.querySelector('.fi-modal-open .fi-fo-repeater-item input[id$=".weight"]')?.value === '45');
+    await participantItems.first().locator('input[id$=".weight"]').fill('100');
+    await participantModal.getByRole('button', { name: 'Simpan konfigurasi', exact: true }).click();
+    await participantRow.getByText('Khusus peserta', { exact: true }).waitFor();
+    await participantModal.waitFor({ state: 'hidden' });
+    await participantRow.getByRole('button', { name: 'Atur', exact: true }).click();
+    await participantItems.first().locator('input[id$=".weight"]').waitFor();
+    assert.equal(await participantItems.first().locator('input[id$=".weight"]').inputValue(), '100');
+    assert.equal(await participantItems.first().locator('input[id$=".minimum"]').inputValue(), '1');
+    assert.equal(await participantItems.first().locator('input[id$=".anonymity_threshold"]').inputValue(), '2');
+    await page.screenshot({ path: path.join(screenshots, 'participant-policy-override.png') });
+    await participantModal.getByRole('button', { name: 'Batal', exact: true }).click();
+    console.log('PASS participant policy override saved with a single immediate submit click');
     assert.deepEqual(errors, []);
     console.log('PASS configurable scoring: copied defaults, weighted self, threshold override, visible validation and mobile save');
 } catch (error) {

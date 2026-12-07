@@ -39,7 +39,7 @@ final class CategoryPolicyFields
                     }
                 }
             });
-        $weight = TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()->live(onBlur: true)
+        $weight = TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()->live(debounce: 300)
             ->helperText('Jumlah bobot seluruh kategori harus 100%.');
         if ($participant) {
             $select->extraAttributes(['data-testid' => 'participant-category-field']);
@@ -65,7 +65,7 @@ final class CategoryPolicyFields
                 $weight,
                 TextInput::make('minimum')->label('Penilai Minimum')->integer()->minValue(1)
                     ->maxValue(fn (Get $get): int => self::isSelf($get('reviewer_category_id')) ? 1 : 1000)
-                    ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(onBlur: true)
+                    ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(debounce: 300)
                     ->helperText(fn (Get $get): string => self::isSelf($get('reviewer_category_id'))
                         ? 'Penilaian diri selalu satu orang.' : 'Jumlah minimum respons valid.'),
                 Select::make('instrument_version_id')->label('Versi Instrumen (opsional)')->searchable()->preload()
@@ -81,7 +81,7 @@ final class CategoryPolicyFields
                     }),
                 TextInput::make('anonymity_threshold')->label('Ambang anonimitas')->integer()
                     ->minValue(CategoryPrivacy::LOWEST_ANONYMOUS_THRESHOLD)->maxValue(1000)
-                    ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->live(onBlur: true)
+                    ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->live(debounce: 300)
                     ->visible(fn (Get $get): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $get('anonymous'))
                     ->required(fn (Get $get): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $get('anonymous'))
                     ->helperText('Default 3; minimum 2. Ambang lebih rendah meningkatkan risiko identifikasi.'),
