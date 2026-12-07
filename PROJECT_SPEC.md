@@ -250,6 +250,8 @@ Example username:
 
 RV-7K9M4X2P
 
+Super Administrators may configure a global username prefix of 1–7 ASCII letters or digits. The default is RV. Normalize to uppercase; retain eight cryptographically random characters. A prefix change applies only to new issuance and is audited. Existing usernames remain unchanged and valid for login and resets.
+
 Never derive usernames from employee names,
 employee numbers, or sequential database identifiers.
 

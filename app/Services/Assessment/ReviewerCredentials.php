@@ -4,6 +4,7 @@ namespace App\Services\Assessment;
 
 use App\Enums\PeriodStatus;
 use App\Enums\RecipientType;
+use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
 use App\Models\Employee;
@@ -19,8 +20,6 @@ use Illuminate\Validation\ValidationException;
 
 class ReviewerCredentials
 {
-    private const string USERNAME_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
     /**
      * @return list<array{account: ReviewerAccount, password: string}>
      */
@@ -61,10 +60,12 @@ class ReviewerCredentials
             ]);
             $this->require($reserved === 1, 'Permintaan penerbitan telah diproses. Gunakan atur ulang bila kredensial perlu diterbitkan kembali.');
 
+            // Snapshot once so all accounts in this issuance use the same prefix.
+            $prefix = ApplicationSetting::current()->reviewer_username_prefix;
             $entries = [];
             for ($index = 0; $index < $data['quantity']; $index++) {
                 $password = $this->password();
-                $account = $this->createAccount($period, $password, $data['expires_at'] ?? null);
+                $account = $this->createAccount($period, $password, $data['expires_at'] ?? null, $prefix);
                 $account->recipient()->create([
                     'assessment_period_id' => $period->id,
                     'type' => $type,
@@ -156,13 +157,10 @@ class ReviewerCredentials
         }, 3);
     }
 
-    private function createAccount(AssessmentPeriod $period, #[\SensitiveParameter] string $password, ?string $expiration): ReviewerAccount
+    private function createAccount(AssessmentPeriod $period, #[\SensitiveParameter] string $password, ?string $expiration, string $prefix): ReviewerAccount
     {
         for ($attempt = 0; $attempt < 8; $attempt++) {
-            $username = 'RV-';
-            foreach (str_split(random_bytes(8)) as $byte) {
-                $username .= self::USERNAME_ALPHABET[ord($byte) & 31];
-            }
+            $username = ReviewerUsername::generate($prefix);
             $account = ReviewerAccount::createOrFirst(['username' => $username], [
                 'assessment_period_id' => $period->id, 'password' => $password, 'expires_at' => $expiration,
             ]);

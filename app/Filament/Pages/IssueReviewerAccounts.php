@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\PeriodStatus;
 use App\Enums\RecipientType;
+use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\DocumentTemplate;
@@ -61,6 +62,7 @@ class IssueReviewerAccounts extends Page
             'types' => RecipientType::cases(),
             'canMap' => Gate::allows('create', AssessmentAssignment::class),
             'requestId' => (string) Str::uuid(),
+            'usernamePrefix' => ApplicationSetting::current()->reviewer_username_prefix,
         ];
     }
 }

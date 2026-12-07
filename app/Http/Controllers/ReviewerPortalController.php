@@ -10,6 +10,7 @@ use App\Models\AssessmentAssignment;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\InstrumentDefinition;
 use App\Services\Assessment\ReviewerSubmissions;
+use App\Services\Assessment\ReviewerUsername;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +27,7 @@ class ReviewerPortalController
     {
         $reviewer = ReviewerSession::current($request);
         if ($reviewer === null) {
-            return view('reviewer.login');
+            return view('reviewer.login', ['settings' => ApplicationSetting::current()]);
         }
 
         $assignments = $reviewer->assignments()->with(['participant', 'period'])->orderBy('id')->get();
@@ -38,7 +39,7 @@ class ReviewerPortalController
     public function login(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'username' => ['required', 'string', 'max:16', 'regex:/^RV-[A-HJ-NP-Z2-9]{8}$/iD'],
+            'username' => ['required', 'string', 'max:'.ReviewerUsername::MAX_LENGTH, 'regex:'.ReviewerUsername::LOGIN_PATTERN],
             'password' => ['required', 'string', 'max:72'],
         ]);
         $username = strtoupper($data['username']);

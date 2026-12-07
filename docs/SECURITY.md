@@ -5,7 +5,7 @@ Use HTTPS for both interfaces and configure trusted reverse proxies correctly. R
 ## Access control
 
 - Filament uses the `web` guard and requires an active administrative role. The reviewer provider has its own session guard and has no registration or impersonation route.
-- Laravel CSRF middleware protects session-authenticated writes. Login uses rate limits, generic credential errors, and regenerated sessions. Reviewer passwords are hashed, and a credential revision ends sessions on reset or revocation.
+- Laravel CSRF middleware protects session-authenticated writes. Login uses rate limits, generic credential errors, and regenerated sessions. Reviewer usernames use a configurable uppercase prefix and eight random characters; login accepts every valid historical prefix, not just the current setting. The database uniqueness constraint and rate limiting remain in place. Reviewer passwords are hashed, and a credential revision ends sessions on reset or revocation.
 - Reviewer routes scope lookup to the authenticated account. Every draft and submission verifies the latest period, account and assignment under locks.
 - The role matrix grants recipients only to HR. Module flags and policy checks apply to live actions, direct routes, queued generation and downloads.
 

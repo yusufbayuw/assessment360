@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Assessment\ReviewerUsername;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 
@@ -28,6 +29,7 @@ class ApplicationSetting extends Model
         'locale' => 'id',
         'primary_color' => '#087E75',
         'document_prefix' => 'A360',
+        'reviewer_username_prefix' => ReviewerUsername::DEFAULT_PREFIX,
         'draft_retention_days' => 30,
         'export_retention_hours' => 24,
     ];

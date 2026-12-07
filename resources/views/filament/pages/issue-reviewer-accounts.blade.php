@@ -69,6 +69,7 @@
                 x-on:change="confirmed = false; planned = []"
                 x-on:submit="if (!confirmed && $refs.targets?.selectedOptions.length) { $event.preventDefault(); planned = Array.from($refs.targets.selectedOptions, option => option.text); category = $refs.category.selectedOptions[0].text; confirmed = true; }">
                 @csrf
+                <p class="text-sm text-gray-600 dark:text-gray-400">Format akun baru: <strong>{{ $usernamePrefix }}-XXXXXXXX</strong> (8 karakter acak). Awalan mengikuti pengaturan saat penerbitan.</p>
                 <input type="hidden" name="period_id" value="{{ $period->id }}">
                 <input type="hidden" name="request_id" value="{{ $requestId }}">
                 <div class="grid gap-4 md:grid-cols-2">
