@@ -51,3 +51,7 @@ Use a dedicated resource page with contextual native Filament actions. Store inc
 
 
 During integration review, version allocation and draft-existence checks use locking reads after acquiring the parent row lock, avoiding stale consistent-read snapshots on MariaDB. Duplicating a completed version copies its builder-mode metadata in the same transaction without changing its scored definition.
+
+## Reviewer username prefix
+
+The global reviewer username prefix is configured by Super Administrators (1–7 ASCII alphanumeric characters, default RV). Each issuance uses one prefix snapshot and eight CSPRNG characters; credential reset never renames an account. Login validates the full compatible format independently of the current prefix. Settings audit records the old and new prefix. The additive migration retains existing usernames; rollback is blocked if a non-RV prefix or account exists.

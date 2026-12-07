@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\ApplicationSetting;
 use App\Models\AuditEntry;
+use App\Services\Assessment\ReviewerUsername;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
@@ -66,6 +67,15 @@ class Settings extends Page
                 TextInput::make('document_prefix')->label('Awalan Nomor Surat')->required()->maxLength(40),
                 TextInput::make('signatory')->label('Penanda Tangan')->maxLength(255),
             ]),
+            Section::make('Akun Penilai')->description('Awalan hanya berlaku untuk penerbitan akun baru. Akun lama dan kata sandinya tetap berlaku.')->columns(2)->schema([
+                TextInput::make('reviewer_username_prefix')->label('Awalan Username')->required()
+                    ->maxLength(ReviewerUsername::MAX_PREFIX_LENGTH)
+                    ->rule('regex:'.ReviewerUsername::PREFIX_PATTERN)
+                    ->live(debounce: 300)
+                    ->helperText(fn ($state): string => ReviewerUsername::validPrefix($state)
+                        ? 'Contoh: '.ReviewerUsername::normalizePrefix($state).'-K7M4X9AB. Gunakan 1–7 huruf atau angka.'
+                        : 'Gunakan 1–7 huruf atau angka tanpa spasi atau tanda hubung.'),
+            ]),
             Section::make('Modul dan Penyimpanan')->columns(2)->schema([
                 CheckboxList::make('enabled_modules')->label('Modul Aktif')->options(ApplicationSetting::MODULES)->columnSpanFull(),
                 TextInput::make('draft_retention_days')->label('Retensi Draf (hari)')->integer()->minValue(1)->maxValue(365)->required(),
@@ -78,10 +88,18 @@ class Settings extends Page
     {
         Gate::authorize('update', ApplicationSetting::current());
         $data = $this->form->getState();
+        $data['reviewer_username_prefix'] = ReviewerUsername::normalizePrefix($data['reviewer_username_prefix']);
         DB::transaction(function () use ($data): void {
-            $record = ApplicationSetting::updateOrCreate(['id' => 1], $data);
-            AuditEntry::record('settings.updated', $record, Auth::guard('web')->user());
-        });
+            $record = ApplicationSetting::query()->lockForUpdate()->find(1) ?? new ApplicationSetting;
+            $previousPrefix = $record->reviewer_username_prefix;
+            $record->fill($data)->save();
+            $context = $previousPrefix !== $record->reviewer_username_prefix ? [
+                'reviewer_username_prefix_before' => $previousPrefix,
+                'reviewer_username_prefix_after' => $record->reviewer_username_prefix,
+            ] : [];
+            AuditEntry::record('settings.updated', $record, Auth::guard('web')->user(), $context);
+        }, 3);
+        $this->data['reviewer_username_prefix'] = $data['reviewer_username_prefix'];
         Notification::make()->success()->title('Pengaturan disimpan')->send();
     }
 }
