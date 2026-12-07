@@ -34,7 +34,7 @@ abstract class MasterDataResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return $table->stackedOnMobile()
             ->columns([...static::columns(), IconColumn::make('active')->label('Aktif')->boolean()->sortable()])
             ->filters([TernaryFilter::make('active')->label('Aktif')])
             ->recordActions([

@@ -74,7 +74,7 @@ class CompletionProgress extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return $table
+        return $table->stackedOnMobile()
             ->heading('Status Penugasan')
             ->description('Akun pseudonim dan status pengisian; identitas penerima dan jawaban tidak ditampilkan.')
             ->query(function (): Builder {

@@ -17,6 +17,7 @@ use App\Models\ReviewerCategory;
 use App\Services\Assessment\PeriodLifecycle;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Repeater;
@@ -117,11 +118,11 @@ class AssessmentPeriodResource extends Resource
     {
         $timezone = ApplicationSetting::current()->timezone;
 
-        return $table->columns([
+        return $table->stackedOnMobile()->columns([
             TextColumn::make('name')->label('Periode')->searchable()->sortable(),
             TextColumn::make('year')->label('Tahun')->sortable(),
-            TextColumn::make('starts_at')->label('Mulai')->dateTime(timezone: $timezone)->sortable(),
-            TextColumn::make('ends_at')->label('Tenggat')->dateTime(timezone: $timezone)->sortable(),
+            TextColumn::make('starts_at')->label('Mulai')->dateTime('d M Y H:i', timezone: $timezone)->sortable()->wrap(),
+            TextColumn::make('ends_at')->label('Tenggat')->dateTime('d M Y H:i', timezone: $timezone)->sortable()->wrap(),
             TextColumn::make('status')->label('Status')->badge()->sortable()->formatStateUsing(fn (PeriodStatus $state): string => $state->label())
                 ->color(fn (PeriodStatus $state): string => match ($state) {
                     PeriodStatus::Open, PeriodStatus::Published => 'success',
@@ -132,30 +133,32 @@ class AssessmentPeriodResource extends Resource
         ])->filters([
             SelectFilter::make('status')->label('Status')->options(collect(PeriodStatus::cases())->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
         ])->recordActions([
-            EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray()])
-                ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
             Action::make('configureParticipants')->label('Konfigurasi Peserta')->icon('heroicon-o-adjustments-horizontal')
                 ->authorize('view')
                 ->url(fn (AssessmentPeriod $record): string => self::getUrl('participants', ['period' => $record->id])),
-            Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
-                ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
-                ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
-                ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
-            Action::make('issueReviewers')->label('Terbitkan Akun Penilai')->icon('heroicon-o-user-plus')
-                ->visible(fn (AssessmentPeriod $record): bool => IssueReviewerAccounts::canAccess()
-                    && in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->ends_at > now())
-                ->url(fn (AssessmentPeriod $record): string => IssueReviewerAccounts::getUrl(['period' => $record->id])),
-            Action::make('extend')->label('Perpanjang / Buka Kembali')->authorize('transition')
-                ->visible(fn (AssessmentPeriod $record): bool => in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true))
-                ->schema([
-                    DateTimePicker::make('deadline')->label('Tenggat Baru')->timezone($timezone)->seconds(false)->required(),
-                    Select::make('reason')->label('Alasan')->options(PeriodLifecycle::DEADLINE_REASONS)->required(),
-                ])->action(fn (AssessmentPeriod $record, array $data) => app(PeriodLifecycle::class)->changeDeadline(
-                    Auth::guard('web')->user(), $record->id, CarbonImmutable::parse($data['deadline'], 'UTC'), $data['reason'],
-                )),
-            Action::make('archive')->label('Arsipkan')->authorize('transition')->requiresConfirmation()
-                ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Published)
-                ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->archive(Auth::guard('web')->user(), $record->id)),
+            ActionGroup::make([
+                EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray()])
+                    ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
+                Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
+                    ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
+                    ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
+                    ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
+                Action::make('issueReviewers')->label('Terbitkan Akun Penilai')->icon('heroicon-o-user-plus')
+                    ->visible(fn (AssessmentPeriod $record): bool => IssueReviewerAccounts::canAccess()
+                        && in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $record->ends_at > now())
+                    ->url(fn (AssessmentPeriod $record): string => IssueReviewerAccounts::getUrl(['period' => $record->id])),
+                Action::make('extend')->label('Perpanjang / Buka Kembali')->authorize('transition')
+                    ->visible(fn (AssessmentPeriod $record): bool => in_array($record->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true))
+                    ->schema([
+                        DateTimePicker::make('deadline')->label('Tenggat Baru')->timezone($timezone)->seconds(false)->required(),
+                        Select::make('reason')->label('Alasan')->options(PeriodLifecycle::DEADLINE_REASONS)->required(),
+                    ])->action(fn (AssessmentPeriod $record, array $data) => app(PeriodLifecycle::class)->changeDeadline(
+                        Auth::guard('web')->user(), $record->id, CarbonImmutable::parse($data['deadline'], 'UTC'), $data['reason'],
+                    )),
+                Action::make('archive')->label('Arsipkan')->authorize('transition')->requiresConfirmation()
+                    ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Published)
+                    ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->archive(Auth::guard('web')->user(), $record->id)),
+            ])->label('Aksi lainnya')->button()->color('gray'),
         ])->defaultSort('starts_at', 'desc');
     }
 

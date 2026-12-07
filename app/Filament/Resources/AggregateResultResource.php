@@ -30,7 +30,7 @@ class AggregateResultResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->stackedOnMobile()->columns([
             TextColumn::make('participant.identity_snapshot.name')->label('Pegawai')->wrap()
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('participant', fn (Builder $people): Builder => $people->where('identity_snapshot->name', 'like', '%'.$search.'%'))),
             TextColumn::make('participant.identity_snapshot.unit')->label('Unit Organisasi')->wrap()

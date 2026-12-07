@@ -9,10 +9,10 @@
     ])->filter(fn (array $shortcut): bool => $shortcut['page']::canAccess());
 @endphp
 <x-filament::section heading="Ruang Kerja Penilaian" :description="$settings->organization_name" icon="heroicon-o-clipboard-document-check">
-    <p class="text-sm text-gray-600 dark:text-gray-400">Kelola instrumen, penugasan, dan progres penilaian pegawai.</p>
+    <p class="assessment-dashboard-intro">Kelola instrumen, penugasan, dan progres penilaian pegawai.</p>
 
     @if($shortcuts->isNotEmpty())
-        <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['default' => 1, 'md' => 2, 'xl' => 4])->class(['fi-wi']) }}>
+        <div class="assessment-dashboard-shortcuts">
             @foreach($shortcuts as $shortcut)
                 <x-filament::section compact :heading="$shortcut['title']" :description="$shortcut['detail']" :icon="$shortcut['icon']">
                     <x-filament::button tag="a" :href="$shortcut['page']::getUrl()" color="gray" icon="heroicon-o-arrow-up-right">

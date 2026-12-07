@@ -6,9 +6,11 @@ use App\Enums\PeriodStatus;
 use App\Enums\QuestionType;
 use App\Enums\ResultStatus;
 use App\Models\AggregateResult;
+use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\InstrumentVersion;
+use App\Models\ReviewerAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -22,11 +24,12 @@ class ReportCatalog
         'aggregates' => 'Hasil Agregat Periode',
         'completion' => 'Monitoring Pengisian',
         'assignments' => 'Administrasi Penugasan',
+        'reviewer_accounts' => 'Daftar Akun Penilai (Tanpa Kata Sandi)',
         'instrument' => 'Instrumen Penilaian',
         ...MasterSpreadsheet::TYPES,
     ];
 
-    public const array PERIOD_TYPES = ['unit', 'period', 'aggregates', 'completion', 'assignments'];
+    public const array PERIOD_TYPES = ['unit', 'period', 'aggregates', 'completion', 'assignments', 'reviewer_accounts'];
 
     public function available(User $user, string $type): bool
     {
@@ -34,6 +37,7 @@ class ReportCatalog
             'individual', 'unit', 'period', 'aggregates' => Gate::forUser($user)->allows('viewAny', AggregateResult::class),
             'completion' => CompletionMonitoring::allowed($user),
             'assignments' => Gate::forUser($user)->allows('viewAny', AssessmentAssignment::class),
+            'reviewer_accounts' => Gate::forUser($user)->allows('create', ReviewerAccount::class),
             'instrument' => Gate::forUser($user)->allows('viewAny', InstrumentVersion::class),
             'units', 'positions', 'employees', 'categories' => Gate::forUser($user)->allows('viewAny', app(MasterSpreadsheet::class)->model($type)),
             default => false,
@@ -79,6 +83,7 @@ class ReportCatalog
             'period' => ['Periode', 'Status Hasil Pegawai', 'Jumlah Pegawai'],
             'aggregates' => ['Nomor Pegawai', 'Nama', 'Unit', 'Periode', 'Status', 'Skor Agregat'],
             'completion', 'assignments' => ['nama_pengguna', 'nomor_pegawai', 'kode_kategori', 'Nama Pegawai', 'Kategori', 'Versi Instrumen', 'Status'],
+            'reviewer_accounts' => ['Nama Pengguna', 'Penerima', 'Periode', 'Jumlah Penugasan', 'Akses', 'Batas Akses'],
             'instrument' => ['Templat', 'Versi', 'Dimensi', 'Indikator', 'Pertanyaan', 'Jenis', 'Bobot', 'Konfigurasi'],
             default => app(MasterSpreadsheet::class)->headers($type),
         };
@@ -97,6 +102,7 @@ class ReportCatalog
             'period' => $this->periodRecap($period),
             'aggregates' => $this->aggregates($period),
             'assignments', 'completion' => $this->completion($period),
+            'reviewer_accounts' => $this->reviewerAccounts($period),
             'instrument' => $this->instrument(InstrumentVersion::with('instrumentTemplate')->findOrFail($parameters['version_id'])),
             default => app(MasterSpreadsheet::class)->records($actor, $type),
         };
@@ -164,6 +170,24 @@ class ReportCatalog
                 $category['name'],
                 $assignment->version->version,
                 $assignment->status->label(),
+            ];
+        }
+    }
+
+    private function reviewerAccounts(AssessmentPeriod $period): iterable
+    {
+        $timezone = ApplicationSetting::current()->timezone;
+        $query = ReviewerAccount::where('assessment_period_id', $period->id)
+            ->with(['period', 'recipient.employee'])->withCount('assignments');
+
+        foreach ($query->lazyById(300) as $account) {
+            yield [
+                $account->username,
+                $account->recipient?->displayName() ?? 'Penilai',
+                $period->name,
+                $account->assignments_count,
+                $account->revoked_at !== null ? 'Dicabut' : ($account->usable() ? 'Aktif' : 'Kedaluwarsa'),
+                ($account->expires_at?->min($period->ends_at) ?? $period->ends_at)->timezone($timezone)->format('d/m/Y H:i T'),
             ];
         }
     }

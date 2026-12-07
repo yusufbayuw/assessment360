@@ -184,6 +184,7 @@
     .progress-card { grid-row: 1; }
     .assessment-layout { grid-template-columns: minmax(0, 1fr); }
     .form-guide { position: static; }
+    .form-footer { position: static; bottom: auto; }
     .form-guide ul { display: flex; flex-wrap: wrap; gap: .35rem; }
     .form-guide a { padding-inline: .65rem; background: var(--tint); }
 }

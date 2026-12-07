@@ -101,7 +101,7 @@ class ConfigureParticipants extends Page implements HasTable
         $query->where(fn (Builder $query) => $query->whereIn('employees.id', $eligible)
             ->orWhereHas('participantPlans', fn (Builder $plans) => $plans->where('assessment_period_id', $period->id)));
 
-        return $table->query($query)
+        return $table->stackedOnMobile()->query($query)
             ->heading($period->name)
             ->description('Pilih peserta melalui filter unit atau jabatan, gunakan tindakan massal, atau atur setiap peserta secara manual.')
             ->columns([
@@ -148,7 +148,7 @@ class ConfigureParticipants extends Page implements HasTable
 
     private function frozenTable(Table $table, AssessmentPeriod $period): Table
     {
-        return $table->query($period->participants()->getQuery())
+        return $table->stackedOnMobile()->query($period->participants()->getQuery())
             ->heading($period->name)
             ->columns([
                 TextColumn::make('identity_snapshot.number')->label('Nomor Pegawai')

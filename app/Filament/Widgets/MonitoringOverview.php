@@ -14,6 +14,8 @@ class MonitoringOverview extends StatsOverviewWidget
 {
     protected ?string $heading = 'Monitoring Pengisian';
 
+    protected int|array|null $columns = ['default' => 2, 'md' => 3];
+
     protected ?string $pollingInterval = '60s';
 
     #[Locked]
