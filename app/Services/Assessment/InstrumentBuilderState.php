@@ -10,6 +10,13 @@ class InstrumentBuilderState
 {
     public const array MODES = ['auto' => 'Otomatis (sama rata)', 'manual' => 'Manual'];
 
+    public const array LIKERT_PRESETS = [
+        'agreement' => 'Persetujuan (1–5)',
+        'frequency' => 'Frekuensi (1–5)',
+        'quality' => 'Kualitas (1–5)',
+        'competency' => 'Kompetensi (1–5)',
+    ];
+
     public static function fromDefinition(array $definition = [], ?array $modes = null): array
     {
         $dimensions = array_map(function (array $dimension) use ($modes): array {
@@ -68,6 +75,38 @@ class InstrumentBuilderState
             'label' => $label,
             'score' => $index + 1,
         ], $labels, array_keys($labels));
+    }
+
+    public static function likertPreset(string $preset): array
+    {
+        $labels = match ($preset) {
+            'agreement' => ['Sangat tidak setuju', 'Tidak setuju', 'Netral', 'Setuju', 'Sangat setuju'],
+            'frequency' => ['Tidak pernah', 'Jarang', 'Kadang-kadang', 'Sering', 'Selalu'],
+            'quality' => ['Sangat buruk', 'Buruk', 'Cukup', 'Baik', 'Sangat baik'],
+            'competency' => ['Belum menguasai', 'Dasar', 'Cukup menguasai', 'Mahir', 'Sangat mahir'],
+            default => [],
+        };
+
+        return array_map(fn (string $label, int $index): array => [
+            'code' => 'opsi_'.($index + 1),
+            'label' => $label,
+            'score' => $index + 1,
+        ], $labels, array_keys($labels));
+    }
+
+    public static function editorOptions(string $type): array
+    {
+        return match (QuestionType::tryFrom($type)) {
+            QuestionType::SingleChoice, QuestionType::MultipleChoice => [
+                ['label' => '', 'score' => 0],
+                ['label' => '', 'score' => 1],
+            ],
+            QuestionType::Boolean => [
+                ['code' => 'opsi_1', 'label' => 'Tidak', 'score' => 0],
+                ['code' => 'opsi_2', 'label' => 'Ya', 'score' => 1],
+            ],
+            default => self::options($type),
+        };
     }
 
     public static function questionDefaults(): array
@@ -137,6 +176,7 @@ class InstrumentBuilderState
         } else {
             $node = array_replace(self::questionDefaults(), $node, array_intersect_key($data, array_flip([
                 'type', 'required', 'active', 'allow_na', 'reverse', 'description', 'help', 'min', 'max', 'options',
+                'slider_step', 'slider_min_label', 'slider_max_label',
             ])));
             $type = QuestionType::tryFrom((string) $node['type']);
             self::require($type !== null, 'Jenis jawaban tidak valid.');
@@ -155,7 +195,16 @@ class InstrumentBuilderState
                 unset($node['options']);
             }
             if ($type !== QuestionType::Number) {
-                unset($node['min'], $node['max']);
+                unset($node['min'], $node['max'], $node['slider_step'], $node['slider_min_label'], $node['slider_max_label']);
+            } else {
+                foreach (['slider_step', 'slider_min_label', 'slider_max_label'] as $key) {
+                    if (blank($node[$key] ?? null)) {
+                        unset($node[$key]);
+                    }
+                }
+            }
+            if ($type->isText()) {
+                $node['reverse'] = false;
             }
             if (! self::scored($node)) {
                 $node['weight'] = 0;

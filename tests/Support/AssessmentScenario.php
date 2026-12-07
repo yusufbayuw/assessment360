@@ -10,6 +10,7 @@ use App\Models\InstrumentVersion;
 use App\Models\ReviewerCategory;
 use App\Models\ScoringPolicy;
 use App\Models\User;
+use App\Services\Assessment\InstrumentBuilderState;
 
 class AssessmentScenario
 {
@@ -43,6 +44,30 @@ class AssessmentScenario
             'reviewer_category_id' => $this->category->id,
             'instrument_version_id' => $this->version->id,
         ]);
+    }
+
+    public static function allTypesDefinition(): array
+    {
+        $state = InstrumentBuilderState::fromDefinition();
+        $state = InstrumentBuilderState::put($state, 'dimension', 0, 0, -1, ['label' => 'Kompetensi QA']);
+        $state = InstrumentBuilderState::put($state, 'indicator', 0, 0, -1, ['label' => 'Semua jenis jawaban']);
+        $choices = [
+            ['code' => 'low', 'label' => 'Rendah', 'score' => 0],
+            ['code' => 'high', 'label' => 'Tinggi', 'score' => 4],
+        ];
+        foreach ([
+            ['code' => 'q_likert', 'label' => 'Skala QA', 'type' => 'likert', 'options' => InstrumentBuilderState::likertPreset('frequency')],
+            ['code' => 'q_numeric', 'label' => 'Numerik QA', 'type' => 'numeric', 'min' => 0, 'max' => 100, 'slider_step' => 5, 'slider_min_label' => 'Rendah', 'slider_max_label' => 'Tinggi', 'allow_na' => true],
+            ['code' => 'q_single', 'label' => 'Tunggal QA', 'type' => 'single_choice', 'options' => $choices],
+            ['code' => 'q_multiple', 'label' => 'Majemuk QA', 'type' => 'multiple_choice', 'options' => $choices],
+            ['code' => 'q_short', 'label' => 'Singkat QA', 'type' => 'short_text'],
+            ['code' => 'q_long', 'label' => 'Panjang QA', 'type' => 'long_text'],
+            ['code' => 'q_yes_no', 'label' => 'Biner QA', 'type' => 'yes_no', 'options' => InstrumentBuilderState::editorOptions('yes_no')],
+        ] as $question) {
+            $state = InstrumentBuilderState::put($state, 'question', 0, 0, -1, $question);
+        }
+
+        return InstrumentBuilderState::definition($state);
     }
 
     public static function definition(): array

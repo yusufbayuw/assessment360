@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 
 class ReviewerPortalController
 {
@@ -44,7 +45,7 @@ class ReviewerPortalController
         $ipKey = 'reviewer:ip:'.hash('sha256', (string) $request->ip());
         $credentialKey = 'reviewer:account:'.hash('sha256', $username.'|'.$request->ip());
         if (RateLimiter::tooManyAttempts($ipKey, 30) || RateLimiter::tooManyAttempts($credentialKey, 5)) {
-            return back()->withErrors(['username' => 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.'])->setStatusCode(429);
+            return redirect()->route('reviewer.home')->withErrors(['username' => 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.'])->setStatusCode(429);
         }
         RateLimiter::hit($ipKey, 60);
         RateLimiter::hit($credentialKey, 60);
@@ -58,7 +59,7 @@ class ReviewerPortalController
         }
         if (! $matches || $reviewer === null || ! $reviewer->usable()
             || ! in_array($reviewer->period->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true)) {
-            return back()->withErrors(['username' => 'Nama pengguna atau kata sandi tidak dapat digunakan.'])->onlyInput('username');
+            throw ValidationException::withMessages(['username' => 'Nama pengguna atau kata sandi tidak dapat digunakan.']);
         }
 
         Auth::guard('reviewer')->login($reviewer);

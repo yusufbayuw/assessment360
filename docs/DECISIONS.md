@@ -38,6 +38,10 @@ OpenSpout reads and writes bounded XLSX data. Master and mapping imports preview
 
 Each autosave increments the assignment revision and clears the review marker. Final submission requires the currently reviewed revision. Regression tests exercise the native administration actions and two independent SQLite processes submitting the same assignment. The test bootstrap refuses databases outside the disposable test configuration.
 
+When review finds missing required answers, save the draft under the existing assignment lock if every supplied answer passes draft validation. Advance the revision and clear the review marker in the same transaction. Return the validation errors after the transaction commits. Reload answers from the encrypted draft and keep answer values out of session flash data.
+
+Reviewer HTML validation uses named routes for the login, assignment, and review pages and flashes only errors. JSON validation uses Laravel's 422 response. With `no-referrer`, Laravel's previous URL can come from the last session-backed GET, including an image. Public logo and favicon GETs skip session startup and its dependent error sharing and XSRF cookie handling so image requests cannot replace the previous page or consume flashed errors.
+
 
 ## Instrument builder workspace
 

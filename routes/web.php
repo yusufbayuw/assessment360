@@ -7,9 +7,14 @@ use App\Http\Controllers\ReviewerPortalController;
 use App\Http\Middleware\AssessmentLocale;
 use App\Http\Middleware\ReviewerPortal;
 use App\Http\Middleware\ReviewerSession;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
-Route::get('/merek/{asset}', BrandAssetController::class)->whereIn('asset', ['logo', 'favicon'])->name('branding.asset');
+Route::get('/merek/{asset}', BrandAssetController::class)
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
+    ->whereIn('asset', ['logo', 'favicon'])->name('branding.asset');
 
 Route::middleware([AssessmentLocale::class, ReviewerPortal::class])->name('reviewer.')->group(function (): void {
     Route::get('/', [ReviewerPortalController::class, 'index'])->name('home');

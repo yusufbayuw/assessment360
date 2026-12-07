@@ -12,6 +12,7 @@ use App\Services\Assessment\InstrumentSpreadsheet;
 use App\Services\Assessment\Workbook;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -20,6 +21,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Width;
@@ -174,6 +176,12 @@ class BuildInstrument extends Page
             ->schema(fn (array $arguments): array => $this->nodeFields($arguments))
             ->action(function (array $data, array $arguments): void {
                 [$level, $dimension, $indicator, $index] = $this->coordinates($arguments);
+                if ($level === 'question' && $index !== -1) {
+                    $previous = InstrumentBuilderState::group($this->builderState, $level, $dimension, $indicator)[$index];
+                    if (($data['type'] ?? $previous['type']) !== $previous['type'] && ! ($data['confirm_type_change'] ?? false)) {
+                        throw ValidationException::withMessages(['confirm_type_change' => 'Konfirmasikan perubahan jenis jawaban sebelum menyimpan.']);
+                    }
+                }
                 $this->persist(InstrumentBuilderState::put($this->builderState, $level, $dimension, $indicator, $index, $data));
                 if ($level === 'dimension') {
                     $this->selectDimension($index === -1 ? count($this->builderState['dimensions']) - 1 : $index);
@@ -331,55 +339,106 @@ class BuildInstrument extends Page
 
     private function nodeFields(array $arguments): array
     {
-        [$level, $dimension, $indicator] = $this->coordinates($arguments);
+        [$level, $dimension, $indicator, $index] = $this->coordinates($arguments);
         $automatic = $this->groupMode($level, $dimension, $indicator) === 'auto';
+        $isText = fn (Get $get): bool => QuestionType::tryFrom((string) $get('type'))?->isText() ?? false;
+        $isNumeric = fn (Get $get): bool => $get('type') === QuestionType::Number->value;
+        $isBoolean = fn (Get $get): bool => $get('type') === QuestionType::Boolean->value;
         $advanced = [
             TextInput::make('code')->label('Kode')->maxLength(40)->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D')
                 ->helperText('Biarkan kosong untuk kode otomatis. Kode lama dipertahankan jika nama diubah.'),
-            TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required(! $automatic)->disabled($automatic)
+            TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)
+                ->visible(fn (Get $get): bool => $level !== 'question' || ! $isText($get))
+                ->required(fn (Get $get): bool => ! $automatic && ($level !== 'question' || ! $isText($get)))->disabled($automatic)
                 ->helperText($automatic ? 'Bobot dihitung otomatis untuk kelompok ini.' : 'Atur bobot dalam kelompok yang sama.'),
         ];
-        $fields = [
-            TextInput::make('label')->label(match ($level) {
-                'dimension' => 'Nama Dimensi',
-                'indicator' => 'Nama Indikator',
-                'question' => 'Pertanyaan',
-            })->required()->maxLength(255)->extraInputAttributes(['data-testid' => 'builder-node-label']),
-        ];
+        $label = $level === 'question'
+            ? Textarea::make('label')->label('Pertanyaan')->rows(2)
+            : TextInput::make('label')->label($level === 'dimension' ? 'Nama Dimensi' : 'Nama Indikator');
+        $fields = [$label->required()->maxLength(255)->extraInputAttributes(['data-testid' => 'builder-node-label'])];
         if ($level === 'question') {
+            $originalType = $index === -1 ? null : InstrumentBuilderState::group($this->builderState, $level, $dimension, $indicator)[$index]['type'];
+            $changesType = fn (Get $get): bool => $originalType !== null && $get('type') !== $originalType;
             $fields = [...$fields,
-                Select::make('type')->label('Jenis Jawaban')->required()->live()
+                Select::make('type')->label('Jenis Jawaban')->required()->native(false)->live()
+                    ->extraAttributes(['data-testid' => 'builder-answer-type'])
                     ->options(collect(QuestionType::cases())->mapWithKeys(fn (QuestionType $type): array => [$type->value => $type->label()])->all())
-                    ->afterStateUpdated(function (Set $set, ?string $state): void {
-                        $set('options', InstrumentBuilderState::options($state ?? ''));
+                    ->helperText('Mengganti jenis jawaban akan mengganti konfigurasi khusus tipe sebelumnya. Perubahan baru disimpan setelah menekan Simpan.')
+                    ->afterStateUpdated(function (Set $set, ?string $state, ?string $old): void {
+                        $choices = [QuestionType::SingleChoice->value, QuestionType::MultipleChoice->value];
+                        if (! (in_array($state, $choices, true) && in_array($old, $choices, true))) {
+                            $set('options', InstrumentBuilderState::editorOptions($state ?? ''));
+                        }
+                        $set('likert_preset', null);
+                        $set('confirm_type_change', false);
                         if ($state === QuestionType::Number->value) {
-                            $set('min', 1);
-                            $set('max', 5);
+                            $set('min', 0);
+                            $set('max', 100);
+                            $set('slider_step', null);
+                            $set('slider_min_label', null);
+                            $set('slider_max_label', null);
+                        }
+                        if (QuestionType::tryFrom((string) $state)?->isText()) {
+                            $set('reverse', false);
                         }
                     }),
-                Toggle::make('required')->label('Wajib Diisi'),
-                TextInput::make('min')->label('Nilai Minimum')->numeric()->visible(fn (Get $get): bool => $get('type') === QuestionType::Number->value)->required(),
-                TextInput::make('max')->label('Nilai Maksimum')->numeric()->visible(fn (Get $get): bool => $get('type') === QuestionType::Number->value)->required(),
-                Section::make('Skala dan opsi jawaban')
-                    ->description('Likert baru otomatis menggunakan skala 1–5. Buka bagian ini untuk melihat atau menyesuaikan opsi dan skor.')
-                    ->visible(fn (Get $get): bool => QuestionType::tryFrom((string) $get('type'))?->hasOptions() ?? false)
-                    ->collapsible()
-                    ->collapsed(fn (Get $get): bool => in_array($get('type'), [QuestionType::Likert->value, QuestionType::Boolean->value], true))
-                    ->schema([
-                        Repeater::make('options')->hiddenLabel()->minItems(2)->maxItems(30)->columns(3)->schema([
-                            TextInput::make('label')->label('Jawaban')->required()->maxLength(255)
-                                ->extraInputAttributes(['data-testid' => 'builder-option-label']),
-                            TextInput::make('score')->label('Skor')->numeric()->required(),
-                            TextInput::make('code')->label('Kode Opsi (opsional)')->maxLength(40)->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D'),
-                        ])->addActionLabel('Tambah opsi jawaban'),
+                Toggle::make('confirm_type_change')->label('Saya memahami konfigurasi jenis sebelumnya akan diganti')
+                    ->visible($changesType)->rule('accepted', $changesType),
+                Section::make('Rentang dan slider')
+                    ->description('Penilai dapat menggeser slider atau mengetik angka secara langsung. Tidak ada nilai yang dipilih otomatis.')
+                    ->visible($isNumeric)->columns(2)->schema([
+                        TextInput::make('min')->label('Nilai Minimum')->numeric()->minValue(-100000)->maxValue(100000)->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-min']),
+                        TextInput::make('max')->label('Nilai Maksimum')->numeric()->minValue(-100000)->maxValue(100000)->gt('min')->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-max']),
+                        TextInput::make('slider_step')->label('Interval slider')->numeric()->rule('gt:0')
+                            ->maxValue(fn (Get $get): float => max(0, (float) $get('max') - (float) $get('min')))
+                            ->extraInputAttributes(['data-testid' => 'builder-number-step'])->placeholder('Otomatis')->helperText('Opsional. Kosongkan untuk interval otomatis. Input manual tetap menerima desimal dalam rentang.')->columnSpanFull(),
+                        TextInput::make('slider_min_label')->label('Label minimum (opsional)')->maxLength(100)->placeholder('Sangat rendah')->extraInputAttributes(['data-testid' => 'builder-number-min-label']),
+                        TextInput::make('slider_max_label')->label('Label maksimum (opsional)')->maxLength(100)->placeholder('Sangat tinggi')->extraInputAttributes(['data-testid' => 'builder-number-max-label']),
                     ]),
+                Section::make('Skala dan opsi jawaban')
+                    ->description(fn (Get $get): string => match ($get('type')) {
+                        QuestionType::Likert->value => 'Likert baru otomatis menggunakan skala 1–5. Pilih preset atau sesuaikan label dan skor.',
+                        QuestionType::Boolean->value => 'Tepat dua pilihan. Sesuaikan skor tanpa menambah atau menghapus pilihan.',
+                        QuestionType::MultipleChoice->value => 'Penilai dapat memilih beberapa jawaban. Skor adalah rata-rata skor pilihan terpilih yang dinormalisasi.',
+                        default => 'Penilai memilih satu jawaban. Tambahkan setidaknya dua opsi dengan skor yang sesuai.',
+                    })
+                    ->visible(fn (Get $get): bool => QuestionType::tryFrom((string) $get('type'))?->hasOptions() ?? false)
+                    ->collapsible(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
+                    ->collapsed(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
+                    ->schema([
+                        Select::make('likert_preset')->label('Preset skala')->placeholder('Kustom / gunakan opsi saat ini')
+                            ->options(InstrumentBuilderState::LIKERT_PRESETS)->visible(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
+                            ->live()->dehydrated(false)->helperText('Memilih preset mengganti daftar opsi pada draf form ini. Label dan skor tetap dapat diedit.')
+                            ->afterStateUpdated(function (Set $set, ?string $state): void {
+                                if (isset(InstrumentBuilderState::LIKERT_PRESETS[$state])) {
+                                    $set('options', InstrumentBuilderState::likertPreset($state));
+                                }
+                            }),
+                        Repeater::make('options')->hiddenLabel()->minItems(2)->maxItems(fn (Get $get): int => $isBoolean($get) ? 2 : 30)
+                            ->addable(fn (Get $get): bool => ! $isBoolean($get))
+                            ->deletable(fn (Get $get): bool => ! $isBoolean($get))
+                            ->reorderable(fn (Get $get): bool => ! $isBoolean($get))
+                            ->columns(['default' => 1, 'sm' => 3])->schema([
+                                TextInput::make('label')->label('Jawaban')->required()->maxLength(255)->columnSpan(['default' => 1, 'sm' => 2])
+                                    ->disabled(fn (Get $get): bool => $get('../../type') === QuestionType::Boolean->value)->dehydrated()
+                                    ->extraInputAttributes(['data-testid' => 'builder-option-label']),
+                                TextInput::make('score')->label('Skor')->numeric()->minValue(-100000)->maxValue(100000)->required()
+                                    ->extraInputAttributes(['data-testid' => 'builder-option-score']),
+                                Hidden::make('code')->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D'),
+                            ])->addActionLabel('Tambah opsi jawaban'),
+                    ]),
+                Text::make(fn (Get $get): string => $get('type') === QuestionType::ShortText->value
+                    ? 'Jawaban singkat, maksimal 255 karakter. Pertanyaan kualitatif tidak memengaruhi skor.'
+                    : 'Jawaban panjang, maksimal 4.000 karakter. Pertanyaan kualitatif tidak memengaruhi skor.')
+                    ->visible($isText),
+                Toggle::make('required')->label('Wajib Diisi'),
+                Toggle::make('allow_na')->label('Izinkan Tidak Berlaku'),
             ];
             $advanced = [...$advanced,
                 Textarea::make('description')->label('Deskripsi')->maxLength(1000),
                 Textarea::make('help')->label('Petunjuk')->maxLength(1000),
                 Toggle::make('active')->label('Aktif'),
-                Toggle::make('allow_na')->label('Izinkan Tidak Berlaku'),
-                Toggle::make('reverse')->label('Skor Terbalik'),
+                Toggle::make('reverse')->label('Skor Terbalik')->visible(fn (Get $get): bool => ! $isText($get)),
             ];
         }
 

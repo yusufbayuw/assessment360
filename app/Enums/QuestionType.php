@@ -18,7 +18,7 @@ enum QuestionType: string
             self::Likert => 'Skala Likert',
             self::Number => 'Nilai Numerik',
             self::SingleChoice => 'Pilihan Tunggal',
-            self::MultipleChoice => 'Pilihan Ganda',
+            self::MultipleChoice => 'Pilihan Majemuk',
             self::ShortText => 'Teks Pendek',
             self::LongText => 'Teks Panjang',
             self::Boolean => 'Ya/Tidak',
