@@ -152,6 +152,50 @@ try {
     assert.deepEqual(sidebarPaths.filter(item => expectedWorkflow.includes(item) || systemPaths.includes(item)), expectedWorkflow);
     await page.screenshot({ path: path.join(screenshots, 'workflow-sidebar-sdm.png') });
     console.log('PASS actual SDM sidebar workflow order and restricted system menu absence');
+    const clippedLabels = await sidebar.locator('.fi-sidebar-item-label').evaluateAll(labels => labels
+        .filter(label => label.getClientRects().length && label.scrollWidth > label.clientWidth + 2)
+        .map(label => label.textContent.trim()));
+    assert.deepEqual(clippedLabels, [], 'Sidebar labels must not be horizontally clipped');
+
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+        for (const [route, name] of [
+            ['/admin/map-reviewers', 'mapping'],
+            ['/admin/report-files', 'report-export'],
+            ['/admin/import-data', 'import'],
+        ]) {
+            await open(base + route);
+            const form = page.locator('form.assessment-admin-form').first();
+            const submit = form.locator('button[type=submit]');
+            await submit.waitFor({ state: 'visible' });
+            const metrics = await submit.evaluate(button => {
+                const previous = button.previousElementSibling;
+                return { gap: button.getBoundingClientRect().top - previous.getBoundingClientRect().bottom,
+                    height: button.getBoundingClientRect().height };
+            });
+            assert.ok(metrics.gap >= 16, name + ' form/action spacing: ' + JSON.stringify(metrics));
+            assert.ok(metrics.height >= (width === 390 ? 44 : 40), name + ' action height');
+            await page.screenshot({ path: path.join(screenshots, 'spacing-' + name + '-' + width + '.png') });
+        }
+        await open(base + '/admin/issue-reviewer-accounts');
+        const picker = page.locator('.assessment-period-picker');
+        await picker.waitFor({ state: 'visible' });
+        const pickerGap = await picker.evaluate(element => parseFloat(getComputedStyle(element).gap));
+        assert.ok(pickerGap >= 12, 'Period picker gap');
+        await page.screenshot({ path: path.join(screenshots, 'spacing-issuance-' + width + '.png') });
+        if (width === 390) {
+            for (const route of ['/admin/employees', '/admin/assessment-periods', '/admin/reviewer-accounts']) {
+                await open(base + route);
+                const table = page.locator('table.fi-ta-table-stacked-on-mobile').first();
+                await table.waitFor({ state: 'visible' });
+                assert.equal(await table.evaluate(element => getComputedStyle(element).display), 'block');
+                assert.ok(await table.evaluate(element => element.scrollWidth <= element.clientWidth + 2), 'Stacked table overflow: ' + route);
+            }
+        }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log('PASS global native theme spacing, unclipped sidebar and mobile stacked tables');
+
 
     await open(builder(fixture.empty));
     await checkLayout(2, 'desktop-empty-instrument');
@@ -524,6 +568,9 @@ try {
 
         await reviewer.setViewportSize({ width: 390, height: 844 });
         assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));
+        assert.equal(await form.locator('.form-footer').evaluate(element => getComputedStyle(element).position), 'static',
+            'Mobile submit actions must not overlay answer controls');
+
         const visibleControls = await form.locator('.answer-option, [data-number-input], [data-number-slider]').evaluateAll(elements => elements.map(element => {
             const bounds = element.getBoundingClientRect();
             return { height: bounds.height, left: bounds.left, right: bounds.right };
