@@ -1,1 +1,1 @@
-@vite(['resources/css/assessment-admin.css', 'resources/js/question-controls.js'])
+@vite('resources/js/question-controls.js')

@@ -96,7 +96,7 @@ class ReportFiles extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return $table->query(ReportExport::where('requested_by', Auth::guard('web')->id())->whereIn('type', array_keys(static::types())))
+        return $table->stackedOnMobile()->query(ReportExport::where('requested_by', Auth::guard('web')->id())->whereIn('type', array_keys(static::types())))
             ->heading('Riwayat Dokumen Anda')->poll('30s')->columns([
                 TextColumn::make('type')->label('Dokumen')->sortable()->formatStateUsing(fn (string $state): string => ReportCatalog::LABELS[$state]),
                 TextColumn::make('format')->label('Format')->badge()->color('gray')->sortable()->formatStateUsing(fn (string $state): string => strtoupper($state)),

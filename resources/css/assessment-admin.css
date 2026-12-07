@@ -1,4 +1,9 @@
+@import '../../vendor/filament/filament/resources/css/theme.css';
 @import './question-controls.css';
+
+@source '../../app/Filament/**/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.js';
 
 .fi-body {
     --assessment-bg: #f3f5f1;
@@ -167,3 +172,85 @@
 .assessment-preview-shell > .fi-btn { justify-self: start; }
 .assessment-builder-preview .assessment-question { min-width: 0; }
 .assessment-builder-preview .question-control:disabled { opacity: .65; }
+
+/* Application-specific spacing and responsive layout, on top of Filament's theme. */
+.fi-body {
+    --assessment-space-sm: .5rem;
+    --assessment-space-md: 1rem;
+    --assessment-space-lg: 1.5rem;
+}
+
+.fi-body .fi-sidebar-item-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.fi-body .fi-sidebar-item-btn { min-height: 2.75rem; }
+.fi-body .fi-header-actions,
+.fi-body .fi-modal-footer-actions { gap: .75rem; }
+.fi-body .fi-header-actions .fi-btn,
+.fi-body .fi-modal-footer-actions .fi-btn,
+.fi-body .assessment-admin-form > .fi-btn,
+.fi-body .assessment-period-picker > .fi-btn,
+.fi-body .assessment-admin-actions > .fi-btn { min-height: 2.5rem; }
+.fi-body .assessment-admin-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--assessment-space-lg);
+    min-width: 0;
+}
+.fi-body .assessment-admin-form > .fi-btn,
+.fi-body .assessment-admin-form > div > .fi-btn { justify-self: start; }
+.fi-body .assessment-admin-form label { min-width: 0; }
+.fi-body .assessment-period-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .75rem;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--assessment-border);
+}
+.fi-body .assessment-period-picker > label { flex: 1 1 16rem; min-width: 0; }
+.fi-body .assessment-admin-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.fi-body .assessment-admin-prose { display: grid; gap: .75rem; line-height: 1.6; color: var(--assessment-muted); }
+.fi-body .assessment-dashboard-intro { margin-bottom: 1.25rem; color: var(--assessment-muted); font-size: .875rem; line-height: 1.6; }
+.fi-body .assessment-dashboard-shortcuts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.fi-body .assessment-dashboard-shortcuts > .fi-section {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.fi-body .assessment-dashboard-shortcuts > .fi-section > .fi-section-header { flex: 1; align-items: start; }
+.fi-body .assessment-dashboard-shortcuts > .fi-section .fi-section-content { padding: 1rem; }
+.fi-body .assessment-dashboard-shortcuts .fi-btn { min-height: 2.5rem; }
+.fi-body .assessment-builder-controls { gap: .625rem; }
+.fi-body .assessment-builder-controls .fi-btn { min-height: 2.25rem; }
+.fi-body .assessment-builder-nav { min-height: 2.5rem; }
+.fi-body .assessment-builder-item { gap: 1rem; }
+.fi-body .fi-ta-actions { gap: .75rem; }
+.fi-body .fi-ta-actions .fi-link { min-height: 2rem; }
+.fi-body .fi-ta-actions .fi-btn { min-height: 2.25rem; }
+@media (min-width: 768px) {
+    .fi-body .assessment-dashboard-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+    .fi-body .assessment-dashboard-shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+    .fi-body .fi-header-actions .fi-btn,
+    .fi-body .fi-modal-footer-actions .fi-btn,
+    .fi-body .assessment-admin-form .fi-btn,
+    .fi-body .assessment-period-picker > .fi-btn,
+    .fi-body .assessment-admin-actions > .fi-btn,
+    .fi-body .assessment-builder-controls .fi-btn,
+    .fi-body .assessment-builder-nav,
+    .fi-body .fi-ta-actions :is(.fi-btn, .fi-link) { min-height: 2.75rem; }
+    .fi-body .assessment-period-picker { align-items: stretch; }
+    .fi-body .assessment-period-picker > label { flex-basis: 100%; }
+    .fi-body .fi-ta-table-stacked-on-mobile .fi-ta-cell-content { overflow-wrap: anywhere; }
+    .fi-body .fi-ta-table-stacked-on-mobile > tbody > tr { padding-block: .75rem; }
+    .fi-body .fi-wi-stats-overview-stat { padding: .875rem; min-width: 0; overflow-wrap: anywhere; }
+}

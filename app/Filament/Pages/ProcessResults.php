@@ -39,7 +39,7 @@ class ProcessResults extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return $table->query(AssessmentPeriod::query()->whereIn('status', [
+        return $table->stackedOnMobile()->query(AssessmentPeriod::query()->whereIn('status', [
             PeriodStatus::Closed->value, PeriodStatus::Processing->value, PeriodStatus::Finalized->value, PeriodStatus::Published->value,
         ]))->heading('Periode Siap Diproses atau Dipublikasikan')->columns([
             TextColumn::make('name')->label('Periode')->searchable()->sortable()->wrap(),

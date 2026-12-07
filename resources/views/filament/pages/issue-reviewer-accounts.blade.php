@@ -7,13 +7,13 @@
         @endif
 
         @if($account)
-            <form method="post" action="{{ route('admin.letters.reset', $account) }}" class="space-y-4">
+            <form method="post" action="{{ route('admin.letters.reset', $account) }}" class="assessment-admin-form">
                 @csrf
                 <p>Atur ulang kata sandi <strong>{{ $account->username }}</strong>. Sesi yang masih aktif akan berakhir dan surat baru akan diunduh.</p>
                 <x-filament::button type="submit" color="danger" icon="heroicon-o-arrow-path">Atur Ulang dan Unduh Surat</x-filament::button>
             </form>
         @elseif($period)
-            <form method="get" class="mb-6 flex flex-wrap items-end gap-3">
+            <form method="get" class="assessment-period-picker">
                 <label class="grid gap-1">
                     <span class="text-sm font-medium">Periode Penilaian</span>
                     <x-filament::input.wrapper>
@@ -26,7 +26,7 @@
                 </label>
                 <x-filament::button type="submit" color="gray">Pilih Periode</x-filament::button>
             </form>
-            <form method="post" action="{{ route('admin.letters.issue') }}" class="grid gap-5"
+            <form method="post" action="{{ route('admin.letters.issue') }}" class="assessment-admin-form"
                 x-data="{ planned: [], category: '', confirmed: false, selectedCategory: '' }"
                 x-on:change="confirmed = false; planned = []"
                 x-on:submit="if (!confirmed && $refs.targets?.selectedOptions.length) { $event.preventDefault(); planned = Array.from($refs.targets.selectedOptions, option => option.text); category = $refs.category.selectedOptions[0].text; confirmed = true; }">
