@@ -83,7 +83,7 @@ class ParticipantPlans
                 ], $chunk);
                 DB::table('participant_plans')->upsert($rows, ['assessment_period_id', 'employee_id'], ['configuration', 'source_policy_id', 'updated_at']);
             }
-            AuditEntry::record('period.participant_configuration_saved', $period, $actor, ['count' => count($ids), 'template_id' => $sourcePolicyId]);
+            AuditEntry::record('period.participant_configuration_saved', $period, $actor, ['count' => count($ids), 'template_id' => $sourcePolicyId, 'policy' => json_encode($configuration, JSON_THROW_ON_ERROR)]);
 
             return count($ids);
         }, 3);
@@ -119,6 +119,7 @@ class ParticipantPlans
                 'weight' => $item['weight'],
                 'minimum' => $item['minimum'],
                 'instrument_version_id' => $item['instrument_version_id'] ?? null,
+                ...array_intersect_key($item, array_flip(['anonymous', 'anonymity_threshold'])),
             ];
         }
 

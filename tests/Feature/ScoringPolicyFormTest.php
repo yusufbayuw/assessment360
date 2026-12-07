@@ -22,35 +22,30 @@ class ScoringPolicyFormTest extends TestCase
     {
         $this->login();
         $rows = $this->rows();
+        $rows[0]['anonymity_threshold'] = 1;
         $data = ['name' => 'Template QA', 'missing_policy' => 'strict', 'categories' => $rows];
         $page = Livewire::test(ManageScoringPolicies::class)
             ->callAction('create', data: $data)
             ->assertHasActionErrors(['categories'])
             ->assertActionMounted('create');
-        $this->assertStringContainsString('Bobot penilaian diri harus 0%', $page->instance()->getErrorBag()->first('mountedActions.0.data.categories'));
         $this->assertDatabaseCount('scoring_policies', 0);
 
+        $rows[0]['anonymity_threshold'] = 2;
         $rows[2]['weight'] = 0;
-        $rows[2]['minimum'] = 1;
         $page->fillForm(array_replace($data, ['categories' => $rows]))->callMountedAction()
             ->assertHasActionErrors(['categories']);
         $this->assertStringContainsString('Total bobot kategori harus 100', $page->instance()->getErrorBag()->first('mountedActions.0.data.categories'));
         $this->assertDatabaseCount('scoring_policies', 0);
 
-        $rows[0]['weight'] = 50;
-        $rows[1]['weight'] = 50;
-        $rows[0]['minimum'] = 2;
-        $page->fillForm(array_replace($data, ['categories' => $rows]))->callMountedAction()
-            ->assertHasActionErrors(['categories']);
-        $this->assertStringContainsString('minimal tiga penilai berbeda', $page->instance()->getErrorBag()->first('mountedActions.0.data.categories'));
-        $this->assertDatabaseCount('scoring_policies', 0);
-
-        $rows[0]['minimum'] = 3;
+        $rows[2]['weight'] = 10;
+        $rows[0]['minimum'] = 1;
+        $rows[1]['minimum'] = 2;
         $page->fillForm(array_replace($data, ['categories' => $rows]))->callMountedAction()->assertHasNoActionErrors();
         $policy = ScoringPolicy::where('name', 'Template QA')->firstOrFail();
         $snapshot = ScoringConfiguration::snapshot($policy);
-        $this->assertSame(0.0, $snapshot['categories'][$rows[2]['reviewer_category_id']]['weight']);
+        $this->assertSame(10.0, $snapshot['categories'][$rows[2]['reviewer_category_id']]['weight']);
         $this->assertSame(1, $snapshot['categories'][$rows[2]['reviewer_category_id']]['minimum']);
+        $this->assertSame(2, $snapshot['categories'][$rows[0]['reviewer_category_id']]['anonymity_threshold']);
         $this->assertDatabaseCount('scoring_policies', 1);
     }
 
@@ -98,9 +93,9 @@ class ScoringPolicyFormTest extends TestCase
         $self = ReviewerCategory::factory()->create(['name' => 'Penilaian Diri QA', 'is_self' => true]);
 
         return [
-            ['reviewer_category_id' => $manager->id, 'weight' => 45, 'minimum' => 3],
-            ['reviewer_category_id' => $peer->id, 'weight' => 45, 'minimum' => 3],
-            ['reviewer_category_id' => $self->id, 'weight' => 10, 'minimum' => 3],
+            ['reviewer_category_id' => $manager->id, 'weight' => 45, 'minimum' => 3, 'anonymous' => true, 'anonymity_threshold' => 3],
+            ['reviewer_category_id' => $peer->id, 'weight' => 45, 'minimum' => 3, 'anonymous' => true, 'anonymity_threshold' => 3],
+            ['reviewer_category_id' => $self->id, 'weight' => 10, 'minimum' => 1, 'anonymous' => false, 'anonymity_threshold' => null],
         ];
     }
 }

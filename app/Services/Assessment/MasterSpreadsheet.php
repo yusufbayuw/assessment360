@@ -29,7 +29,7 @@ class MasterSpreadsheet
             'employee_number' => 'nomor_pegawai', 'full_name' => 'nama_lengkap', 'organizational_unit_id' => 'kode_unit',
             'position_id' => 'kode_jabatan', 'supervisor_id' => 'nomor_atasan', 'employment_status' => 'status_kepegawaian', 'active' => 'aktif',
         ]],
-        'categories' => [ReviewerCategory::class, 'code', ['code' => 'kode', 'name' => 'nama', 'is_self' => 'penilaian_diri', 'active' => 'aktif']],
+        'categories' => [ReviewerCategory::class, 'code', ['code' => 'kode', 'name' => 'nama', 'is_self' => 'penilaian_diri', 'active' => 'aktif', 'default_weight' => 'bobot_default', 'default_minimum' => 'minimum_penilai_default', 'anonymous' => 'anonim_default', 'anonymity_threshold' => 'ambang_anonimitas_default']],
     ];
 
     public function model(string $type): string
@@ -47,6 +47,7 @@ class MasterSpreadsheet
         return match ($type) {
             'positions' => ['kode_induk', 'tingkat'],
             'employees' => ['nomor_atasan'],
+            'categories' => ['bobot_default', 'minimum_penilai_default', 'anonim_default', 'ambang_anonimitas_default'],
             default => [],
         };
     }
@@ -116,7 +117,7 @@ class MasterSpreadsheet
                     'supervisor_id' => $record->supervisor?->employee_number,
                     'parent_id' => $record->parent?->code,
                     'level' => $record instanceof Position ? $record->hierarchyDepth() : $record->getAttribute($field),
-                    'active', 'is_self' => $record->getAttribute($field) ? 'Ya' : 'Tidak',
+                    'active', 'is_self', 'anonymous' => $record->getAttribute($field) ? 'Ya' : 'Tidak',
                     default => $record->getAttribute($field),
                 };
             }, array_keys($columns));
@@ -146,6 +147,9 @@ class MasterSpreadsheet
             $current = $existingRecords->get($row[$columns[$key]]);
             foreach ($columns as $field => $header) {
                 $value = $row[$header] ?? '';
+                if ($type === 'categories' && in_array($header, $this->optionalHeaders($type), true) && $value === '') {
+                    continue;
+                }
                 switch ($field) {
                     case 'organizational_unit_id':
                     case 'position_id':
@@ -169,7 +173,15 @@ class MasterSpreadsheet
                         continue 2;
                     case 'active':
                     case 'is_self':
+                    case 'anonymous':
                         $value = $this->boolean($value, $number, $header);
+                        break;
+                    case 'default_weight':
+                    case 'default_minimum':
+                    case 'anonymity_threshold':
+                        $rules = $field === 'default_weight' ? ['numeric', 'between:0,100']
+                            : ['integer', $field === 'default_minimum' ? 'between:1,1000' : 'between:2,1000'];
+                        $this->require(Validator::make([$header => $value], [$header => $rules])->passes(), $number, "Nilai {$header} tidak valid.");
                         break;
                     default:
                         $rules = match ($field) {
@@ -182,6 +194,23 @@ class MasterSpreadsheet
                         $this->require(Validator::make([$header => $value], [$header => $rules])->passes(), $number, "Nilai {$header} tidak valid.");
                 }
                 $attributes[$field] = $value;
+            }
+            if ($type === 'categories') {
+                $category = $current === null ? new ReviewerCategory : clone $current;
+                // When converting an old self category, reset to conservative defaults unless explicitly chosen.
+                if ($category->is_self && ! $attributes['is_self']) {
+                    $category->fill(['anonymous' => true, 'default_minimum' => CategoryPrivacy::DEFAULT_THRESHOLD, 'anonymity_threshold' => CategoryPrivacy::DEFAULT_THRESHOLD]);
+                }
+                $category->fill($attributes);
+                if ($category->anonymous && $category->anonymity_threshold === null && ! isset($attributes['anonymity_threshold'])) {
+                    $category->anonymity_threshold = CategoryPrivacy::DEFAULT_THRESHOLD;
+                }
+                try {
+                    $category->validatePolicyDefaults();
+                } catch (ValidationException $error) {
+                    $this->require(false, $number, $error->validator->errors()->first());
+                }
+                $attributes = [...$attributes, ...$category->only(['default_weight', 'default_minimum', 'anonymous', 'anonymity_threshold'])];
             }
             $code = $attributes[$key];
             $normalizedCode = mb_strtolower($code);

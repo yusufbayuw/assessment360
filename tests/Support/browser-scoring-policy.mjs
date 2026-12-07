@@ -48,17 +48,35 @@ try {
         form: element.closest('.fi-modal-content').clientWidth,
     }));
     assert.ok(width.repeater / width.form > .85, 'Repeater must span full modal width: ' + JSON.stringify(width));
-    await chooseCategory(items.first(), 'QA Rekan Kerja');
-    await items.first().locator('input[id$=".weight"]').fill('90');
+    await chooseCategory(items.first(), 'QA Rekan Konfigurabel');
+    await page.waitForFunction(() => document.querySelector('.fi-modal-open .fi-fo-repeater-item input[id$=".anonymity_threshold"]')?.value === '2');
+    assert.equal(await items.first().locator('input[id$=".weight"]').inputValue(), '45');
+    assert.equal(await items.first().locator('input[id$=".minimum"]').inputValue(), '1');
+    await items.first().getByText('Minimum efektif: 2.', { exact: false }).waitFor();
+    await items.first().getByText('dua penilai dapat lebih mudah saling menyimpulkan skor', { exact: false }).waitFor();
     await modal.getByRole('button', { name: 'Tambah kategori penilai', exact: true }).click();
     await items.nth(1).waitFor({ state: 'visible' });
-    await chooseCategory(items.nth(1), 'QA Penilaian Diri');
+    await chooseCategory(items.nth(1), 'QA Atasan Konfigurabel');
+    await items.nth(1).getByText('Tidak anonim: skor kelompok kecil', { exact: false }).waitFor();
+    assert.equal(await items.nth(1).locator('input[id$=".weight"]').inputValue(), '45');
+    assert.equal(await items.nth(1).locator('input[id$=".minimum"]').inputValue(), '1');
+    await modal.getByRole('button', { name: 'Tambah kategori penilai', exact: true }).click();
+    await items.nth(2).waitFor({ state: 'visible' });
+    await chooseCategory(items.nth(2), 'QA Penilaian Diri');
     await page.waitForFunction(() => {
         const rows = document.querySelectorAll('.fi-modal-open .fi-fo-repeater-item');
-        return rows.length >= 2 && rows[1].querySelector('input[id$=".weight"]')?.value === '0'
-            && rows[1].querySelector('input[id$=".minimum"]')?.value === '1';
+        return rows.length >= 3 && rows[2].querySelector('input[id$=".weight"]')?.value === '10'
+            && rows[2].querySelector('input[id$=".minimum"]')?.value === '1';
     });
-    await modal.getByText('Total bobot: 90% / 100%', { exact: false }).waitFor({ state: 'visible' });
+    await modal.getByText('Total bobot: 100% / 100%', { exact: false }).waitFor({ state: 'visible' });
+    // Prove that template-level overrides can change the copied minimum and threshold independently.
+    await items.first().locator('input[id$=".minimum"]').fill('3');
+    await items.first().locator('input[id$=".anonymity_threshold"]').fill('4');
+    await items.first().locator('input[id$=".weight"]').click();
+    await items.first().getByText('Minimum efektif: 4.', { exact: false }).waitFor();
+    await items.first().locator('input[id$=".weight"]').fill('40');
+    await items.first().locator('input[id$=".minimum"]').click();
+    await modal.getByText('Total bobot: 95% / 100%', { exact: false }).waitFor({ state: 'visible' });
     await modal.locator('button[type=submit]').first().click();
     await modal.getByText('Total bobot kategori harus 100.', { exact: true }).waitFor({ state: 'visible' });
     await page.screenshot({ path: path.join(screenshots, 'scoring-policy-invalid-desktop.png') });
@@ -66,14 +84,14 @@ try {
     await modal.getByText('Total bobot kategori harus 100.', { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(screenshots, 'scoring-policy-invalid-mobile.png') });
     assert.ok(await modal.evaluate(element => element.scrollWidth <= innerWidth + 2), 'Mobile modal overflow');
-    await items.first().locator('input[id$=".weight"]').fill('100');
+    await items.first().locator('input[id$=".weight"]').fill('45');
     await items.first().locator('input[id$=".minimum"]').click();
     await modal.getByText('Total bobot: 100% / 100%', { exact: false }).waitFor({ state: 'visible' });
     await modal.locator('button[type=submit]').first().click();
     await modal.waitFor({ state: 'hidden' });
     await page.getByRole('row').filter({ hasText: 'QA Template Validasi Browser' }).waitFor({ state: 'visible' });
     assert.deepEqual(errors, []);
-    console.log('PASS scoring policy modal: full-width repeater, automatic self values, visible validation, mobile correction and save');
+    console.log('PASS configurable scoring: copied defaults, weighted self, threshold override, visible validation and mobile save');
 } catch (error) {
     await page.screenshot({ path: path.join(screenshots, 'scoring-policy-qa-failure.png') }).catch(() => {});
     console.log('Modal QA state:', await page.locator('.fi-modal-window:visible').evaluateAll(nodes => nodes.map(node => ({ heading: node.querySelector('.fi-modal-heading')?.textContent?.trim(), inputIds: [...node.querySelectorAll('input')].map(input => input.id) }))));

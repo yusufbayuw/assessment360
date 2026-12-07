@@ -37,6 +37,7 @@
             @csrf
             <input type="hidden" name="revision" value="{{ $assignment->revision }}">
             <h2>Konfirmasi pengiriman</h2>
+            @include('reviewer.privacy-notice')
             <label class="portal-option"><input type="checkbox" name="confirm" value="1" required> Jawaban sudah saya tinjau. Jawaban akan terkunci setelah dikirim.</label>
             <button class="button button-primary" type="submit">Kirim Penilaian @svg('heroicon-o-paper-airplane', 'portal-icon')</button>
         </form>

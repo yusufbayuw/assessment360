@@ -115,7 +115,9 @@ class ReportCatalog
         $report = $result->report;
         $groups = [['label' => 'Agregat', ...$report['overall']]];
         foreach ($report['categories'] as $category) {
-            $groups[] = ['label' => $category['name'].($category['attributable_self'] ? ' (penilaian diri)' : ''), ...$category];
+            $suffix = $category['attributable_self'] ? (array_key_exists('anonymous', $category) ? ' (penilaian diri, tidak anonim)' : ' (penilaian diri)')
+                : (array_key_exists('anonymous', $category) ? ($category['anonymous'] ? ' (anonim, ambang '.$category['anonymity_threshold'].')' : ' (tidak anonim)') : '');
+            $groups[] = ['label' => $category['name'].$suffix, ...$category];
         }
         foreach ($groups as $group) {
             $name = $group['label'];

@@ -37,11 +37,21 @@ class PrivacyAggregation
             unset($settings['instrument_version_id']);
             $category = $version === null ? $this->status(ResultStatus::Missing) : $this->category($period, $employee, $id, $version, $settings, $configuration['missing_policy']);
             $release[$id] = ['name' => $settings['name'], 'attributable_self' => $settings['is_self'], ...$category];
-            $comparison['categories'][$id] = [...$settings, 'checksum' => $version?->checksum];
+            if (array_key_exists('anonymous', $settings)) {
+                $release[$id]['anonymous'] = CategoryPrivacy::anonymous($settings);
+                $release[$id]['anonymity_threshold'] = CategoryPrivacy::threshold($settings);
+                $release[$id]['minimum'] = $settings['minimum'];
+                $release[$id]['weight'] = $settings['weight'];
+            }
+            $comparable = $settings;
+            // Explicit policies equivalent to the old policy keep its historical comparison key.
+            if (($settings['is_self'] && $settings['weight'] == 0)
+                || (CategoryPrivacy::anonymous($settings) && CategoryPrivacy::threshold($settings) === CategoryPrivacy::DEFAULT_THRESHOLD && $settings['minimum'] >= CategoryPrivacy::DEFAULT_THRESHOLD)) {
+                unset($comparable['anonymous'], $comparable['anonymity_threshold']);
+            }
+            $comparison['categories'][$id] = [...$comparable, 'checksum' => $version?->checksum];
             if ($settings['is_self']) {
                 $self = $category;
-
-                continue;
             }
             if ($settings['weight'] > 0) {
                 if ($category['status'] === ResultStatus::Valid->value) {
@@ -73,7 +83,7 @@ class PrivacyAggregation
 
     private function category(AssessmentPeriod $period, PeriodEmployee $employee, int $categoryId, InstrumentVersion $version, array $settings, string $missingPolicy): array
     {
-        $minimum = $settings['is_self'] ? 1 : max(3, $settings['minimum']);
+        $minimum = CategoryPrivacy::effectiveMinimum($settings);
         $group = AssessmentResponse::where('assessment_period_id', $period->id)->where('period_employee_id', $employee->id)->where('reviewer_category_id', $categoryId);
         $submitted = (clone $group)->count();
         if ($submitted < $minimum) {

@@ -441,7 +441,7 @@ Do not export individual anonymous responses.
 Use configurable minimum response thresholds.
 
 Default minimum for anonymous category reporting:
-three distinct valid reviewers.
+three distinct valid reviewers. The anonymous threshold may be configured from 2 to 1000 with an explicit warning at 2; nonanonymous categories may use a minimum of 1. Minimum responses and privacy threshold are independent; the effective minimum is their maximum. Defaults are copied from master categories, can be overridden in templates and participant plans, and are frozen when scheduling. Self-assessment is attributable with minimum 1 and configurable weight. All weights sum to 100%.
 
 Suppress results below the privacy threshold.
 
