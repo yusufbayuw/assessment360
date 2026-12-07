@@ -24,7 +24,8 @@ page.on('response', response => {
     if (response.status() >= 500) errors.push('HTTP ' + response.status() + ' ' + new URL(response.url()).pathname);
 });
 
-const base = 'http://127.0.0.1:8765';
+const base = process.env.APP_URL ?? 'http://127.0.0.1:8765';
+assert.match(base, /^http:\/\/127\.0\.0\.1:[0-9]+$/, 'Browser QA must use an isolated loopback server');
 const button = name => page.getByRole('button', { name, exact: true });
 const builder = id => base + '/admin/instrument-versions/builder/' + id;
 const layout = page.locator('.assessment-builder-layout');
@@ -388,10 +389,36 @@ try {
         if (response.status() >= 500) errors.push('HTTP ' + response.status() + ' ' + new URL(response.url()).pathname);
     });
     try {
-        await reviewer.goto(base + '/', { waitUntil: 'networkidle' });
-        await reviewer.locator('#username').fill(fixture.portalAccount.username);
-        await reviewer.locator('#password').fill(fixture.portalAccount.password);
-        await reviewer.locator('button[type=submit]').click();
+        const loginPage = await reviewer.goto(base + '/', { waitUntil: 'networkidle' });
+        assert.equal(await loginPage.headerValue('referrer-policy'), 'no-referrer');
+        await reviewer.locator('.portal-brand img').evaluate(image => image.decode());
+        const username = reviewer.locator('#username');
+        const password = reviewer.locator('#password');
+        const loginButton = reviewer.getByRole('button', { name: 'Masuk', exact: true });
+        const validation = reviewer.locator('.portal-error');
+
+        async function submitReviewerLogin(name, secret) {
+            await username.fill(name);
+            await password.fill(secret);
+            const [posted] = await Promise.all([
+                reviewer.waitForResponse(response => response.url() === base + '/masuk' && response.request().method() === 'POST'),
+                loginButton.click(),
+            ]);
+            assert.equal(posted.status(), 302);
+            assert.equal(new URL(await posted.headerValue('location'), base).pathname, '/');
+            assert.equal(await posted.request().headerValue('referer'), null);
+        }
+
+        await submitReviewerLogin(fixture.portalAccount.username, 'Sandi sintetis salah');
+        await validation.filter({ hasText: 'Nama pengguna atau kata sandi tidak dapat digunakan.' }).waitFor();
+        assert.equal(await username.inputValue(), '');
+        assert.equal(await password.inputValue(), '');
+        await submitReviewerLogin('format-salah', 'Sandi sintetis salah');
+        await reviewer.locator('#username[aria-invalid=true]').waitFor();
+        await validation.waitFor();
+        assert.equal(await username.inputValue(), '');
+        assert.equal(await password.inputValue(), '');
+        await submitReviewerLogin(fixture.portalAccount.username, fixture.portalAccount.password);
         await reviewer.getByRole('link', { name: 'Mulai Penilaian' }).click();
         const form = reviewer.locator('[data-autosave]');
         await form.waitFor({ state: 'visible' });
@@ -406,6 +433,33 @@ try {
         assert.equal(await slider.getAttribute('name'), null);
         assert.equal(await progress.innerText(), '0');
         assert.equal(await form.locator('[data-number-status]').innerText(), 'Belum dijawab');
+
+        const assignmentUrl = reviewer.url();
+        const unsavedAnswer = 'QA draf sebelum autosave';
+        const autosaveRequests = [];
+        const recordAutosave = request => {
+            if (request.url() === assignmentUrl + '/draf' && request.method() === 'POST') autosaveRequests.push(request);
+        };
+        reviewer.on('request', recordAutosave);
+        const [failedReview] = await Promise.all([
+            reviewer.waitForResponse(response => response.url() === assignmentUrl + '/tinjau' && response.request().method() === 'POST'),
+            form.evaluate((element, value) => {
+                const answer = element.elements.namedItem('answers[q_long]');
+                answer.value = value;
+                answer.dispatchEvent(new Event('input', { bubbles: true }));
+                element.requestSubmit(element.querySelector('button[type=submit]'));
+            }, unsavedAnswer),
+        ]);
+        assert.equal(failedReview.status(), 302);
+        assert.equal(new URL(await failedReview.headerValue('location'), base).href, assignmentUrl);
+        assert.equal(await failedReview.request().headerValue('referer'), null);
+        await validation.filter({ hasText: 'Jawaban wajib diisi.' }).waitFor();
+        assert.equal(await revision.inputValue(), '1');
+        assert.equal(await form.locator('textarea[name="answers[q_long]"]').inputValue(), unsavedAnswer);
+        assert.equal(await progress.innerText(), '1');
+        reviewer.off('request', recordAutosave);
+        assert.equal(autosaveRequests.length, 0);
+        console.log('PASS invalid credentials, invalid username format, successful login and incomplete review before autosave');
 
         async function expectSaved(action, predicate) {
             const response = reviewer.waitForResponse(res => {
@@ -425,7 +479,7 @@ try {
             await slider.press('Home');
         }, payload => payload.answers.q_numeric === '0');
         assert.equal(await numeric.inputValue(), '0');
-        assert.equal(await progress.innerText(), '1');
+        assert.equal(await progress.innerText(), '2');
 
         const priorRevision = await revision.inputValue();
         await numeric.fill('101');

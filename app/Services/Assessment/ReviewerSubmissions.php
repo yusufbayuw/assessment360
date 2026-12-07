@@ -17,18 +17,39 @@ class ReviewerSubmissions
 
     public function saveDraft(ReviewerAccount $reviewer, int $assignmentId, int $revision, #[\SensitiveParameter] array $answers, bool $review = false): int
     {
-        return DB::transaction(function () use ($reviewer, $assignmentId, $revision, $answers, $review): int {
+        $result = DB::transaction(function () use ($reviewer, $assignmentId, $revision, $answers, $review): int|ValidationException {
             $assignment = $this->lockWritableAssignment($reviewer, $assignmentId, $revision);
-            $normalized = $this->validation->normalize($assignment->version->definition, $answers, $review);
+            $definition = $assignment->version->definition;
+            $reviewError = null;
+            try {
+                $normalized = $this->validation->normalize($definition, $answers, $review);
+            } catch (ValidationException $exception) {
+                if (! $review) {
+                    throw $exception;
+                }
+
+                try {
+                    $normalized = $this->validation->normalize($definition, $answers, false);
+                } catch (ValidationException) {
+                    throw $exception;
+                }
+                $reviewError = $exception;
+            }
             $assignment->draft()->updateOrCreate([], ['answers' => $normalized]);
             $assignment->forceFill([
                 'status' => AssignmentStatus::Draft,
                 'revision' => $revision + 1,
-                'reviewed_revision' => $review ? $revision + 1 : null,
+                'reviewed_revision' => $review && $reviewError === null ? $revision + 1 : null,
             ])->save();
 
-            return $assignment->revision;
+            return $reviewError ?? $assignment->revision;
         }, 3);
+
+        if ($result instanceof ValidationException) {
+            throw $result;
+        }
+
+        return $result;
     }
 
     public function submit(ReviewerAccount $reviewer, int $assignmentId, int $revision): void

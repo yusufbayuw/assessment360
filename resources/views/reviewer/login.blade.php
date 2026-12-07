@@ -11,7 +11,7 @@
                 @csrf
                 <div class="portal-field">
                     <label for="username">Nama pengguna</label>
-                    <input id="username" name="username" type="text" value="{{ old('username') }}" placeholder="RV-XXXXXXXX" maxlength="16" autocomplete="username" autocapitalize="characters" spellcheck="false" required @error('username') aria-invalid="true" @enderror>
+                    <input id="username" name="username" type="text" placeholder="RV-XXXXXXXX" maxlength="16" autocomplete="username" autocapitalize="characters" spellcheck="false" required @error('username') aria-invalid="true" @enderror>
                 </div>
                 <div class="portal-field">
                     <label for="password">Kata sandi</label>
