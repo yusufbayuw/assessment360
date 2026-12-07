@@ -4,7 +4,7 @@ Assessment360 provides operational pseudonymity. The privacy guarantee concerns 
 
 ## Surfaces
 
-- Authorized Super Administrators and HR see recipient mapping for account issuance and follow-up. Credentials and recipient metadata use separate tables. Neither role has a supported administrative interface for retrieving individual submitted responses. Credential rotation and recipient access require trusted operators; never use reset credentials to impersonate reviewers.
+- Authorized Super Administrators and HR see recipient mapping for account issuance and follow-up. Credentials and recipient metadata use separate tables. Neither role has a supported administrative interface for retrieving individual submitted responses. Credential rotation, recoverable encrypted credential copies and recipient access require trusted operators. Authorized SDM and Super Administrators can reprint existing active passwords; they must never use credentials to impersonate reviewers or inspect their drafts. This expands the trust placed in those roles and does not guarantee anonymity from a malicious credential administrator.
 - Completion monitoring shows pseudonymous assignments and progress. It reads the tracking table and uses the same data for monitoring exports.
 - A reviewer sees only their own active assignments and drafts. Submission removes the draft and keeps the encrypted response in the fixed employee/category/version cohort. The response row contains neither an assignment key nor a reviewer key or ordinary timestamp.
 - Administrative result views, charts, and exports use the published snapshots. They offer no inspection of an individual response or reviewer score. Free text is encrypted and omitted from dashboards, exports, and administrative reports.

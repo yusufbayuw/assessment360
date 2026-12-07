@@ -63,7 +63,7 @@ class ReviewerAccountResource extends Resource
                     ->url(fn (ReviewerAccount $record): string => MapReviewers::getUrl(['period' => $record->assessment_period_id, 'reviewer' => $record->id])),
                 ActionGroup::make([
                     Action::make('print')->label('Cetak Ulang')->authorize('print')
-                        ->url(fn (ReviewerAccount $record): string => route('admin.letters.print', $record)),
+                        ->url(fn (ReviewerAccount $record): string => IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$record->id]])),
                     Action::make('reset')->label('Atur Ulang Kata Sandi')->authorize('update')
                         ->visible(fn (ReviewerAccount $record): bool => $record->usable())
                         ->url(fn (ReviewerAccount $record): string => IssueReviewerAccounts::getUrl(['account' => $record->id])),

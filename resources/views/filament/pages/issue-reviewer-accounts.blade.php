@@ -12,19 +12,22 @@
                 <input type="hidden" name="operation" value="{{ $operation }}">
                 <input type="hidden" name="request_id" value="{{ $requestId }}">
                 <div class="assessment-admin-prose">
-                    <p class="font-semibold">{{ $operation === 'reset' ? 'Konfirmasi Reset Kata Sandi Massal' : 'Cetak Ulang Surat Massal' }}</p>
+                    <p class="font-semibold">{{ $operation === 'reset' ? 'Konfirmasi Reset Kata Sandi Massal' : ($batch->count() === 1 ? 'Cetak Ulang Surat Rahasia' : 'Cetak Ulang Surat Massal') }}</p>
                     <p>Periode: {{ $batch->first()->period->name }} · {{ $batch->count() }} akun dipilih.</p>
                     <ul class="grid gap-2 sm:grid-cols-2">
                         @foreach($batch as $selected)
                             <li class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                                 <input type="hidden" name="account_ids[]" value="{{ $selected->id }}">
                                 <span>{{ $selected->username }}</span>
+                                @if($operation === 'print')
+                                    <span class="block text-sm text-gray-500">{{ ($availableCredentials[$selected->id] ?? false) ? 'Salinan kredensial tersedia' : 'Kata sandi tidak tersedia atau akun tidak aktif' }}</span>
+                                @endif
                             </li>
                         @endforeach
                     </ul>
                 </div>
                 @if($operation === 'reset')
-                    <x-filament::callout color="warning" heading="Perubahan kredensial" description="Seluruh kata sandi lama dan sesi aktif akun yang dipilih akan dinonaktifkan. Unduhan hanya tersedia saat reset; simpan secara rahasia." />
+                    <x-filament::callout color="warning" heading="Perubahan kredensial" description="Seluruh kata sandi lama dan sesi aktif akun yang dipilih akan dinonaktifkan. Simpan surat baru secara rahasia. Cetak ulang dapat dilakukan selama akun berlaku." />
                     @include('filament.pages.reviewer-credential-format')
                     <label class="flex items-start gap-3">
                         <x-filament::input.checkbox name="confirmed" value="1" required />
@@ -36,7 +39,11 @@
                     </div>
                 @else
                     <input type="hidden" name="format" value="pdf">
-                    <p>Surat cetak ulang tidak memuat kata sandi dan tidak mengubah kredensial.</p>
+                    <x-filament::callout color="warning" heading="Dokumen rahasia" description="Cetak ulang menyertakan kata sandi aktif jika salinan terenkripsi tersedia. Akun lama memerlukan reset terlebih dahulu. Unduhan dicatat pada log audit dan tidak mengubah kata sandi atau sesi." />
+                    <label class="flex items-start gap-3">
+                        <x-filament::input.checkbox name="confirmed" value="1" required />
+                        <span class="text-sm">Saya berwenang mengunduh kredensial dan akan menyerahkan surat hanya kepada penerima yang bersangkutan.</span>
+                    </label>
                     <div class="assessment-admin-actions">
                         <x-filament::button type="submit" icon="heroicon-o-printer">Unduh Surat PDF</x-filament::button>
                         <x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\ReviewerAccountResource::getUrl()">Batal</x-filament::button>
@@ -142,7 +149,7 @@
                     </x-filament::input.wrapper>
                 </label>
                 @include('filament.pages.reviewer-credential-format')
-                <p class="text-sm text-gray-600 dark:text-gray-400">Kata sandi hanya muncul pada unduhan saat penerbitan atau reset. Excel berisi daftar kredensial, bukan surat bertemplat. Simpan dan bagikan secara rahasia.</p>
+                <p class="text-sm text-gray-600 dark:text-gray-400">Kata sandi tersimpan sebagai hash untuk login dan salinan terenkripsi untuk cetak ulang selama akun berlaku. Excel berisi daftar kredensial, bukan surat bertemplat. Simpan dan bagikan secara rahasia.</p>
                 <div x-show="confirmed" x-cloak class="rounded-lg border border-gray-200 p-4 dark:border-gray-700" aria-live="polite">
                     <p class="font-semibold">Pratinjau Penugasan untuk Setiap Akun Baru</p>
                     <p class="mt-1 text-sm" x-text="category"></p>

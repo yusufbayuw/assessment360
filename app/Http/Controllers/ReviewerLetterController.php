@@ -8,11 +8,13 @@ use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
 use App\Models\DocumentTemplate;
 use App\Models\ReviewerAccount;
+use App\Models\User;
 use App\Services\Assessment\AssignmentLetters;
 use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\CredentialWorkbook;
 use App\Services\Assessment\PdfRenderer;
 use App\Services\Assessment\ReviewerCredentials;
+use App\Services\Assessment\ReviewerLetterSecrets;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -65,7 +67,7 @@ class ReviewerLetterController
                 $mapping->confirm($actor, $period->id, $rows);
             }
 
-            return $this->renderCredentials($entries, $format, $template);
+            return $this->renderCredentials($entries, $format, $actor, 'issue', $template);
         }, 3);
 
         return $this->credentialDownload($document, $format, 'surat-penugasan-rahasia');
@@ -77,7 +79,7 @@ class ReviewerLetterController
         Gate::forUser($actor)->authorize('update', $account);
         $data = $request->validate(['format' => ['nullable', 'in:pdf,xlsx']]);
         $format = $data['format'] ?? 'pdf';
-        $document = DB::transaction(fn (): string => $this->renderCredentials([$credentials->reset($actor, $account)], $format), 3);
+        $document = DB::transaction(fn (): string => $this->renderCredentials([$credentials->reset($actor, $account)], $format, $actor, 'reset'), 3);
 
         return $this->credentialDownload($document, $format, 'surat-penugasan-baru');
     }
@@ -92,7 +94,7 @@ class ReviewerLetterController
             'account_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
             'format' => ['required', 'in:pdf,xlsx'],
             'request_id' => ['required', 'uuid'],
-            'confirmed' => ['exclude_unless:operation,reset', 'required', 'accepted'],
+            'confirmed' => ['required', 'accepted'],
         ]);
         if ($data['operation'] === 'print') {
             if ($data['format'] !== 'pdf') {
@@ -100,28 +102,54 @@ class ReviewerLetterController
             }
             $document = DB::transaction(function () use ($credentials, $actor, $data): string {
                 $accounts = $credentials->batchSelection($actor, $data['account_ids'], 'print');
-                $document = $this->letters->render($accounts->map(fn (ReviewerAccount $account): array => ['account' => $account])->all(), null);
-                foreach ($accounts as $account) {
-                    AuditEntry::record('letter.reprinted', $account, $actor);
+                // Match issuance/reset lock order; do not reprint a stale password during rotation.
+                $period = AssessmentPeriod::lockForUpdate()->findOrFail($accounts->first()->assessment_period_id);
+                $accounts = $credentials->batchSelection($actor, $data['account_ids'], 'print', lock: true);
+                abort_unless($accounts->first()->assessment_period_id === $period->id, 409);
+                $secrets = app(ReviewerLetterSecrets::class);
+                $entries = $accounts->map(function (ReviewerAccount $account) use ($actor, $secrets): array {
+                    $password = $secrets->recover($actor, $account);
+
+                    return [
+                        'account' => $account,
+                        'password' => $password,
+                        'credential_note' => $password !== null ? null : ($secrets->eligible($account)
+                            ? 'Kata sandi lama tidak tersedia. Hubungi SDM untuk pengaturan ulang.'
+                            : 'Akun tidak aktif atau periode telah berakhir.'),
+                    ];
+                })->all();
+                $document = $this->renderCredentials($entries, 'pdf', $actor, 'reprint');
+                foreach ($entries as $entry) {
+                    AuditEntry::record('letter.reprinted', $entry['account'], $actor, ['with_password' => $entry['password'] !== null]);
                 }
 
                 return $document;
             }, 3);
 
-            return $this->pdf->download($document, 'surat-penugasan-cetak-ulang-massal.pdf');
+            return $this->pdf->download($document, count($data['account_ids']) === 1 ? 'surat-penugasan-cetak-ulang.pdf' : 'surat-penugasan-cetak-ulang-massal.pdf');
         }
 
         $document = DB::transaction(fn (): string => $this->renderCredentials(
             $credentials->resetMany($actor, $data['account_ids'], $data['request_id']),
-            $data['format'],
+            $data['format'], $actor, 'batch_reset',
         ), 3);
 
         return $this->credentialDownload($document, $data['format'], 'kredensial-penilai-baru');
     }
 
-    private function renderCredentials(#[\SensitiveParameter] array $entries, string $format, ?DocumentTemplate $template = null): string
+    private function renderCredentials(#[\SensitiveParameter] array $entries, string $format, User $actor, string $source, ?DocumentTemplate $template = null): string
     {
-        return $format === 'xlsx' ? $this->workbook->render($entries) : $this->letters->render($entries, $template);
+        $document = $format === 'xlsx' ? $this->workbook->render($entries) : $this->letters->render($entries, $template);
+        foreach ($entries as $entry) {
+            if (isset($entry['password'])) {
+                AuditEntry::record('letter.credentials_downloaded', $entry['account'], $actor, [
+                    'source' => $source, 'format' => $format,
+                    'credential_version' => $entry['account']->credential_version,
+                ]);
+            }
+        }
+
+        return $document;
     }
 
     private function credentialDownload(#[\SensitiveParameter] string $document, string $format, string $name): StreamedResponse
@@ -134,7 +162,7 @@ class ReviewerLetterController
         $actor = $request->user('web');
         Gate::forUser($actor)->authorize('print', $account);
         $pdf = $this->letters->render([['account' => $account]], null);
-        AuditEntry::record('letter.reprinted', $account, $actor);
+        AuditEntry::record('letter.reprinted', $account, $actor, ['with_password' => false]);
 
         return $this->pdf->download($pdf, 'surat-penugasan-cetak-ulang.pdf');
     }

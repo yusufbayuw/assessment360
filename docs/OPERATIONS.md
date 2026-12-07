@@ -2,7 +2,7 @@
 
 ## Routine work
 
-- Provision one account per actual reviewer. Send passwords only through the confidential letter during issuance or reset and handle downloaded letters as sensitive documents.
+- Provision one account per actual reviewer. Deliver credentials only through confidential issuance, reset or confirmed panel reprint. Treat downloaded credentials as sensitive documents and distribute only to the intended recipient. Preserve the application key securely; never regenerate it on an existing installation. Schedule retention hourly; if an expired copy was purged, a reopened account needs reset before reprinting its password.
 - Use monitoring to follow up before a deadline. View and update only the mappings needed for the assignment. A revoked account cannot start a new session or change its answers.
 - Use imports to preview and confirm data. Templates come from Impor Excel. The service reads the first sheet with a header row, accepts at most 1,000 data rows and 5 MB compressed, and rejects formula-like input that the reader identifies as a formula. For identifiers with leading zeros, use text cells.
 - Request exports in Ekspor dan Unduhan. They are queued and visible only to the requester while access and retention permit. Use XLSX for reports beyond 1,500 rows. PDF files from credential issuance use a separate in-memory download and are not listed with queued reports.

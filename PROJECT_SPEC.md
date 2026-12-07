@@ -271,7 +271,7 @@ Store passwords using secure hashing.
 
 Never persist plaintext passwords.
 
-Display generated passwords only during issuance or reset.
+Display generated passwords during issuance, reset, and an explicitly confirmed confidential reprint by an authorized recipient administrator. A separate authenticated-encrypted copy is bound to account ID, credential version and authentication hash. Never decrypt during ordinary page rendering.
 
 Never expose passwords through logs, audit records,
 ordinary exports, or debugging tools.
@@ -354,22 +354,21 @@ Include:
 - Application URL
 - Assessment period
 - Submission deadline
-- List of assigned employees
+- Optional list of assessed employees (default hidden; portal is authoritative)
 - Instructions
 - Confidentiality notice
 - Signature block
 
 Support configurable document placeholders.
 
-Generate password-containing documents only during
-credential issuance or explicit password reset.
+Generate password-containing documents during issuance, explicit reset or confirmed confidential reprint of a usable account in a scheduled or open period.
 
 Never persist plaintext passwords or permanently
 store password-containing documents.
 
 Securely stream confidential documents.
 
-Ordinary reprints must omit passwords.
+The legacy GET reprint omits passwords. Panel reprints use a confirmed CSRF-protected POST, audited per account. Legacy hash-only accounts require reset to enable credential reprinting. Revocation deletes the encrypted copy and retention purges expired copies.
 
 # 13. REVIEWER PORTAL
 

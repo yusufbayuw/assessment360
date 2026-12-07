@@ -11,6 +11,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -66,6 +67,8 @@ class Settings extends Page
                 Textarea::make('confidentiality_notice')->label('Pemberitahuan Kerahasiaan')->maxLength(3000),
                 TextInput::make('document_prefix')->label('Awalan Nomor Surat')->required()->maxLength(40),
                 TextInput::make('signatory')->label('Penanda Tangan')->maxLength(255),
+                Toggle::make('letter_show_assessed_employees')->label('Tampilkan daftar pegawai yang dinilai pada surat')
+                    ->default(false)->helperText('Default tidak ditampilkan. Penugasan selalu tersedia di portal penilai.')->columnSpanFull(),
             ]),
             Section::make('Akun Penilai')->description('Awalan hanya berlaku untuk penerbitan akun baru. Akun lama dan kata sandinya tetap berlaku.')->columns(2)->schema([
                 TextInput::make('reviewer_username_prefix')->label('Awalan Username')->required()
@@ -92,11 +95,16 @@ class Settings extends Page
         DB::transaction(function () use ($data): void {
             $record = ApplicationSetting::query()->lockForUpdate()->find(1) ?? new ApplicationSetting;
             $previousPrefix = $record->reviewer_username_prefix;
+            $previousList = $record->letter_show_assessed_employees;
             $record->fill($data)->save();
             $context = $previousPrefix !== $record->reviewer_username_prefix ? [
                 'reviewer_username_prefix_before' => $previousPrefix,
                 'reviewer_username_prefix_after' => $record->reviewer_username_prefix,
             ] : [];
+            if ($previousList !== $record->letter_show_assessed_employees) {
+                $context['letter_show_assessed_employees_before'] = $previousList;
+                $context['letter_show_assessed_employees_after'] = $record->letter_show_assessed_employees;
+            }
             AuditEntry::record('settings.updated', $record, Auth::guard('web')->user(), $context);
         }, 3);
         $this->data['reviewer_username_prefix'] = $data['reviewer_username_prefix'];

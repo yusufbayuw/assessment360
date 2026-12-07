@@ -11,6 +11,7 @@ use App\Models\DocumentTemplate;
 use App\Models\Employee;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\ReviewerCredentials;
+use App\Services\Assessment\ReviewerLetterSecrets;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -54,6 +55,9 @@ class IssueReviewerAccounts extends Page
         return [
             'account' => $account,
             'batch' => $batch,
+            'availableCredentials' => $batch !== null && $operation === 'print'
+                ? $batch->mapWithKeys(fn (ReviewerAccount $selected): array => [$selected->id => app(ReviewerLetterSecrets::class)->available(request()->user('web'), $selected)])->all()
+                : [],
             'operation' => $operation,
             'period' => $period,
             'periods' => $periods,

@@ -8,6 +8,7 @@ use App\Models\AuditEntry;
 use App\Models\User;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ReportDelivery;
+use App\Services\Assessment\ReviewerLetterSecrets;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
@@ -40,6 +41,7 @@ Schedule::call(fn () => app(PeriodLifecycle::class)->advanceDuePeriods())
 
 Schedule::call(function (): void {
     app(ReportDelivery::class)->purge();
+    app(ReviewerLetterSecrets::class)->purgeExpired();
     AssessmentDraft::where('updated_at', '<=', now()->subDays(ApplicationSetting::current()->draft_retention_days))
         ->whereIn('assessment_assignment_id', AssessmentAssignment::query()->select('id')->whereHas('period', fn ($query) => $query->whereIn('status', ['finalized', 'published', 'archived'])))->delete();
 })->name('assessment:retention')->hourly()->withoutOverlapping();
