@@ -676,8 +676,8 @@ try {
         await reviewer.locator('#assignment-search').fill('not-a-real-target');
         await reviewer.getByRole('button', { name: 'Terapkan Filter', exact: true }).click();
         await reviewer.getByText('Tidak ada penugasan yang sesuai dengan filter.', { exact: true }).waitFor();
-        await reviewer.locator('#assignment-search').fill('');
-        await reviewer.getByRole('button', { name: 'Terapkan Filter', exact: true }).click();
+        await reviewer.getByRole('link', { name: 'Hapus Filter', exact: true }).click();
+        assert.equal(await reviewer.locator('#assignment-search').inputValue(), '');
         await reviewer.getByRole('link', { name: 'Mulai Penilaian', exact: true }).click();
         const form = reviewer.locator('[data-autosave]');
         await form.waitFor({ state: 'visible' });
@@ -713,6 +713,10 @@ try {
         assert.equal(new URL(await failedReview.headerValue('location'), base).href, assignmentUrl);
         assert.equal(await failedReview.request().headerValue('referer'), null);
         await validation.filter({ hasText: 'Jawaban wajib diisi.' }).waitFor();
+        await form.locator('.has-question-error [data-question-error]').first().waitFor();
+        await reviewer.waitForFunction(() => document.activeElement?.matches('.has-question-error'));
+        await validation.locator('[data-validation-target]').last().click();
+        assert.ok(await reviewer.evaluate(() => document.activeElement?.matches('.has-question-error')));
         assert.equal(await revision.inputValue(), '1');
         assert.equal(await form.locator('textarea[name="answers[q_long]"]').inputValue(), unsavedAnswer);
         assert.equal(await progress.innerText(), '1');
@@ -771,6 +775,7 @@ try {
         await reviewer.reload({ waitUntil: 'networkidle' });
         assert.equal(await numeric.inputValue(), '72.5');
         assert.equal(await progress.innerText(), '7');
+        assert.equal(await form.locator('[data-required-answered]').innerText(), String(await form.locator('[data-required="true"]').count()));
         assert.equal(await form.locator('[data-choice-count]').innerText(), '2 pilihan dipilih');
         assert.ok(await form.locator('input[name="answers[q_likert]"][value="opsi_5"]').isChecked());
         assert.ok(await form.locator('input[name="answers[q_single]"][value="high"]').isChecked());

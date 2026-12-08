@@ -199,7 +199,9 @@ class ReviewerWorkflowTest extends TestCase
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
 
         $this->withCookie(config('session.cookie'), $response->getCookie(config('session.cookie'))->getValue());
-        $this->get($formUrl)->assertOk()->assertSee('Jawaban wajib diisi.')->assertSee($comment);
+        $this->get($formUrl)->assertOk()->assertSee('1 jawaban perlu diperiksa')->assertSee('Jawaban wajib diisi.')
+            ->assertSee('href="#question-helps"', false)->assertSee('id="question-helps"', false)
+            ->assertSee('answer-helps-field-error')->assertSee($comment);
         $draft = $assignment->draft()->firstOrFail();
         $this->assertSame(['comment' => $comment], $draft->answers);
         $this->assertStringNotContainsString($comment, $draft->getRawOriginal('answers'));
@@ -341,6 +343,37 @@ class ReviewerWorkflowTest extends TestCase
         ApplicationSetting::create(['enabled_modules' => ['master']]);
         $this->get('/')->assertNotFound();
         $this->postJson(route('reviewer.autosave', $assignment), ['revision' => 0])->assertNotFound();
+    }
+
+    public function test_reviewer_error_pages_are_localized_and_status_codes_preserved(): void
+    {
+        $scenario = $this->openScenario();
+        $issued = $this->issue($scenario)[0];
+        $this->assign($scenario, [$issued]);
+        $assignment = $issued['account']->assignments()->firstOrFail();
+        $this->actingAs($issued['account'], 'reviewer')->withSession([ReviewerSession::CREDENTIAL_VERSION => 1]);
+        $this->get(route('reviewer.assignment', 999999))->assertNotFound()
+            ->assertSee('Halaman tidak ditemukan')->assertSee('Kembali ke portal penilai')->assertDontSee('Not Found');
+        $scenario->period->forceFill(['starts_at' => now()->addMinute()])->save();
+        $this->get(route('reviewer.assignment', $assignment))->assertStatus(423)
+            ->assertSee('Pengisian belum tersedia')->assertSee('Kembali ke portal penilai')->assertDontSee('Oops!');
+        $this->postJson(route('reviewer.autosave', $assignment), ['revision' => 0])->assertStatus(423)->assertJsonStructure(['message']);
+        Auth::guard('reviewer')->user()->unsetRelation('period');
+        $this->get(route('reviewer.home'))->assertOk()->assertSee('Pengisian tidak tersedia');
+    }
+
+    public function test_reviewer_rate_limit_has_recovery_and_retry_after_without_credentials(): void
+    {
+        $issued = $this->issue($this->openScenario())[0];
+        $data = ['username' => $issued['account']->username, 'password' => 'Demo salah untuk pengujian'];
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('reviewer.login'), $data)->assertRedirect(route('reviewer.home'));
+        }
+        $response = $this->post(route('reviewer.login'), $data)->assertStatus(429)
+            ->assertSee('Terlalu banyak percobaan')->assertSee('Coba kembali setelah')
+            ->assertSee('Kembali ke portal penilai')->assertDontSee($data['username'])->assertDontSee($data['password']);
+        $this->assertGreaterThan(0, (int) $response->headers->get('Retry-After'));
+        $this->postJson(route('reviewer.login'), $data)->assertStatus(429)->assertJsonStructure(['message']);
     }
 
     private function openScenario(): AssessmentScenario

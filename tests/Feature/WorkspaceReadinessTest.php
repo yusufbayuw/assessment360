@@ -150,12 +150,12 @@ class WorkspaceReadinessTest extends TestCase
         $next = $account->assignments()->whereKeyNot($first->id)->firstOrFail();
         $this->post(route('reviewer.login'), ['username' => $account->username, 'password' => $entry['password']])->assertRedirect(route('reviewer.home'));
         $this->get(route('reviewer.home'))->assertOk()->assertSee($account->effectiveDeadline()->timezone('Asia/Jakarta')->toIso8601String())->assertSee('Mulai Penugasan Berikutnya');
-        $this->get(route('reviewer.home', ['q' => 'not-a-target']))->assertOk()->assertSee('Tidak ada penugasan yang sesuai dengan filter')->assertSee('0</strong> dari 2 selesai', false);
+        $this->get(route('reviewer.home', ['q' => 'not-a-target']))->assertOk()->assertSee('Tidak ada penugasan yang sesuai dengan filter')->assertSee('0/2</strong>', false);
         $this->get(route('reviewer.assignment', $first))->assertOk()->assertSee($account->effectiveDeadline()->timezone('Asia/Jakarta')->toIso8601String());
         app(ReviewerSubmissions::class)->saveDraft($account, $first->id, 0, ['helps' => 4], review: true);
         app(ReviewerSubmissions::class)->submit($account, $first->id, 1);
         $this->get(route('reviewer.assignment', $first))->assertOk()->assertSee('Lanjut ke Penugasan Berikutnya')->assertSee(route('reviewer.assignment', $next));
-        $this->get(route('reviewer.home', ['status' => 'completed']))->assertOk()->assertSee('1 dari 2 penugasan')->assertSee('1</strong> dari 2 selesai', false);
+        $this->get(route('reviewer.home', ['status' => 'completed']))->assertOk()->assertSee('1 dari 2 penugasan')->assertSee('1/2</strong>', false);
         $this->assertSame(2, AssessmentAssignment::count());
     }
 

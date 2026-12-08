@@ -65,7 +65,8 @@ class ReviewerPortalController
         $ipKey = 'reviewer:ip:'.hash('sha256', (string) $request->ip());
         $credentialKey = 'reviewer:account:'.hash('sha256', $username.'|'.$request->ip());
         if (RateLimiter::tooManyAttempts($ipKey, 30) || RateLimiter::tooManyAttempts($credentialKey, 5)) {
-            return redirect()->route('reviewer.home')->withErrors(['username' => 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.'])->setStatusCode(429);
+            $seconds = max(RateLimiter::availableIn($ipKey), RateLimiter::availableIn($credentialKey), 1);
+            abort(429, 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.', ['Retry-After' => (string) $seconds]);
         }
         RateLimiter::hit($ipKey, 60);
         RateLimiter::hit($credentialKey, 60);

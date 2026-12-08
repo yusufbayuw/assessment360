@@ -11,6 +11,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -34,7 +35,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(fn (): ?string => ApplicationSetting::current()->logo_path ? route('branding.asset', 'logo') : null)
             ->brandLogoHeight('2.75rem')
             ->favicon(fn (): ?string => ApplicationSetting::current()->favicon_path ? route('branding.asset', 'favicon') : null)
-            ->colors(fn (): array => ['primary' => ApplicationSetting::current()->primary_color])
+            ->colors(fn (): array => ['primary' => Color::generateV3Palette(ApplicationSetting::current()->primary_color)])
             ->sidebarWidth('17rem')
             ->viteTheme('resources/css/assessment-admin.css')
             ->navigationGroups(['Master Data', 'Persiapan Penilaian', 'Pelaksanaan', 'Hasil dan Evaluasi', 'Alat Bantu', 'Sistem'])

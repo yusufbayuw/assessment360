@@ -17,7 +17,7 @@
                     <label for="password">Kata sandi</label>
                     <div class="password-field">
                         <input id="password" name="password" type="password" maxlength="72" autocomplete="current-password" required @error('password') aria-invalid="true" @enderror>
-                        <button class="password-toggle" type="button" data-password-toggle aria-controls="password" hidden>Lihat</button>
+                        <button class="password-toggle" type="button" data-password-toggle aria-controls="password" aria-pressed="false" hidden>Lihat</button>
                     </div>
                 </div>
                 <button class="button button-primary login-submit" type="submit">Masuk @svg('heroicon-o-arrow-right', 'portal-icon')</button>

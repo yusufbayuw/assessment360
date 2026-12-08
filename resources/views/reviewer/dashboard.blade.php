@@ -5,6 +5,8 @@
         $open = $period->acceptsResponses();
         $deadline = $deadline->timezone($settings->timezone);
         $remaining = $total - $completed;
+        $upcoming = $period->status === \App\Enums\PeriodStatus::Scheduled && $period->starts_at > now();
+        $filtered = $search !== '' || $filterStatus !== 'all';
     @endphp
     <div class="dashboard-layout">
         <section class="dashboard-hero">
@@ -14,17 +16,26 @@
                 <p>{{ $period->name }}</p>
                 @if($period->description)<p class="period-description">{{ $period->description }}</p>@endif
             </div>
-            <div class="portal-deadline">
-                @svg('heroicon-o-calendar-days', 'portal-icon')
-                <div><strong>Tenggat penilaian</strong><br><time datetime="{{ $deadline->toIso8601String() }}">{{ $deadline->translatedFormat('d M Y, H:i T') }}</time></div>
+            <div class="dashboard-summary">
+                <div class="hero-progress" aria-label="Kemajuan pengisian">
+                    <div class="hero-progress-count"><strong>{{ $completed }}/{{ $total }}</strong><span>{{ $total === 0 ? 'Belum ada tugas' : ($remaining === 0 ? 'Semua selesai' : 'Selesai') }}</span></div>
+                    @if($total > 0)
+                        <progress value="{{ $completed }}" max="{{ $total }}" aria-label="Kemajuan pengisian"></progress>
+                        <p>{{ $remaining > 0 ? $remaining.' penugasan tersisa' : 'Terima kasih, seluruh penugasan selesai.' }}</p>
+                    @endif
+                </div>
+                <div class="portal-deadline">
+                    @svg('heroicon-o-calendar-days', 'portal-icon')
+                    <div><strong>{{ $upcoming ? 'Pengisian mulai' : 'Tenggat penilaian' }}</strong><br><time datetime="{{ ($upcoming ? $period->starts_at : $deadline)->toIso8601String() }}">{{ ($upcoming ? $period->starts_at->timezone($settings->timezone) : $deadline)->translatedFormat('d M Y, H:i T') }}</time></div>
+                </div>
             </div>
         </section>
 
-        <div class="dashboard-content">
+        <div @class(['dashboard-content', 'dashboard-content-wide' => !$settings->instructions])>
             <section aria-labelledby="assignments-heading">
                 <div class="section-heading"><h2 id="assignments-heading">Pegawai yang dinilai</h2><span>{{ $assignments->count() }} dari {{ $total }} penugasan</span></div>
                 @unless($open)
-                    <p class="portal-notice">@svg('heroicon-o-clock', 'portal-icon') Pengisian periode saat ini belum tersedia.</p>
+                    <div class="portal-notice">@svg('heroicon-o-clock', 'portal-icon') <div><strong>{{ $upcoming ? 'Pengisian belum dibuka' : 'Pengisian tidak tersedia' }}</strong><p>{{ $upcoming ? 'Anda dapat mulai pada '.$period->starts_at->timezone($settings->timezone)->translatedFormat('d M Y, H:i T').'.' : 'Periode pengisian tidak sedang berlangsung. Hubungi SDM jika membutuhkan bantuan.' }}</p></div></div>
                 @endunless
                 @if($open && $next)
                     <div class="portal-card portal-next">
@@ -33,6 +44,7 @@
                         <a class="button button-primary" href="{{ route('reviewer.assignment', $next) }}">{{ $next->status === \App\Enums\AssignmentStatus::Draft ? 'Lanjutkan Penilaian' : 'Mulai Penugasan Berikutnya' }} @svg('heroicon-o-arrow-right', 'portal-icon')</a>
                     </div>
                 @endif
+                @if($total > 0)
                 <form method="get" action="{{ route('reviewer.home') }}" class="portal-card assignment-filter">
                     <div class="portal-field">
                         <label for="assignment-search">Cari nama pegawai atau unit</label>
@@ -48,6 +60,7 @@
                     </div>
                     <button class="button button-quiet" type="submit">Terapkan Filter</button>
                 </form>
+                @endif
                 <div class="portal-assignments">
                     @forelse($assignments as $assignment)
                         @php
@@ -73,19 +86,23 @@
                             @endif
                         </article>
                     @empty
-                        <div class="portal-card portal-empty">@svg('heroicon-o-clipboard-document-list', 'portal-icon')<p>{{ $total === 0 ? 'Belum ada penugasan untuk akun ini.' : 'Tidak ada penugasan yang sesuai dengan filter.' }}</p></div>
+                        <div class="portal-card portal-empty">
+                            <span class="empty-mark">@svg('heroicon-o-clipboard-document-list', 'portal-icon')</span>
+                            <div>
+                                <h3>{{ $total === 0 ? 'Belum ada penugasan untuk akun ini.' : 'Tidak ada penugasan yang sesuai dengan filter.' }}</h3>
+                                <p>{{ $total === 0 ? 'Hubungi SDM jika Anda seharusnya menerima penugasan.' : 'Ubah kata pencarian atau tampilkan kembali semua penugasan.' }}</p>
+                                @if($total > 0 && $filtered)<a class="button button-quiet" href="{{ route('reviewer.home') }}">Hapus Filter</a>@endif
+                            </div>
+                        </div>
                     @endforelse
                 </div>
             </section>
-            <aside class="portal-card progress-card" aria-labelledby="progress-heading">
-                <h2 id="progress-heading">Kemajuan pengisian</h2>
-                <p class="progress-total"><strong>{{ $completed }}</strong> dari {{ $total }} selesai</p>
-                @if($total > 0)
-                    <progress value="{{ $completed }}" max="{{ $total }}" aria-label="Kemajuan pengisian"></progress>
-                @endif
-                <p class="progress-note">{{ $remaining > 0 ? $remaining.' penugasan tersisa' : ($completed > 0 ? 'Semua penugasan selesai.' : 'Belum ada penugasan.') }}</p>
-                @if($settings->instructions)<p class="progress-instructions">{{ $settings->instructions }}</p>@endif
-            </aside>
+            @if($settings->instructions)
+                <aside class="portal-card progress-card" aria-labelledby="instructions-heading">
+                    <h2 id="instructions-heading">Petunjuk pengisian</h2>
+                    <p class="progress-note">{{ $settings->instructions }}</p>
+                </aside>
+            @endif
         </div>
     </div>
 @endsection
