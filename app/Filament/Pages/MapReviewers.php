@@ -88,7 +88,9 @@ class MapReviewers extends Page implements HasTable
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('period_id')->label('Periode')->required()->searchable()->live()
+            Select::make('period_id')
+                ->helperText('Pilih periode dengan peserta dan aturan yang sudah dibekukan.')
+                ->hintIcon('heroicon-o-information-circle', 'Periode harus terjadwal atau terbuka dan belum berakhir. Mengganti periode mengosongkan pilihan kategori, akun, peserta dan unit. Mapping dibuat hanya setelah pratinjau dan konfirmasi.')->label('Periode')->required()->searchable()->live()
                 ->options(fn (): array => WorkspacePeriod::issuable()->pluck('name', 'id')->all())
                 ->afterStateUpdated(function (Set $set): void {
                     foreach (['category_id', 'reviewer_id', 'reviewer_ids', 'participant_id', 'participant_ids', 'unit_id'] as $field) {
@@ -96,28 +98,44 @@ class MapReviewers extends Page implements HasTable
                     }
                     $this->clearPreview();
                 }),
-            Select::make('mode')->label('Cara Mapping')->required()->live()->options([
-                'reviewer' => 'Satu penilai ke beberapa pegawai',
-                'employee' => 'Satu pegawai ke beberapa penilai',
-                'unit' => 'Penilai ke seluruh peserta dalam satu unit',
-                'hierarchy' => 'Pilih berdasarkan hierarki',
-                'self' => 'Penilaian diri otomatis',
-            ]),
-            Select::make('category_id')->label('Kategori Penilai')->visible(fn (Get $get): bool => $get('mode') !== 'self')->required()->searchable()->live()
+            Select::make('mode')
+                ->helperText('Pilih pola hubungan penilai dan pegawai.')
+                ->hintIcon('heroicon-o-information-circle', 'Satu penilai ke banyak peserta, satu peserta ke banyak penilai, unit, hierarki, atau penilaian diri otomatis. Mode diri mencari akun internal milik peserta; mode lain tetap memerlukan kategori dan akun yang sesuai. Sistem menolak pasangan ganda dengan kategori berbeda.')->label('Cara Mapping')->required()->live()->options([
+                    'reviewer' => 'Satu penilai ke beberapa pegawai',
+                    'employee' => 'Satu pegawai ke beberapa penilai',
+                    'unit' => 'Penilai ke seluruh peserta dalam satu unit',
+                    'hierarchy' => 'Pilih berdasarkan hierarki',
+                    'self' => 'Penilaian diri otomatis',
+                ]),
+            Select::make('category_id')
+                ->helperText('Pilih kategori penilai untuk pasangan yang akan dibuat.')
+                ->hintIcon('heroicon-o-information-circle', 'Kategori harus tercakup pada konfigurasi beku setiap peserta dan memiliki versi instrumen. Pemilihan ini bukan pengaturan bobot. Kategori diri hanya dapat dipakai oleh pemilik akun internal yang sama dengan peserta.')->label('Kategori Penilai')->visible(fn (Get $get): bool => $get('mode') !== 'self')->required()->searchable()->live()
                 ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozenCategories() ?? [])
                     ->map(fn (array $category): string => $category['name'])->all()),
-            Select::make('reviewer_id')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
+            Select::make('reviewer_id')
+                ->helperText('Pilih satu akun untuk menilai beberapa peserta.')
+                ->hintIcon('heroicon-o-information-circle', 'Akun berasal dari periode terpilih dan harus masih dapat digunakan. Akun internal dikenali melalui nama/nomor pegawai dan username; akun eksternal melalui username. Penugasan baru muncul setelah konfirmasi.')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
-            Select::make('reviewer_ids')->label('Akun Penilai')->visible(fn (Get $get): bool => in_array($get('mode'), ['employee', 'unit', 'hierarchy'], true))
+            Select::make('reviewer_ids')
+                ->helperText('Pilih hingga 100 akun penilai.')
+                ->hintIcon('heroicon-o-information-circle', 'Digunakan pada mode satu peserta, unit atau hierarki. Setiap akun harus masih berlaku dan cocok dengan periode. Pasangan identik yang sudah ada dilewati; pasangan berbeda kategori ditolak.')->label('Akun Penilai')->visible(fn (Get $get): bool => in_array($get('mode'), ['employee', 'unit', 'hierarchy'], true))
                 ->required()->multiple()->maxItems(100)->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
-            Select::make('participant_id')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'employee')
+            Select::make('participant_id')
+                ->helperText('Pilih satu pegawai yang akan dinilai.')
+                ->hintIcon('heroicon-o-information-circle', 'Pilihan berasal dari snapshot peserta periode, bukan seluruh master pegawai. Akun-akun terpilih akan menilai pegawai ini pada kategori yang sesuai setelah konfirmasi.')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'employee')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->participants($get('period_id'))),
-            Select::make('participant_ids')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
+            Select::make('participant_ids')
+                ->helperText('Pilih hingga 100 peserta yang akan dinilai.')
+                ->hintIcon('heroicon-o-information-circle', 'Hanya peserta pada snapshot periode. Satu akun akan menerima penugasan untuk setiap peserta yang dipilih; masing-masing harus memenuhi kategori dan instrumen yang berlaku.')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
                 ->required()->multiple()->maxItems(100)->searchable()->live()->options(fn (Get $get): array => $this->participants($get('period_id'))),
-            Select::make('unit_id')->label('Unit Tujuan')->visible(fn (Get $get): bool => $get('mode') === 'unit')->required()->searchable()->live()
+            Select::make('unit_id')
+                ->helperText('Pilih unit tujuan penugasan.')
+                ->hintIcon('heroicon-o-information-circle', 'Menggunakan unit pada snapshot peserta periode, bukan perubahan terbaru pada master. Akun yang dipilih dipasangkan dengan peserta pada unit tersebut sesuai aturan kategori. Periksa hasil pratinjau sebelum menyimpan.')->label('Unit Tujuan')->visible(fn (Get $get): bool => $get('mode') === 'unit')->required()->searchable()->live()
                 ->options(fn (Get $get): array => PeriodEmployee::where('assessment_period_id', $get('period_id'))->get()
                     ->mapWithKeys(fn (PeriodEmployee $participant): array => [$participant->organizational_unit_id => $participant->identity_snapshot['unit']])->all()),
-            Select::make('relationship')->label('Hubungan Penilai terhadap Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'hierarchy')
+            Select::make('relationship')
+                ->helperText('Pilih hubungan hierarki yang akan dipetakan.')
+                ->hintIcon('heroicon-o-information-circle', 'Periode baru: Atasan dan Bawahan memakai hubungan jabatan induk langsung dalam unit yang sama; Rekan berarti satu unit. Snapshot lama dapat memakai relasi atasan langsung lama. Hanya akun internal yang cocok, bukan seluruh tingkatan hierarki.')->label('Hubungan Penilai terhadap Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'hierarchy')
                 ->required()->live()->options(['supervisor' => 'Jabatan atasan dalam unit', 'subordinate' => 'Jabatan bawahan dalam unit', 'peer' => 'Rekan dalam unit']),
         ]);
     }

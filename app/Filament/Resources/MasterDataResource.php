@@ -29,14 +29,16 @@ abstract class MasterDataResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([...static::fields(), Toggle::make('active')->label('Aktif')->default(true)]);
+        return $schema->components([...static::fields(), Toggle::make('active')
+            ->helperText('Nonaktifkan data yang tidak lagi digunakan.')
+            ->hintIcon('heroicon-o-information-circle', 'Data nonaktif tidak dipilih sebagai referensi baru dalam operasi yang mensyaratkan data aktif. Relasi dan histori yang sudah tersimpan tidak otomatis dihapus. Penonaktifan bukan penghapusan permanen.')->label('Aktif')->default(true)]);
     }
 
     public static function table(Table $table): Table
     {
         return $table->stackedOnMobile()
             ->columns([...static::columns(), IconColumn::make('active')->label('Aktif')->boolean()->sortable()])
-            ->filters([TernaryFilter::make('active')->label('Aktif')])
+            ->filters([TernaryFilter::make('active')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring data aktif atau nonaktif.')->hintIcon('heroicon-o-information-circle', 'Memilih filter tidak mengubah status aktif data. Gunakan aksi edit/nonaktifkan jika ingin mengubah status.'))->label('Aktif')])
             ->recordActions([
                 EditAction::make()->databaseTransaction(),
                 Action::make('deleteMaster')->label('Hapus Permanen')->color('danger')->icon('heroicon-o-trash')

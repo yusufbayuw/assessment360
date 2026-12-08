@@ -67,9 +67,15 @@ class ReportFiles extends Page implements HasTable
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('type')->label('Jenis Dokumen')->options(static::types())->required()->searchable()->preload()->live(),
-            Select::make('format')->label('Format')->options(['xlsx' => 'Excel (XLSX)', 'pdf' => 'PDF'])->required(),
-            Select::make('period_id')->label('Periode')->searchable()->required()
+            Select::make('type')
+                ->helperText('Pilih dokumen yang akan dihasilkan.')
+                ->hintIcon('heroicon-o-information-circle', 'Jenis menentukan isi dan pilihan periode, hasil individu atau versi instrumen. Opsi mengikuti hak akses role. Laporan hasil hanya memuat snapshot yang sudah dipublikasikan; ekspor operasional berbeda dari hasil penilaian.')->label('Jenis Dokumen')->options(static::types())->required()->searchable()->preload()->live(),
+            Select::make('format')
+                ->helperText('Pilih PDF untuk dibaca atau XLSX untuk diolah.')
+                ->hintIcon('heroicon-o-information-circle', 'PDF dibatasi maksimal 1.500 baris; gunakan XLSX untuk data besar. Sistem membuat file melalui antrean, hanya pemohon dapat mengunduh selama masih memiliki akses dan file belum kedaluwarsa.')->label('Format')->options(['xlsx' => 'Excel (XLSX)', 'pdf' => 'PDF'])->required(),
+            Select::make('period_id')
+                ->helperText('Pilih periode yang sesuai dengan jenis dokumen.')
+                ->hintIcon('heroicon-o-information-circle', 'Untuk rekap hasil individu agregat, unit atau periode, hanya periode terpublikasi/terarsip yang tersedia. Ekspor monitoring, mapping dan akun memakai periode nondraf sesuai hak akses. Tidak mengubah periode.')->label('Periode')->searchable()->required()
                 ->visible(fn (Get $get): bool => in_array($get('type'), ReportCatalog::PERIOD_TYPES, true))
                 ->options(function (Get $get): array {
                     $type = $get('type');
@@ -83,10 +89,14 @@ class ReportFiles extends Page implements HasTable
                             fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))
                         ->latest('starts_at')->pluck('name', 'id')->all();
                 }),
-            Select::make('result_id')->label('Hasil Individu')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'individual')
+            Select::make('result_id')
+                ->helperText('Cari hasil individu berdasarkan nama pegawai.')
+                ->hintIcon('heroicon-o-information-circle', 'Pilih hasil pegawai pada periode terpublikasi atau terarsip. Identitas menggunakan snapshot periode dan hasil tidak dapat diubah dari ekspor. Isi jawaban pribadi penilai tidak disertakan.')->label('Hasil Individu')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'individual')
                 ->getSearchResultsUsing(fn (string $search): array => $this->resultLabels(AggregateResult::published()->whereHas('participant', fn ($query) => $query->where('identity_snapshot->name', 'like', '%'.$search.'%'))->orderByDesc('id')->limit(50)->with(['period', 'participant'])->get()))
                 ->getOptionLabelUsing(fn ($value): ?string => $this->resultLabels(AggregateResult::published()->whereKey($value)->with(['period', 'participant'])->get())[$value] ?? null),
-            Select::make('version_id')->label('Versi Instrumen')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'instrument')
+            Select::make('version_id')
+                ->helperText('Pilih versi instrumen yang ingin diekspor.')
+                ->hintIcon('heroicon-o-information-circle', 'Ekspor struktur instrumen sesuai versi terpilih. Tidak membuat versi baru atau mengubah instrumen. Pilihan hanya tersedia jika pengguna berhak membaca instrumen.')->label('Versi Instrumen')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'instrument')
                 ->options(function (): array {
                     if (! Gate::allows('viewAny', InstrumentVersion::class)) {
                         return [];
@@ -130,8 +140,8 @@ class ReportFiles extends Page implements HasTable
                 })->tooltip(fn (ReportExport $record): ?string => $record->isDelayed() ? 'Dokumen belum selesai. Jika terus tertunda, hubungi administrator. Jangan membuat permintaan berulang.' : null),
                 TextColumn::make('expires_at')->label('Batas Unduhan')->sortable()->dateTime(timezone: ApplicationSetting::current()->timezone),
             ])->filters([
-                SelectFilter::make('type')->label('Jenis Dokumen')->options(fn (): array => static::types()),
-                SelectFilter::make('format')->label('Format')->options(['xlsx' => 'Excel', 'pdf' => 'PDF']),
+                SelectFilter::make('type')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring riwayat berdasarkan jenis dokumen.')->hintIcon('heroicon-o-information-circle', 'Hanya riwayat ekspor yang sesuai jenis terpilih dan hak akses pemohon. Tidak membuat ekspor baru.'))->label('Jenis Dokumen')->options(fn (): array => static::types()),
+                SelectFilter::make('format')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring riwayat PDF atau Excel.')->hintIcon('heroicon-o-information-circle', 'Menampilkan file dengan format tersebut. Tidak mengonversi atau memperbarui file lama.'))->label('Format')->options(['xlsx' => 'Excel', 'pdf' => 'PDF']),
             ])->recordActions([
                 Action::make('repeat')->label(fn (ReportExport $record): string => $record->failure_code === 'pdf_size' ? 'Buat Excel' : 'Buat Ulang')
                     ->icon('heroicon-o-arrow-path')->visible(fn (ReportExport $record): bool => in_array($record->status, ['failed', 'expired'], true) || $record->expires_at <= now())

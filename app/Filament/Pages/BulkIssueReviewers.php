@@ -57,15 +57,25 @@ class BulkIssueReviewers extends Page
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('period_id')->label('Periode')->options(fn (): array => $this->periods())->searchable()->required()->live(),
-            Select::make('mode')->label('Pilih penerima')->options([
-                'participants' => 'Peserta periode (pegawai aktif)', 'unit' => 'Unit organisasi', 'position' => 'Jabatan', 'selected' => 'Pilih pegawai tertentu',
-            ])->required()->live(),
-            Select::make('unit_id')->label('Unit organisasi')->visible(fn (Get $get): bool => $get('mode') === 'unit')->required()
+            Select::make('period_id')
+                ->helperText('Pilih periode terjadwal atau sedang berlangsung.')
+                ->hintIcon('heroicon-o-information-circle', 'Periode harus sudah dijadwalkan, belum melewati tenggat, dan mengizinkan penerbitan akun. Setiap akun hanya berlaku pada periode tersebut; akun dari periode lain tidak disalin.')->label('Periode')->options(fn (): array => $this->periods())->searchable()->required()->live(),
+            Select::make('mode')
+                ->helperText('Tentukan kelompok penerima akun internal.')
+                ->hintIcon('heroicon-o-information-circle', 'Peserta periode memakai snapshot peserta yang masih aktif. Unit dan jabatan memakai data master aktif saat ini; pilihan nama memungkinkan pegawai tertentu. Penerbitan akun tidak otomatis membuat mapping. Akun internal yang sudah ada dilewati, termasuk yang dicabut.')->label('Pilih penerima')->options([
+                    'participants' => 'Peserta periode (pegawai aktif)', 'unit' => 'Unit organisasi', 'position' => 'Jabatan', 'selected' => 'Pilih pegawai tertentu',
+                ])->required()->live(),
+            Select::make('unit_id')
+                ->helperText('Pilih unit penerima akun.')
+                ->hintIcon('heroicon-o-information-circle', 'Hanya pegawai aktif yang berada langsung di unit terpilih. Subunit tidak otomatis disertakan. Tidak dibatasi pada peserta yang dinilai; pratinjau maksimal 100 akun baru.')->label('Unit organisasi')->visible(fn (Get $get): bool => $get('mode') === 'unit')->required()
                 ->options(fn (): array => OrganizationalUnit::where('active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->live(),
-            Select::make('position_id')->label('Jabatan')->visible(fn (Get $get): bool => $get('mode') === 'position')->required()
+            Select::make('position_id')
+                ->helperText('Pilih jabatan penerima akun.')
+                ->hintIcon('heroicon-o-information-circle', 'Memilih pegawai aktif dengan jabatan tersebut tanpa membatasi unit atau peserta periode. Akun yang sudah ada dilewati. Periksa pratinjau sebelum penerbitan.')->label('Jabatan')->visible(fn (Get $get): bool => $get('mode') === 'position')->required()
                 ->options(fn (): array => Position::where('active', true)->orderBy('name')->pluck('name', 'id')->all())->searchable()->live(),
-            Select::make('employee_ids')->label('Pegawai aktif')->visible(fn (Get $get): bool => $get('mode') === 'selected')
+            Select::make('employee_ids')
+                ->helperText('Pilih hingga 100 pegawai aktif.')
+                ->hintIcon('heroicon-o-information-circle', 'Cari nama atau nomor pegawai. Hanya penerima yang dipilih dipertimbangkan; akun internal yang sudah ada pada periode dilewati. Penerbitan tidak mengganti kredensial lama dan tidak membuat penugasan.')->label('Pegawai aktif')->visible(fn (Get $get): bool => $get('mode') === 'selected')
                 ->required()->multiple()->maxItems(100)->searchable()->live()
                 ->getSearchResultsUsing(fn (string $search): array => Employee::where('active', true)
                     ->where(fn ($query) => $query->where('full_name', 'like', '%'.$search.'%')->orWhere('employee_number', 'like', '%'.$search.'%'))

@@ -56,3 +56,10 @@ The existing confirmed batch reprint supports a ZIP of individual PDF letters fo
 Monitoring now links authorized operators to the existing reviewer account list filtered by the chosen active period and unfinished assignments. One row per reviewer shows total and unfinished counts, recipient where authorized, and access status. Monitor-only users retain the pseudonymous monitoring view. No automatic reminder or identity disclosure is added.
 
 The individual summary emphasizes the aggregate score, moves existing charts directly below the summary, and groups indicators by frozen dimension code without recalculating scores or changing privacy rules.
+
+
+## Contextual field guidance
+
+Application-defined administration fields, nested builder fields, action forms, and table filters use native Filament short helper text and an information-icon tooltip. The explanations distinguish master defaults, per-participant overrides, frozen snapshots, operational actions, and read-only filters. Keep these explanations alongside their actual field definitions and review them whenever domain rules change. Existing dynamic validation hints and privacy warnings remain authoritative.
+
+Custom forms use the shared field-guidance Blade component: a visible short hint and a hover title / keyboard- and touch-expandable detail. Reviewer question guidance is based on the rendered answer type and permitted choices, not hidden weights, reverse-scoring rules or raw option scores. Guidance has no effect on validation, authorization, scoring, database schema or workflow transitions.

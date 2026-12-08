@@ -34,22 +34,42 @@ class DevelopmentPlanResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('period_employee_id')->label('Pegawai dan Periode')->required()->disabledOn('edit')->searchable()
+            Select::make('period_employee_id')
+                ->helperText('Pilih pegawai dengan hasil pada periode terkait.')
+                ->hintIcon('heroicon-o-information-circle', 'Menghubungkan rencana dengan peserta dan periode penilaian yang dipilih. Pilihan dikunci saat edit agar riwayat tindak lanjut tidak berpindah ke pegawai lain.')->label('Pegawai dan Periode')->required()->disabledOn('edit')->searchable()
                 ->unique('development_plans', 'period_employee_id', ignoreRecord: true)
                 ->getSearchResultsUsing(fn (string $search): array => PeriodEmployee::whereHas('period', fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]))
                     ->where('identity_snapshot->name', 'like', '%'.$search.'%')->with('period')->limit(50)->get()
                     ->mapWithKeys(fn (PeriodEmployee $person): array => [$person->id => static::label($person)])->all())
                 ->getOptionLabelUsing(fn ($value): ?string => ($person = PeriodEmployee::with('period')->find($value)) ? static::label($person) : null),
-            TextInput::make('title')->label('Judul Rencana')->required()->maxLength(255),
-            Textarea::make('objective')->label('Tujuan Pengembangan')->required()->maxLength(5000),
-            DatePicker::make('target_date')->label('Target Penyelesaian')->required(),
-            Select::make('status')->label('Status')->options(DevelopmentPlan::STATUSES)->default('planned')->required(),
-            Repeater::make('activities')->label('Aktivitas dan Pelatihan')->minItems(1)->maxItems(30)->columns(2)->schema([
-                Select::make('type')->label('Jenis')->options(['training' => 'Rekomendasi Pelatihan', 'follow_up' => 'Aktivitas Tindak Lanjut', 'coaching' => 'Pendampingan'])->required(),
-                TextInput::make('activity')->label('Aktivitas')->required()->maxLength(255),
-                DatePicker::make('target')->label('Target Aktivitas')->required(),
-                Select::make('status')->label('Status')->options(DevelopmentPlan::STATUSES)->default('planned')->required(),
-            ])->columnSpanFull(),
+            TextInput::make('title')
+                ->helperText('Judul singkat rencana pengembangan.')
+                ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Gunakan judul yang spesifik dan mudah ditelusuri; bukan predikat kinerja otomatis.')->label('Judul Rencana')->required()->maxLength(255),
+            Textarea::make('objective')
+                ->helperText('Tujuan dan hasil pengembangan yang diharapkan.')
+                ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 5.000 karakter. Diisi berdasarkan pertimbangan SDM atas hasil penilaian dan kebutuhan nyata; tidak mengubah skor yang sudah dipublikasikan.')->label('Tujuan Pengembangan')->required()->maxLength(5000),
+            DatePicker::make('target_date')
+                ->helperText('Tanggal target penyelesaian rencana.')
+                ->hintIcon('heroicon-o-information-circle', 'Wajib. Berfungsi sebagai tanggal sasaran tindak lanjut, bukan tenggat penilaian. Tidak otomatis menyelesaikan atau mengubah status rencana.')->label('Target Penyelesaian')->required(),
+            Select::make('status')
+                ->helperText('Tahap pelaksanaan rencana keseluruhan.')
+                ->hintIcon('heroicon-o-information-circle', 'Pilih status sesuai kondisi aktual. Status rencana dicatat terpisah dari status aktivitas dan hasil penilaian; tidak otomatis mengubah skor.')->label('Status')->options(DevelopmentPlan::STATUSES)->default('planned')->required(),
+            Repeater::make('activities')
+                ->helperText('Daftar kegiatan untuk mencapai tujuan.')
+                ->hintIcon('heroicon-o-information-circle', 'Tambahkan 1–30 aktivitas. Setiap aktivitas memerlukan jenis, uraian, target dan status. Gunakan untuk tindak lanjut manusia, bukan perhitungan ulang hasil.')->label('Aktivitas dan Pelatihan')->minItems(1)->maxItems(30)->columns(2)->schema([
+                    Select::make('type')
+                        ->helperText('Pilih jenis kegiatan pengembangan.')
+                        ->hintIcon('heroicon-o-information-circle', 'Rekomendasi pelatihan, aktivitas tindak lanjut atau pendampingan. Menjelaskan bentuk kegiatan; tidak otomatis mendaftarkan peserta pada pelatihan.')->label('Jenis')->options(['training' => 'Rekomendasi Pelatihan', 'follow_up' => 'Aktivitas Tindak Lanjut', 'coaching' => 'Pendampingan'])->required(),
+                    TextInput::make('activity')
+                        ->helperText('Uraikan kegiatan yang akan dilakukan.')
+                        ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Buat tindakan yang konkret dan dapat dievaluasi.')->label('Aktivitas')->required()->maxLength(255),
+                    DatePicker::make('target')
+                        ->helperText('Tanggal target aktivitas ini.')
+                        ->hintIcon('heroicon-o-information-circle', 'Wajib. Target tiap aktivitas dapat berbeda dari target rencana; sistem menyimpan tanggal sebagai acuan pemantauan, bukan pengiriman penilaian.')->label('Target Aktivitas')->required(),
+                    Select::make('status')
+                        ->helperText('Status pelaksanaan aktivitas ini.')
+                        ->hintIcon('heroicon-o-information-circle', 'Pilih status aktual kegiatan. Perubahan status aktivitas tidak mengubah skor penilaian atau secara otomatis mengesahkan penyelesaian rencana keseluruhan.')->label('Status')->options(DevelopmentPlan::STATUSES)->default('planned')->required(),
+                ])->columnSpanFull(),
         ]);
     }
 
@@ -69,7 +89,7 @@ class DevelopmentPlanResource extends Resource
                     default => 'gray',
                 }),
         ])->filters([
-            SelectFilter::make('status')->label('Status')->options(DevelopmentPlan::STATUSES),
+            SelectFilter::make('status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring status rencana pengembangan.')->hintIcon('heroicon-o-information-circle', 'Menggunakan status rencana keseluruhan, bukan status tiap kegiatan. Filter tidak menandai rencana selesai.'))->label('Status')->options(DevelopmentPlan::STATUSES),
         ])->recordActions([
             EditAction::make()->databaseTransaction()
                 ->after(fn (DevelopmentPlan $record) => AuditEntry::record('development.updated', $record, Auth::guard('web')->user())),

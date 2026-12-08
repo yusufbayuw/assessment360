@@ -72,11 +72,17 @@ class ImportData extends Page implements HasTable
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('kind')->label('Data yang Diimpor')->required()->options(static::types())->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview()),
-            Select::make('period')->label('Periode')->required()->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview())->visible(fn (Get $get): bool => $get('kind') === 'assignments')
+            Select::make('kind')
+                ->helperText('Pilih jenis data sebelum mengunduh template XLSX.')
+                ->hintIcon('heroicon-o-information-circle', 'Setiap jenis memiliki kolom dan validasi berbeda. Mengganti pilihan membatalkan pratinjau lama. Sistem memvalidasi isi sebelum konfirmasi; unggahan saja belum menyimpan data.')->label('Data yang Diimpor')->required()->options(static::types())->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview()),
+            Select::make('period')
+                ->helperText('Pilih periode tujuan impor mapping.')
+                ->hintIcon('heroicon-o-information-circle', 'Hanya untuk impor penugasan. Periode harus terjadwal/terbuka dan belum berakhir. Akun, peserta, kategori dan instrumen harus cocok dengan periode; mapping existing yang identik tidak dibuat ulang.')->label('Periode')->required()->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview())->visible(fn (Get $get): bool => $get('kind') === 'assignments')
                 ->options(fn (): array => AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
                     ->where('ends_at', '>', now())->pluck('name', 'id')->all()),
-            FileUpload::make('file')->label('Berkas XLSX')->storeFiles(false)->required()->maxSize(5120)
+            FileUpload::make('file')
+                ->helperText('Unggah template XLSX yang sesuai, maksimal 5 MB.')
+                ->hintIcon('heroicon-o-information-circle', 'Sistem membaca sheet pertama, maksimal 1.000 baris data, dengan header yang sesuai. Pertahankan nomor pegawai sebagai teks jika mengandung nol di depan. Hindari formula. Pratinjau dan konfirmasi diperlukan sebelum perubahan disimpan.')->label('Berkas XLSX')->storeFiles(false)->required()->maxSize(5120)
                 ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->columnSpanFull()
                 ->afterStateUpdated(fn () => $this->resetPreview()),
         ]);

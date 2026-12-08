@@ -96,16 +96,19 @@
 <x-filament::section :heading="$title" :description="$settings->organization_name" icon="heroicon-o-clipboard-document-check">
     @if($periods->isNotEmpty())
         <form method="get" class="assessment-period-picker">
-            <label class="grid gap-1">
-                <span class="text-sm font-medium">Periode ruang kerja</span>
-                <x-filament::input.wrapper>
-                    <x-filament::input.select name="period">
-                        @foreach($periods as $option)
-                            <option value="{{ $option->id }}" @selected($option->is($period))>{{ $option->name }} · {{ $option->status->label() }}</option>
-                        @endforeach
-                    </x-filament::input.select>
-                </x-filament::input.wrapper>
-            </label>
+            <div class="grid gap-1 min-w-0">
+                <label class="grid gap-1">
+                    <span class="text-sm font-medium">Periode ruang kerja</span>
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select aria-describedby="workspace-period-help" name="period">
+                            @foreach($periods as $option)
+                                <option value="{{ $option->id }}" @selected($option->is($period))>{{ $option->name }} · {{ $option->status->label() }}</option>
+                            @endforeach
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </label>
+                <x-field-guidance hint="Pilih konteks periode pada dashboard ini." detail="Periode mengubah ringkasan dan tautan tindakan. Analis memakai hasil terpublikasi, role operasional memakai periode yang relevan dengan tugasnya. Tidak mengubah jadwal atau status periode." id="workspace-period-help" label="Periode ruang kerja" />
+            </div>
             <x-filament::button type="submit" color="gray">Pilih Periode</x-filament::button>
         </form>
     @endif

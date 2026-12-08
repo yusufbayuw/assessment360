@@ -29,8 +29,12 @@ class ScoringPolicyResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('name')->label('Nama')->maxLength(255)->unique(ignoreRecord: true)->required(),
-            Select::make('missing_policy')->label('Jawaban Opsional Kosong')->required()->default('strict')
+            TextInput::make('name')
+                ->helperText('Nama template pembobotan yang unik.')
+                ->hintIcon('heroicon-o-information-circle', 'Wajib dan unik, maksimal 255 karakter. Template dapat menjadi konfigurasi default beberapa periode. Periode yang sudah dijadwalkan memakai snapshot beku, bukan perubahan template ini.')->label('Nama')->maxLength(255)->unique(ignoreRecord: true)->required(),
+            Select::make('missing_policy')
+                ->helperText('Tentukan perlakuan jawaban opsional yang kosong.')
+                ->hintIcon('heroicon-o-information-circle', 'Tahan skor (strict) membuat indikator tidak lengkap bila pertanyaan aktif berbobot positif tidak dijawab. Hitung dari yang tersedia melewati pertanyaan opsional kosong dan menimbang ulang jawaban yang tersedia. Tidak Berlaku diperlakukan terpisah; minimum respons kategori tetap berlaku.')->label('Jawaban Opsional Kosong')->required()->default('strict')
                 ->options(['strict' => 'Tahan skor', 'omit_optional' => 'Hitung dari pertanyaan yang tersedia']),
             CategoryPolicyFields::summary(),
             CategoryPolicyFields::repeater('Bobot dan Minimum Penilai'),

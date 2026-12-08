@@ -62,12 +62,16 @@ class ManageAssignments extends Page implements HasTable
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('period_id')->label('Periode')->options(fn (): array => $this->periods())->searchable()->preload()->live()
+            Select::make('period_id')
+                ->helperText('Pilih periode untuk melihat dan mengoreksi penugasan.')
+                ->hintIcon('heroicon-o-information-circle', 'Pergantian periode menghapus pilihan akun sebelumnya dan menyegarkan tabel. Koreksi hanya tersedia pada periode yang mengizinkan perubahan dan untuk penugasan yang belum terkirim.')->label('Periode')->options(fn (): array => $this->periods())->searchable()->preload()->live()
                 ->afterStateUpdated(function (Set $set): void {
                     $set('reviewer_id', null);
                     $this->resetTable();
                 }),
-            Select::make('reviewer_id')->label('Akun Penilai (opsional)')->searchable()->preload()->live()
+            Select::make('reviewer_id')
+                ->helperText('Opsional, saring berdasarkan akun pada periode ini.')
+                ->hintIcon('heroicon-o-information-circle', 'Mempersempit daftar penugasan berdasarkan username akun. Kosong berarti seluruh penugasan periode. Ini filter, bukan penggantian penilai.')->label('Akun Penilai (opsional)')->searchable()->preload()->live()
                 ->options(fn (Get $get): array => ReviewerAccount::where('assessment_period_id', $get('period_id'))->orderBy('username')->pluck('username', 'id')->all())
                 ->afterStateUpdated(fn () => $this->resetTable()),
         ]);
@@ -109,7 +113,7 @@ class ManageAssignments extends Page implements HasTable
                     }),
             ])
             ->filters([
-                SelectFilter::make('status')->label('Status')->options(collect(AssignmentStatus::cases())->mapWithKeys(fn (AssignmentStatus $status): array => [$status->value => $status->label()])->all()),
+                SelectFilter::make('status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring tahap pengisian.')->hintIcon('heroicon-o-information-circle', 'Draf dan belum dimulai dapat dikoreksi sesuai periode; penugasan selesai tidak dapat dibatalkan atau diganti. Filter tidak menjalankan koreksi.'))->label('Status')->options(collect(AssignmentStatus::cases())->mapWithKeys(fn (AssignmentStatus $status): array => [$status->value => $status->label()])->all()),
             ])
             ->recordActions([
                 ActionGroup::make([
@@ -119,12 +123,18 @@ class ManageAssignments extends Page implements HasTable
                             ...$record->only(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id']), 'revision' => $record->revision,
                         ])
                         ->schema(fn (AssessmentAssignment $record): array => [
-                            Select::make('reviewer_account_id')->label('Akun Penilai Pengganti')->required()->searchable()->preload()
+                            Select::make('reviewer_account_id')
+                                ->helperText('Pilih akun pengganti yang masih dapat digunakan.')
+                                ->hintIcon('heroicon-o-information-circle', 'Akun harus berasal dari periode yang sama dan belum dicabut atau kedaluwarsa. Penggantian membuat penugasan dengan ID baru, tidak memindahkan isi draf lama. Pasangan penilai–pegawai yang sudah ada tidak boleh diduplikasi.')->label('Akun Penilai Pengganti')->required()->searchable()->preload()
                                 ->options(fn (): array => ReviewerAccount::where('assessment_period_id', $record->assessment_period_id)->whereNull('revoked_at')
                                     ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->orderBy('username')->pluck('username', 'id')->all()),
-                            Select::make('period_employee_id')->label('Pegawai yang Dinilai')->required()->searchable()->preload()->live()
+                            Select::make('period_employee_id')
+                                ->helperText('Pilih peserta tujuan koreksi.')
+                                ->hintIcon('heroicon-o-information-circle', 'Hanya peserta yang dibekukan dalam periode. Jika peserta diganti, pilih kategori yang sesuai dengan konfigurasi peserta baru. Draf lama dibuang, penilai harus mengisi ulang.')->label('Pegawai yang Dinilai')->required()->searchable()->preload()->live()
                                 ->options(fn (): array => $record->period->participants()->get()->mapWithKeys(fn (PeriodEmployee $person): array => [$person->id => $person->identity_snapshot['name'].' · '.$person->identity_snapshot['unit']])->all()),
-                            Select::make('reviewer_category_id')->label('Kategori')->required()->searchable()->preload()
+                            Select::make('reviewer_category_id')
+                                ->helperText('Pilih kategori yang berlaku bagi peserta tujuan.')
+                                ->hintIcon('heroicon-o-information-circle', 'Kategori harus tersedia pada konfigurasi beku peserta dan memiliki versi instrumen. Penilaian diri wajib memakai akun internal milik peserta; kategori non-diri tidak boleh untuk pasangan diri sendiri.')->label('Kategori')->required()->searchable()->preload()
                                 ->options(function (Get $get) use ($record): array {
                                     $participant = $record->period->participants()->find($get('period_employee_id'));
 
@@ -147,8 +157,12 @@ class ManageAssignments extends Page implements HasTable
     {
         return [
             Hidden::make('revision')->required(),
-            Select::make('reason')->label('Alasan')->options(AssignmentMapping::CORRECTION_REASONS)->required(),
-            Checkbox::make('confirmed')->label('Saya memahami draf yang belum dikirim akan dibuang.')->accepted()->required(),
+            Select::make('reason')
+                ->helperText('Catat alasan koreksi atau pembatalan.')
+                ->hintIcon('heroicon-o-information-circle', 'Alasan wajib untuk audit perubahan penugasan. Tidak memberikan hak mengubah penilaian terkirim. Jika penugasan sudah berubah, konfirmasi ditolak dan perlu dimuat ulang.')->label('Alasan')->options(AssignmentMapping::CORRECTION_REASONS)->required(),
+            Checkbox::make('confirmed')
+                ->helperText('Centang setelah memahami bahwa draf akan dibuang.')
+                ->hintIcon('heroicon-o-information-circle', 'Konfirmasi mengizinkan penghapusan draf belum terkirim saat koreksi atau pembatalan. Akun penilai dan penilaian yang sudah terkirim tidak dihapus. Tindakan ini tidak dapat mengembalikan isi draf lama.')->label('Saya memahami draf yang belum dikirim akan dibuang.')->accepted()->required(),
         ];
     }
 

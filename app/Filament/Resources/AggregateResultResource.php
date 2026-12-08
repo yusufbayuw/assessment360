@@ -40,8 +40,8 @@ class AggregateResultResource extends Resource
                 ->color(fn (string $state): string => $state === ResultStatus::Valid->value ? 'success' : 'gray'),
             TextColumn::make('report.overall.score')->label('Skor Agregat')->placeholder('—')->numeric(decimalPlaces: 2),
         ])->filters([
-            SelectFilter::make('assessment_period_id')->label('Periode')->relationship('period', 'name', fn (Builder $query): Builder => $query->whereIn('status', ['published', 'archived']))->searchable()->preload(),
-            SelectFilter::make('overall_status')->label('Status Hasil')
+            SelectFilter::make('assessment_period_id')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring hasil menurut periode terpublikasi/terarsip.')->hintIcon('heroicon-o-information-circle', 'Menampilkan snapshot hasil pada periode terpilih. Filter tidak menghitung ulang atau mengubah periode.'))->label('Periode')->relationship('period', 'name', fn (Builder $query): Builder => $query->whereIn('status', ['published', 'archived']))->searchable()->preload(),
+            SelectFilter::make('overall_status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring berdasarkan ketersediaan skor.')->hintIcon('heroicon-o-information-circle', 'Valid berarti skor tersedia, bukan lulus target kinerja. Status lain menunjukkan data kosong, kurang, disembunyikan atau tidak berlaku; bukan skor nol.'))->label('Status Hasil')
                 ->options(collect(ResultStatus::cases())->mapWithKeys(fn (ResultStatus $status): array => [$status->value => $status->label()])->all())
                 ->query(fn (Builder $query, array $data): Builder => $query->when(filled($data['value'] ?? null), fn (Builder $results): Builder => $results->where('report->overall->status', $data['value']))),
         ])->recordActions([ViewAction::make()])->defaultSort('id', 'desc');

@@ -52,7 +52,7 @@ class ProcessResults extends Page implements HasTable
                 }),
             TextColumn::make('ends_at')->label('Tenggat')->dateTime(timezone: ApplicationSetting::current()->timezone)->sortable(),
         ])->filters([
-            SelectFilter::make('status')->label('Status')->options(collect([PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published])->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
+            SelectFilter::make('status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring periode berdasarkan tahap hasil.')->hintIcon('heroicon-o-information-circle', 'Menampilkan tahap tertutup, proses, final atau publikasi. Memilih filter tidak menghitung hasil dan tidak menyetujui publikasi.'))->label('Status')->options(collect([PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published])->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
         ])->recordActions([
             Action::make('readiness')->label('Periksa Kecukupan')->color('gray')
                 ->visible(fn (): bool => AssessmentReadiness::canAccess())

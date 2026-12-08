@@ -24,7 +24,9 @@ class ManageInstrumentVersions extends ManageRecords
             Action::make('create')->label('Buat Versi Instrumen')->icon('heroicon-o-plus')
                 ->authorize(fn (): bool => Gate::allows('create', InstrumentVersion::class))
                 ->schema([
-                    Select::make('instrument_template_id')->label('Templat')->searchable()->required()
+                    Select::make('instrument_template_id')
+                        ->helperText('Pilih template untuk membuat versi baru.')
+                        ->hintIcon('heroicon-o-information-circle', 'Template mengelompokkan versi. Mulai Menyusun membuat draf versi baru milik pengguna; versi baru tersimpan setelah penyusunan diselesaikan.')->label('Templat')->searchable()->required()
                         ->exists('instrument_templates', 'id')->options(fn (): array => InstrumentTemplate::orderBy('name')->pluck('name', 'id')->all()),
                 ])->modalSubmitActionLabel('Mulai Menyusun')
                 ->action(function (array $data): void {
@@ -34,7 +36,9 @@ class ManageInstrumentVersions extends ManageRecords
             Action::make('resume')->label('Lanjutkan Draf')->color('gray')->icon('heroicon-o-folder-open')
                 ->authorize(fn (): bool => Gate::allows('create', InstrumentVersion::class))
                 ->schema([
-                    Select::make('draft_id')->label('Draf versi baru')->searchable()->required()
+                    Select::make('draft_id')
+                        ->helperText('Pilih draf versi baru milik Anda.')
+                        ->hintIcon('heroicon-o-information-circle', 'Hanya draf versi baru pengguna saat ini ditampilkan. Membuka draf melanjutkan penyusunan yang tersimpan tanpa membuat versi final tambahan.')->label('Draf versi baru')->searchable()->required()
                         ->options(fn (): array => InstrumentBuilderDraft::where('user_id', Auth::guard('web')->id())
                             ->whereNull('instrument_version_id')->with('instrumentTemplate')->latest('updated_at')->get()
                             ->mapWithKeys(fn (InstrumentBuilderDraft $draft): array => [

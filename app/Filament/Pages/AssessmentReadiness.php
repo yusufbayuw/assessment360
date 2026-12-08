@@ -53,11 +53,15 @@ class AssessmentReadiness extends Page implements HasTable
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('period_id')->label('Periode')->options(fn (): array => $this->periods())->searchable()->live()->required()->afterStateUpdated(function (): void {
-                $this->data['status'] = null;
-                $this->refreshRows();
-            }),
-            Select::make('status')->label('Kondisi')->options(AssignmentReadiness::STATUSES)->placeholder('Semua kondisi')->live()->afterStateUpdated(fn () => $this->refreshRows()),
+            Select::make('period_id')
+                ->helperText('Pilih periode untuk memeriksa kecukupan penugasan.')
+                ->hintIcon('heroicon-o-information-circle', 'Menampilkan peserta dan kategori dari snapshot periode. Pemeriksaan membandingkan minimum yang dibekukan dengan respons terkirim dan penugasan yang masih dapat diselesaikan; tidak memproses skor.')->label('Periode')->options(fn (): array => $this->periods())->searchable()->live()->required()->afterStateUpdated(function (): void {
+                    $this->data['status'] = null;
+                    $this->refreshRows();
+                }),
+            Select::make('status')
+                ->helperText('Saring kondisi kesiapan.')
+                ->hintIcon('heroicon-o-information-circle', 'Kekurangan menunjukkan penugasan yang dapat digunakan belum cukup; Menunggu berarti respons masih dapat melengkapi minimum; Minimum pengiriman tercapai berarti jumlah terkirim cukup, bukan jaminan skor valid. Periode berakhir dapat menunjukkan minimum belum tercapai. Filter tidak mengubah data.')->label('Kondisi')->options(AssignmentReadiness::STATUSES)->placeholder('Semua kondisi')->live()->afterStateUpdated(fn () => $this->refreshRows()),
         ]);
     }
 
