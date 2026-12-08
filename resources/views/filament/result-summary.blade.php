@@ -1,9 +1,9 @@
 <x-filament::section :heading="$summary['title']">
     <dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         @foreach($summary['items'] as $item)
-            <div>
+            <div @class(['sm:col-span-2 rounded-lg bg-gray-50 p-4 dark:bg-gray-800' => $item['primary'] ?? false])>
                 <dt class="text-sm text-gray-500 dark:text-gray-400">{{ $item['label'] }}</dt>
-                <dd class="mt-1 font-semibold break-words">{{ $item['value'] }}</dd>
+                <dd @class(['mt-1 font-semibold break-words', 'text-3xl tabular-nums' => $item['primary'] ?? false])>{{ $item['value'] }}</dd>
             </div>
         @endforeach
     </dl>

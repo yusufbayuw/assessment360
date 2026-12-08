@@ -47,3 +47,12 @@ Defer optional ZIP distribution, reminders, full health instrumentation and adva
 The existing participant configuration screen and scheduling confirmation show a four-step read-only readiness checklist. It uses the same domain validation as scheduling, stops at the first blocker, and never freezes an instrument or creates a participant snapshot. Scheduling still revalidates inside its transaction. Contextual help explains template defaults, participant overrides, weight, valid response minimums and instrument fallback.
 
 Published individual results and period analytics now include a compact interpretation summary and contextual PDF export links. The individual and period/aggregate PDF exports reuse the same summary without changing the XLSX schema or score engine. Relative highest/lowest dimensions are not performance grades; no low-scoring dimension is singled out when scores tie. Missing or suppressed scores are not zero, and completeness is not attainment. No new role, setting, menu, migration, or privacy slice.
+
+
+## Focused operator refinements
+
+The existing confirmed batch reprint supports a ZIP of individual PDF letters for 2–25 accounts from the same period when all credentials are available and active. Filenames contain recipient names and usernames plus unique IDs for local distribution. The archive is sensitive, unencrypted, generated in memory (32 MiB aggregate PDF limit), not retained by the app, and must not be shared wholesale. No password rotation or message sending occurs. Larger sets use smaller selected batches, or the existing combined PDF/XLSX. The existing Excel format and individual reprint remain unchanged.
+
+Monitoring now links authorized operators to the existing reviewer account list filtered by the chosen active period and unfinished assignments. One row per reviewer shows total and unfinished counts, recipient where authorized, and access status. Monitor-only users retain the pseudonymous monitoring view. No automatic reminder or identity disclosure is added.
+
+The individual summary emphasizes the aggregate score, moves existing charts directly below the summary, and groups indicators by frozen dimension code without recalculating scores or changing privacy rules.

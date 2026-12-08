@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
+use App\Filament\Resources\ReviewerAccountResource;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
@@ -52,6 +53,12 @@ class CompletionProgress extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('followUp')->label('Daftar Penilai Belum Selesai')->icon('heroicon-o-user-group')->color('gray')
+                ->visible(fn (): bool => ReviewerAccountResource::canAccess() && in_array($this->selectedPeriod()?->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $this->selectedPeriod()?->ends_at > now())
+                ->url(fn (): string => ReviewerAccountResource::getUrl(parameters: ['filters' => [
+                    'assessment_period_id' => ['value' => $this->data['period_id'] ?? null],
+                    'completion' => ['value' => 'incomplete'],
+                ]])),
             Action::make('readiness')->label('Kesiapan Penugasan')->icon('heroicon-o-clipboard-document-check')
                 ->url(fn (): string => AssessmentReadiness::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('processResults')->label('Pengolahan Hasil')->color('gray')->icon('heroicon-o-arrow-right')

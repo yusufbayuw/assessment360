@@ -151,10 +151,10 @@ class ReportCatalog
         $identity = $result->participant->identity_snapshot;
         $categories = collect($report['categories']);
         $items = [
+            ['label' => 'Skor agregat (0–100)', 'value' => $valid ? $format($overall['score']).' / 100' : 'Tidak tersedia', 'primary' => true],
             ['label' => 'Pegawai', 'value' => $identity['name']],
             ['label' => 'Jabatan dan unit', 'value' => $identity['position'].' · '.$identity['unit']],
             ['label' => 'Periode', 'value' => $result->period->name],
-            ['label' => 'Skor agregat (0–100)', 'value' => $valid ? $format($overall['score']).' / 100' : 'Tidak tersedia'],
             ['label' => 'Status hasil', 'value' => $status->label()],
             ['label' => 'Kategori dengan skor valid', 'value' => $categories->where('status', ResultStatus::Valid->value)->count().' dari '.$categories->count()],
         ];

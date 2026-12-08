@@ -9,6 +9,8 @@ use App\Filament\Pages\CompletionProgress;
 use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Pages\ManageAssignments;
 use App\Filament\Pages\MapReviewers;
+use App\Filament\Resources\Pages\ListReviewerAccounts;
+use App\Filament\Resources\ReviewerAccountResource;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
@@ -101,11 +103,16 @@ class WorkspaceReadinessTest extends TestCase
         $this->actingAs($monitor, 'web')->get(AssessmentReadiness::getUrl(['period' => $period->id], panel: 'admin'))->assertOk()
             ->assertSee('Kurang penugasan aktif')->assertDontSee($accounts[0]->username)->assertDontSee($entries[0]['password']);
         $this->get('/admin')->assertOk()->assertSee('Pusat Monitoring')->assertDontSee('Terbitkan akun internal massal');
+        $this->get(CompletionProgress::getUrl(['period' => $period->id], panel: 'admin'))->assertOk()->assertDontSee('Daftar Penilai Belum Selesai');
+        $this->get(ReviewerAccountResource::getUrl(panel: 'admin'))->assertForbidden();
         $this->actingAs($analyst, 'web')->get(AssessmentReadiness::getUrl(panel: 'admin'))->assertForbidden();
         $this->get('/admin')->assertOk()->assertSee('Ruang Kerja Analis')->assertDontSee('Periksa kekurangan penilai');
         $this->actingAs($monitor, 'web')->postJson(route('admin.letters.issue-internal-many'), [])->assertForbidden();
         $this->actingAs($s->hr, 'web')->get('/admin?period='.$period->id)->assertOk()->assertSee('Ruang Kerja SDM')->assertSee('Periksa kekurangan penilai');
         Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->get(CompletionProgress::getUrl(['period' => $period->id], panel: 'admin'))->assertOk()->assertSee('Daftar Penilai Belum Selesai');
+        Livewire::withQueryParams([])->test(ListReviewerAccounts::class)->filterTable('completion', 'incomplete')
+            ->assertCanSeeTableRecords($accounts);
         $component = Livewire::withQueryParams(['period' => $period->id, 'participant' => $participant->id, 'category' => $s->category->id])->test(MapReviewers::class);
         $component->assertSet('data.mode', 'employee')->assertSet('data.participant_id', $participant->id)->assertSet('data.category_id', $s->category->id);
         app(ReviewerCredentials::class)->changeAccess($s->hr, [$accounts[2]->id], 'restore', null, 'mistake');
@@ -120,6 +127,8 @@ class WorkspaceReadinessTest extends TestCase
         $this->assertSame(3, $row['submitted']);
         $this->assertSame(0, $row['gap']);
         $this->assertStringNotContainsString('Synthetic secret answer', json_encode($row));
+        Livewire::withQueryParams([])->test(ListReviewerAccounts::class)->filterTable('completion', 'incomplete')
+            ->assertCanNotSeeTableRecords($accounts);
         ApplicationSetting::updateOrCreate(['id' => 1], ['enabled_modules' => ['master']]);
         $this->get(AssessmentReadiness::getUrl(panel: 'admin'))->assertForbidden();
         $this->get(BulkIssueReviewers::getUrl(panel: 'admin'))->assertForbidden();

@@ -2,11 +2,8 @@
 
 namespace App\Filament\Resources\Pages;
 
-use App\Enums\ResultStatus;
 use App\Filament\Pages\ReportFiles;
 use App\Filament\Resources\AggregateResultResource;
-use App\Filament\Widgets\AggregateCategoryChart;
-use App\Filament\Widgets\AggregateDimensionChart;
 use App\Services\Assessment\PublishedAnalytics;
 use App\Services\Assessment\ReportCatalog;
 use Filament\Actions\Action;
@@ -39,19 +36,5 @@ class ViewAggregateResult extends ViewRecord
                 ->visible(fn (): bool => ReportFiles::canAccess())
                 ->url(fn (): string => ReportFiles::getUrl(['type' => 'individual', 'result' => $this->record->id, 'format' => 'pdf'])),
         ];
-    }
-
-    protected function getFooterWidgets(): array
-    {
-        $report = $this->record->report;
-        $widgets = [];
-        if (count($report['overall']['dimensions']) > 0) {
-            $widgets[] = AggregateDimensionChart::make(['resultId' => $this->record->id]);
-        }
-        if (collect($report['categories'])->contains('status', ResultStatus::Valid->value)) {
-            $widgets[] = AggregateCategoryChart::make(['resultId' => $this->record->id]);
-        }
-
-        return $widgets;
     }
 }

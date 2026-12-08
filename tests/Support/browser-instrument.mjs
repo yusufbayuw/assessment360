@@ -260,6 +260,14 @@ try {
     assert.equal(reprintExcel.suggestedFilename(), 'kredensial-penilai-cetak-ulang.xlsx');
     assert.equal(await reprintExcel.failure(), null);
     await reprintExcel.delete();
+    const [lettersZip] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Unduh Surat Individual ZIP', exact: true }).click(),
+    ]);
+    assert.equal(lettersZip.suggestedFilename(), 'surat-penugasan-individual.zip');
+    assert.ok((await readFile(await lettersZip.path())).subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])));
+    await lettersZip.delete();
+    console.log('PASS confidential individual PDF ZIP download');
 
     await open(base + '/admin/reviewer-accounts');
     await accountRows.first().getByRole('link', { name: 'Kredensial', exact: true }).click();
@@ -323,7 +331,13 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(screenshots, 'assignment-readiness-mobile.png') });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    console.log('PASS role workspace, internal bulk issuance preview/repeat, and assignment readiness');
+    await open(base + '/admin/completion-progress?period=' + fixture.portalPeriod);
+    await page.getByRole('link', { name: 'Daftar Penilai Belum Selesai', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/admin/reviewer-accounts' && url.searchParams.get('filters[completion][value]') === 'incomplete');
+    await page.getByRole('row').filter({ hasText: fixture.portalAccount.username }).waitFor();
+    assert.equal(await page.locator('table tbody tr').filter({ has: page.locator('input[type=checkbox]') }).count(), 1);
+    await page.screenshot({ path: path.join(screenshots, 'reviewer-follow-up.png'), animations: 'disabled' });
+    console.log('PASS role workspace, internal bulk issuance preview/repeat, readiness and scoped follow-up');
 
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
@@ -344,7 +358,9 @@ try {
         await page.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor();
         await page.getByText('Dimensi tertinggi', { exact: true }).waitFor();
         await page.getByText('Dimensi terendah', { exact: true }).waitFor();
-        await page.getByText('77,50 / 100', { exact: true }).waitFor();
+        await page.locator('dd').filter({ hasText: /^77,50 \/ 100$/ }).waitFor();
+        await page.getByText('Profil Dimensi', { exact: true }).waitFor();
+        await page.getByText('Hasil per Kategori', { exact: true }).waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Individual report overflow');
         await page.screenshot({ path: path.join(screenshots, 'individual-summary-' + width + '.png'), animations: 'disabled' });
         await open(base + '/admin/unit-analytics?period=' + fixture.reportPeriod);

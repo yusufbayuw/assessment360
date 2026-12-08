@@ -119,10 +119,13 @@ class ReviewerLetterController
             'operation' => ['required', 'in:reset,print'],
             'account_ids' => ['required', 'array', 'min:1', 'max:100'],
             'account_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
-            'format' => ['required', 'in:pdf,xlsx,view'],
+            'format' => ['required', 'in:pdf,xlsx,view,zip'],
             'request_id' => ['required', 'uuid'],
             'confirmed' => ['required', 'accepted'],
         ]);
+        if ($data['format'] === 'zip' && ($data['operation'] !== 'print' || count($data['account_ids']) < 2 || count($data['account_ids']) > AssignmentLetters::ZIP_MAX_ACCOUNTS)) {
+            throw ValidationException::withMessages(['format' => 'ZIP hanya tersedia untuk cetak ulang 2–25 akun.']);
+        }
         if ($data['operation'] === 'print') {
             if ($data['format'] === 'view' && count($data['account_ids']) !== 1) {
                 throw ValidationException::withMessages(['format' => 'Lihat kredensial hanya untuk satu akun. Gunakan Excel untuk beberapa akun.']);
@@ -135,7 +138,8 @@ class ReviewerLetterController
                 $accounts = $credentials->batchSelection($actor, $data['account_ids'], 'print', lock: true);
                 abort_unless($accounts->first()->assessment_period_id === $period->id, 409);
                 $secrets = app(ReviewerLetterSecrets::class);
-                $entries = $accounts->map(function (ReviewerAccount $account) use ($actor, $secrets): array {
+                $entries = $accounts->map(function (ReviewerAccount $account) use ($actor, $secrets, $period): array {
+                    $account->setRelation('period', $period);
                     $password = $secrets->recover($actor, $account);
 
                     return [
@@ -181,6 +185,9 @@ class ReviewerLetterController
                     'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{$viewNonce}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
                 ]);
             }
+            if ($data['format'] === 'zip') {
+                return $this->credentialDownload($document, 'zip', 'surat-penugasan-individual');
+            }
             if ($data['format'] === 'xlsx') {
                 return $this->credentialDownload($document, 'xlsx', 'kredensial-penilai-cetak-ulang');
             }
@@ -201,9 +208,11 @@ class ReviewerLetterController
 
     private function renderCredentials(#[\SensitiveParameter] array $entries, string $format, User $actor, string $source, ?DocumentTemplate $template = null): string
     {
-        $document = $format === 'xlsx'
-            ? ($source === 'reprint' ? $this->workbook->render($entries, reprint: true) : $this->workbook->render($entries))
-            : $this->letters->render($entries, $template);
+        $document = match ($format) {
+            'xlsx' => $this->workbook->render($entries, reprint: $source === 'reprint'),
+            'zip' => $this->letters->renderZip($entries),
+            default => $this->letters->render($entries, $template),
+        };
         foreach ($entries as $entry) {
             if (isset($entry['password'])) {
                 AuditEntry::record('letter.credentials_downloaded', $entry['account'], $actor, [
@@ -218,6 +227,17 @@ class ReviewerLetterController
 
     private function credentialDownload(#[\SensitiveParameter] string $document, string $format, string $name): StreamedResponse
     {
+        if ($format === 'zip') {
+            return response()->streamDownload(static function () use ($document): void {
+                echo $document;
+            }, $name.'.zip', [
+                'Content-Type' => 'application/zip',
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'X-Content-Type-Options' => 'nosniff',
+                'Referrer-Policy' => 'no-referrer',
+            ]);
+        }
+
         return $format === 'xlsx' ? $this->workbook->download($document, $name.'.xlsx') : $this->pdf->download($document, $name.'.pdf');
     }
 

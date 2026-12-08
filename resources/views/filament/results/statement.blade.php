@@ -1,15 +1,18 @@
 <x-filament-panels::page>
     @include('filament.result-summary')
-    @if($report['overall']['dimensions'])
+    @if($report['overall']['dimensions'] || collect($report['categories'])->contains('status', \App\Enums\ResultStatus::Valid->value))
+        <div class="grid gap-4 lg:grid-cols-2">
+            @if($report['overall']['dimensions'])
+                @livewire(\App\Filament\Widgets\AggregateDimensionChart::class, ['resultId' => $result->id], key('individual-dimensions-'.$result->id))
+            @endif
+            @if(collect($report['categories'])->contains('status', \App\Enums\ResultStatus::Valid->value))
+                @livewire(\App\Filament\Widgets\AggregateCategoryChart::class, ['resultId' => $result->id], key('individual-categories-'.$result->id))
+            @endif
+        </div>
+    @endif
+    @if($report['overall']['dimensions'] || $report['overall']['indicators'])
         <x-filament::section heading="Dimensi dan Indikator">
-            <dl class="grid gap-3 md:grid-cols-2">
-                @foreach($report['overall']['dimensions'] as $metric)
-                    <div><dt class="font-medium">{{ $metric['label'] }}</dt><dd>{{ number_format($metric['score'], 2, ',', '.') }}</dd></div>
-                @endforeach
-                @foreach($report['overall']['indicators'] as $metric)
-                    <div><dt class="text-sm">{{ $metric['label'] }}</dt><dd>{{ number_format($metric['score'], 2, ',', '.') }}</dd></div>
-                @endforeach
-            </dl>
+            @include('filament.report-metrics', ['metrics' => $report['overall']])
         </x-filament::section>
     @endif
     <x-filament::section heading="Perbandingan Kategori Penilai">
@@ -36,16 +39,10 @@
                     @if($category['score'] === null)
                         <p class="text-sm text-gray-500 dark:text-gray-400">{{ \App\Enums\ResultStatus::from($category['status'])->explanation() }}</p>
                     @endif
-                    @if($category['dimensions'])
+                    @if($category['dimensions'] || $category['indicators'])
                         <details class="mt-2 text-sm">
                             <summary class="cursor-pointer">Lihat dimensi dan indikator</summary>
-                            <dl class="mt-2 space-y-1">
-                                @foreach([$category['dimensions'], $category['indicators']] as $metrics)
-                                    @foreach($metrics as $metric)
-                                        <div class="flex justify-between gap-2"><dt>{{ $metric['label'] }}</dt><dd>{{ number_format($metric['score'], 2, ',', '.') }}</dd></div>
-                                    @endforeach
-                                @endforeach
-                            </dl>
+                            <div class="mt-2">@include('filament.report-metrics', ['metrics' => $category])</div>
                         </details>
                     @endif
                 </x-filament::section>
