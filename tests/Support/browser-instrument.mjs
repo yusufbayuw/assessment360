@@ -338,6 +338,37 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     console.log('PASS publication summary with missing scores on desktop and mobile');
 
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+        await open(fixture.reportUrl);
+        await page.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor();
+        await page.getByText('Dimensi tertinggi', { exact: true }).waitFor();
+        await page.getByText('Dimensi terendah', { exact: true }).waitFor();
+        await page.getByText('77,50 / 100', { exact: true }).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Individual report overflow');
+        await page.screenshot({ path: path.join(screenshots, 'individual-summary-' + width + '.png'), animations: 'disabled' });
+        await open(base + '/admin/unit-analytics?period=' + fixture.reportPeriod);
+        await page.getByText('Ringkasan Periode', { exact: true }).waitFor();
+        await page.getByText('1 dari 2 (50,0%)', { exact: true }).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Period report overflow');
+        await page.screenshot({ path: path.join(screenshots, 'period-summary-' + width + '.png'), animations: 'disabled' });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await open(fixture.reportUrl);
+    await page.getByRole('link', { name: 'Ekspor Laporan', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/admin/report-files' && url.searchParams.get('type') === 'individual' && url.searchParams.get('format') === 'pdf');
+    await button('Buat Ekspor').click();
+    const reportRow = page.getByRole('row').filter({ hasText: 'Hasil Agregat Individu' });
+    await reportRow.getByText('Siap', { exact: true }).waitFor();
+    const [reportFile] = await Promise.all([
+        page.waitForEvent('download'),
+        reportRow.getByRole('link', { name: 'Unduh', exact: true }).click(),
+    ]);
+    assert.equal(reportFile.suggestedFilename(), 'assessment360-individual.pdf');
+    assert.ok((await readFile(await reportFile.path())).subarray(0, 5).equals(Buffer.from('%PDF-')));
+    await reportFile.delete();
+    console.log('PASS individual and period interpretation, contextual PDF download, desktop and mobile');
+
     await open(builder(fixture.empty));
     await checkLayout(2, 'desktop-empty-instrument');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -508,6 +539,8 @@ try {
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(fixture.participantUrl);
+    await page.getByText('Perbaiki konfigurasi terlebih dahulu', { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(screenshots, 'configuration-readiness-blocked.png'), animations: 'disabled' });
     const copiedRow = page.getByRole('row').filter({ hasText: 'QA Peserta Salin Template' });
     const manualRow = page.getByRole('row').filter({ hasText: 'QA Peserta Manual' });
     await copiedRow.getByText('Belum diatur', { exact: true }).waitFor();
@@ -553,6 +586,8 @@ try {
     await weights.first().waitFor({ state: 'hidden' });
 
     await open(fixture.participantUrl);
+    await page.getByText('Konfigurasi siap dijadwalkan', { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(screenshots, 'configuration-readiness-ready.png'), animations: 'disabled' });
     await copiedRow.getByRole('button', { name: 'Atur', exact: true }).click();
     await weights.nth(1).waitFor({ state: 'visible' });
     assert.equal(await weights.nth(0).inputValue(), '70');

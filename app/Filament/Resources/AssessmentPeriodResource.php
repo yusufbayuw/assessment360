@@ -67,8 +67,8 @@ class AssessmentPeriodResource extends Resource
                 ->getOptionLabelsUsing(fn (array $values): array => Employee::whereKey($values)->pluck('full_name', 'id')->all())
                 ->rules(['array']),
             Select::make('scoring_policy_id')->label('Template Pembobotan Default (opsional)')->relationship('scoringPolicy', 'name')->searchable()->preload()->exists('scoring_policies', 'id')
-                ->helperText('Boleh kosong jika semua peserta dikonfigurasi sendiri pada menu Konfigurasi Peserta.'),
-            Repeater::make('rules')->label('Instrumen Default per Jabatan dan Kategori (opsional)')->defaultItems(0)->maxItems(300)->columns(3)->schema([
+                ->helperText('Pilih satu template untuk mayoritas peserta. Kosongkan hanya jika seluruh peserta diatur khusus. Bobot dan minimum penilai berasal dari template ini.'),
+            Repeater::make('rules')->label('Instrumen Default per Jabatan dan Kategori (opsional)')->helperText('Gunakan aturan ini jika versi instrumen belum dipilih pada template pembobotan atau konfigurasi peserta. Tidak perlu mengulang aturan yang sudah tercakup.')->defaultItems(0)->maxItems(300)->columns(3)->schema([
                 Select::make('position_id')->label('Jabatan')->searchable()->required()
                     ->options(fn (): array => Position::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
                 Select::make('reviewer_category_id')->label('Kategori Penilai')->searchable()->required()
@@ -160,7 +160,11 @@ class AssessmentPeriodResource extends Resource
                         $action->getLivewire()->redirect(self::getUrl('participants', ['period' => $result['period']->id]));
                     }),
                 Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
-                    ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
+                    ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan. Periksa kesiapan sebelum melanjutkan.')
+                    ->modalContent(fn (AssessmentPeriod $record) => view('filament.configuration-readiness', [
+                        'readiness' => app(PeriodLifecycle::class)->configurationReadiness(Auth::guard('web')->user(), $record),
+                        'period' => $record,
+                    ]))
                     ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
                     ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
                 Action::make('returnToDraft')->label('Kembalikan ke Draf')->color('warning')->icon('heroicon-o-arrow-uturn-left')

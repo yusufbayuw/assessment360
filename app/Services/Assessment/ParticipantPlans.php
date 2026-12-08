@@ -101,12 +101,12 @@ class ParticipantPlans
         }, 3);
     }
 
-    public function snapshot(array $data): array
+    public function snapshot(array $data, bool $lock = true): array
     {
         return ScoringConfiguration::snapshot(new ScoringPolicy([
             'missing_policy' => $data['missing_policy'] ?? null,
             'categories' => $data['categories'] ?? [],
-        ]));
+        ]), $lock);
     }
 
     private function normalize(array $data): array

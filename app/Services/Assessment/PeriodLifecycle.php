@@ -95,9 +95,7 @@ class PeriodLifecycle
         return DB::transaction(function () use ($actor, $periodId): AssessmentPeriod {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             Gate::forUser($actor)->authorize('transition', $period);
-            $this->require($period->status === PeriodStatus::Draft, 'Hanya periode draf yang dapat dijadwalkan.');
-            $this->require($period->starts_at < $period->ends_at && $period->ends_at > now(), 'Tanggal mulai dan tenggat tidak valid.');
-            $this->require($period->publish_not_before === null || $period->publish_not_before >= $period->ends_at, 'Tanggal publikasi harus setelah tenggat.');
+            $this->validateSchedule($period);
 
             $policy = $this->freezeConfiguration($period);
             $period->forceFill(['frozen_scoring_policy' => $policy])->save();
@@ -204,45 +202,45 @@ class PeriodLifecycle
         }, 3);
     }
 
+    private function validateSchedule(AssessmentPeriod $period): void
+    {
+        $this->require($period->status === PeriodStatus::Draft, 'Hanya periode draf yang dapat dijadwalkan.');
+        $this->require($period->starts_at < $period->ends_at && $period->ends_at > now(), 'Tanggal mulai dan tenggat tidak valid.');
+        $this->require($period->publish_not_before === null || $period->publish_not_before >= $period->ends_at, 'Tanggal publikasi harus setelah tenggat.');
+    }
+
+    /**
+     * Advisory checklist, using the same validation as scheduling, without freezing
+     * anything or creating participant snapshots. A later schedule revalidates.
+     */
+    public function configurationReadiness(User $actor, AssessmentPeriod $period): array
+    {
+        Gate::forUser($actor)->authorize('transition', $period);
+        $checks = [
+            'dates' => 'Jadwal periode',
+            'scope' => 'Cakupan peserta dan master data',
+            'policy' => 'Pembobotan dan konfigurasi peserta',
+            'instruments' => 'Instrumen dan versi yang digunakan',
+        ];
+        $passed = [];
+        $message = null;
+        try {
+            $this->validateSchedule($period);
+            $passed[] = 'dates';
+            $this->prepareConfiguration($period, false, function (string $step) use (&$passed): void {
+                $passed[] = $step;
+            });
+        } catch (ValidationException $exception) {
+            $message = $exception->validator->errors()->first();
+        }
+
+        return ['checks' => $checks, 'passed' => $passed, 'message' => $message, 'ready' => $message === null];
+    }
+
     private function freezeConfiguration(AssessmentPeriod $period): array
     {
-        $service = app(ParticipantPlans::class);
-        $unitIds = array_values(array_unique(array_map('intval', $period->scope_unit_ids ?? [])));
-        $employeeIds = array_values(array_unique(array_map('intval', $period->scope_employee_ids ?? [])));
-        $this->require(OrganizationalUnit::whereKey($unitIds)->where('active', true)->count() === count($unitIds), 'Seluruh unit yang dipilih harus aktif.');
-        $participants = $service->eligible($period)->with(['organizationalUnit', 'position'])->get();
-        $this->require($participants->isNotEmpty() && collect($employeeIds)->diff($participants->modelKeys())->isEmpty(), 'Pilih pegawai dengan unit dan jabatan aktif untuk periode ini.');
-
-        $plans = $period->participantPlans()->get()->keyBy('employee_id');
-        $this->require($plans->keys()->diff($participants->modelKeys())->isEmpty(), 'Konfigurasi peserta di luar cakupan masih ada. Hapus override yang tidak digunakan.');
-        $default = ['engine' => 1, 'missing_policy' => 'strict', 'categories' => []];
-        if ($participants->contains(fn ($employee): bool => ! $plans->has($employee->id))) {
-            $this->require($period->scoring_policy_id !== null, 'Lengkapi konfigurasi seluruh peserta atau pilih templat default.');
-            $default = ScoringConfiguration::snapshot($period->scoringPolicy()->lockForUpdate()->firstOrFail());
-        }
-        $rules = $period->instrumentRules()->get()->keyBy(fn ($rule): string => $rule->position_id.':'.$rule->reviewer_category_id);
-        $configurations = [];
-        $versionIds = [];
-        foreach ($participants as $employee) {
-            $plan = $plans->get($employee->id);
-            $configuration = $plan === null ? $default : $service->snapshot($plan->configuration);
-            foreach ($configuration['categories'] as $id => &$category) {
-                $versionId = $category['instrument_version_id'] ?? $rules->get($employee->position_id.':'.$id)?->instrument_version_id;
-                $this->require($category['weight'] <= 0 || $versionId !== null, 'Instrumen untuk '.$employee->full_name.' / '.$category['name'].' belum tersedia.');
-                if ($versionId !== null) {
-                    $category['instrument_version_id'] = (int) $versionId;
-                    $versionIds[] = (int) $versionId;
-                }
-            }
-            unset($category);
-            $configurations[$employee->id] = $configuration;
-        }
-        $versionIds = array_values(array_unique($versionIds));
-        $versions = InstrumentVersion::whereKey($versionIds)->orderBy('id')->lockForUpdate()->get();
-        $this->require($versions->count() === count($versionIds), 'Versi instrumen tidak ditemukan.');
+        [$default, $participants, $configurations, $versions] = $this->prepareConfiguration($period, true);
         foreach ($versions as $version) {
-            $this->require(InstrumentBuilderDraft::where('instrument_version_id', $version->id)->lockForUpdate()->first() === null, 'Selesaikan atau batalkan draf penyusun instrumen sebelum menjadwalkan periode.');
-            InstrumentDefinition::validate($version->definition);
             $version->freeze();
         }
         foreach ($participants as $employee) {
@@ -264,6 +262,57 @@ class PeriodLifecycle
         }
 
         return $default;
+    }
+
+    private function prepareConfiguration(AssessmentPeriod $period, bool $lock, ?callable $checked = null): array
+    {
+        $service = app(ParticipantPlans::class);
+        $unitIds = array_values(array_unique(array_map('intval', $period->scope_unit_ids ?? [])));
+        $employeeIds = array_values(array_unique(array_map('intval', $period->scope_employee_ids ?? [])));
+        $this->require(OrganizationalUnit::whereKey($unitIds)->where('active', true)->count() === count($unitIds), 'Seluruh unit yang dipilih harus aktif.');
+        $participants = $service->eligible($period)->with(['organizationalUnit', 'position'])->get();
+        $this->require($participants->isNotEmpty() && collect($employeeIds)->diff($participants->modelKeys())->isEmpty(), 'Pilih pegawai dengan unit dan jabatan aktif untuk periode ini.');
+        $checked && $checked('scope');
+
+        $plans = $period->participantPlans()->get()->keyBy('employee_id');
+        $this->require($plans->keys()->diff($participants->modelKeys())->isEmpty(), 'Konfigurasi peserta di luar cakupan masih ada. Hapus override yang tidak digunakan.');
+        $default = ['engine' => 1, 'missing_policy' => 'strict', 'categories' => []];
+        if ($participants->contains(fn ($employee): bool => ! $plans->has($employee->id))) {
+            $this->require($period->scoring_policy_id !== null, 'Lengkapi konfigurasi seluruh peserta atau pilih templat default.');
+            $default = ScoringConfiguration::snapshot($period->scoringPolicy()->when($lock, fn ($query) => $query->lockForUpdate())->firstOrFail(), $lock);
+        }
+        $rules = $period->instrumentRules()->get()->keyBy(fn ($rule): string => $rule->position_id.':'.$rule->reviewer_category_id);
+        $configurations = [];
+        $versionIds = [];
+        foreach ($participants as $employee) {
+            $plan = $plans->get($employee->id);
+            $configuration = $plan === null ? $default : $service->snapshot($plan->configuration, $lock);
+            $configurations[$employee->id] = $configuration;
+        }
+        $checked && $checked('policy');
+        foreach ($participants as $employee) {
+            $configuration = $configurations[$employee->id];
+            foreach ($configuration['categories'] as $id => &$category) {
+                $versionId = $category['instrument_version_id'] ?? $rules->get($employee->position_id.':'.$id)?->instrument_version_id;
+                $this->require($category['weight'] <= 0 || $versionId !== null, 'Instrumen untuk '.$employee->full_name.' / '.$category['name'].' belum tersedia.');
+                if ($versionId !== null) {
+                    $category['instrument_version_id'] = (int) $versionId;
+                    $versionIds[] = (int) $versionId;
+                }
+            }
+            unset($category);
+            $configurations[$employee->id] = $configuration;
+        }
+        $versionIds = array_values(array_unique($versionIds));
+        $versions = InstrumentVersion::whereKey($versionIds)->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get();
+        $this->require($versions->count() === count($versionIds), 'Versi instrumen tidak ditemukan.');
+        foreach ($versions as $version) {
+            $this->require(InstrumentBuilderDraft::where('instrument_version_id', $version->id)->when($lock, fn ($query) => $query->lockForUpdate())->first() === null, 'Selesaikan atau batalkan draf penyusun instrumen sebelum menjadwalkan periode.');
+            InstrumentDefinition::validate($version->definition);
+        }
+        $checked && $checked('instruments');
+
+        return [$default, $participants, $configurations, $versions];
     }
 
     private function transition(AssessmentPeriod $period, PeriodStatus $status, ?User $actor = null): void

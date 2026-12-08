@@ -53,7 +53,15 @@ class ReportFiles extends Page implements HasTable
                 fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
                 fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))->find(request()->integer('period'))
             : null;
-        $this->form->fill(['format' => 'xlsx', 'type' => $type, 'period_id' => $period?->id]);
+        $result = $type === 'individual' ? AggregateResult::published()->find(request()->integer('result')) : null;
+        if ($result !== null) {
+            Gate::authorize('view', $result);
+        }
+        $format = request()->query('format');
+        $this->form->fill([
+            'format' => is_string($format) && in_array($format, ['pdf', 'xlsx'], true) ? $format : 'xlsx',
+            'type' => $type, 'period_id' => $period?->id, 'result_id' => $result?->id,
+        ]);
     }
 
     public function form(Schema $schema): Schema

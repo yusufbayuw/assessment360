@@ -45,7 +45,7 @@ class ScoringConfiguration
         }, $rows);
     }
 
-    public static function snapshot(ScoringPolicy $policy): array
+    public static function snapshot(ScoringPolicy $policy, bool $lock = true): array
     {
         $data = Validator::make($policy->only('missing_policy', 'categories'), [
             'missing_policy' => ['required', 'in:strict,omit_optional'],
@@ -58,7 +58,7 @@ class ScoringConfiguration
             'categories.*.instrument_version_id' => ['nullable', 'integer', 'exists:instrument_versions,id'],
         ])->validate();
 
-        $categories = ReviewerCategory::whereKey(array_column($data['categories'], 'reviewer_category_id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $categories = ReviewerCategory::whereKey(array_column($data['categories'], 'reviewer_category_id'))->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get()->keyBy('id');
         $snapshot = [];
         $total = 0;
         $selfCount = 0;

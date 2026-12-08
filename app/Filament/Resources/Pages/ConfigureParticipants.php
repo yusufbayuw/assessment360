@@ -13,6 +13,7 @@ use App\Models\Position;
 use App\Models\ScoringPolicy;
 use App\Models\User;
 use App\Services\Assessment\ParticipantPlans;
+use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ScoringConfiguration;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -73,7 +74,11 @@ class ConfigureParticipants extends Page implements HasTable
     {
         $period = $this->period();
 
-        return ['period' => $period, 'draft' => $period->status === PeriodStatus::Draft];
+        $draft = $period->status === PeriodStatus::Draft;
+
+        return ['period' => $period, 'draft' => $draft,
+            'readiness' => $draft ? app(PeriodLifecycle::class)->configurationReadiness($this->actor(), $period) : null,
+        ];
     }
 
     protected function getHeaderActions(): array

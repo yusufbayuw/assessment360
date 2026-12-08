@@ -1,18 +1,5 @@
 <x-filament-panels::page>
-    <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['default' => 1, 'md' => 2])->class(['fi-wi']) }}>
-        <x-filament::section heading="Pegawai">
-            <p class="text-xl font-semibold">{{ $result->participant->identity_snapshot['name'] }}</p>
-            <p class="mt-1 text-sm">{{ $result->participant->identity_snapshot['position'] }} · {{ $result->participant->identity_snapshot['unit'] }}</p>
-            <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">{{ $result->period->name }}</p>
-        </x-filament::section>
-        <x-filament::section heading="Skor Agregat">
-            <p class="text-xl font-semibold">{{ $report['overall']['score'] === null ? '—' : number_format($report['overall']['score'], 2, ',', '.') }}</p>
-            <x-filament::badge :color="$report['overall']['status'] === 'valid' ? 'success' : 'gray'">{{ \App\Enums\ResultStatus::from($report['overall']['status'])->label() }}</x-filament::badge>
-            @if($report['self_gap'] !== null)
-                <p class="mt-2 text-sm">Selisih penilaian diri terhadap agregat {{ number_format($report['self_gap'], 2, ',', '.') }} poin</p>
-            @endif
-        </x-filament::section>
-    </div>
+    @include('filament.result-summary')
     @if($report['overall']['dimensions'])
         <x-filament::section heading="Dimensi dan Indikator">
             <dl class="grid gap-3 md:grid-cols-2">
@@ -23,9 +10,6 @@
                     <div><dt class="text-sm">{{ $metric['label'] }}</dt><dd>{{ number_format($metric['score'], 2, ',', '.') }}</dd></div>
                 @endforeach
             </dl>
-            @if($high && $low)
-                <p class="mt-4 text-sm">Dimensi terkuat <strong>{{ $high['label'] }}</strong>. Prioritas pengembangan <strong>{{ $low['label'] }}</strong>.</p>
-            @endif
         </x-filament::section>
     @endif
     <x-filament::section heading="Perbandingan Kategori Penilai">
@@ -48,7 +32,10 @@
                     @if(isset($category['weight']))
                         <p class="text-sm">Bobot {{ $category['weight'] }}% · minimum {{ \App\Services\Assessment\CategoryPrivacy::reportMinimum($category) }} respons valid.</p>
                     @endif
-                    <p class="mt-1 text-sm">{{ $category['score'] === null ? \App\Enums\ResultStatus::from($category['status'])->label() : number_format($category['score'], 2, ',', '.') }}</p>
+                    <p class="mt-1 text-sm font-medium">{{ $category['score'] === null ? \App\Enums\ResultStatus::from($category['status'])->label() : number_format($category['score'], 2, ',', '.').' / 100' }}</p>
+                    @if($category['score'] === null)
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ \App\Enums\ResultStatus::from($category['status'])->explanation() }}</p>
+                    @endif
                     @if($category['dimensions'])
                         <details class="mt-2 text-sm">
                             <summary class="cursor-pointer">Lihat dimensi dan indikator</summary>

@@ -40,7 +40,7 @@ final class CategoryPolicyFields
                 }
             });
         $weight = TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()->live(debounce: 300)
-            ->helperText('Jumlah bobot seluruh kategori harus 100%.');
+            ->helperText('Menentukan kontribusi kategori terhadap skor akhir. Bobot 0 tidak memengaruhi skor. Total harus 100%.');
         if ($participant) {
             $select->extraAttributes(['data-testid' => 'participant-category-field']);
             $weight->extraInputAttributes(['data-testid' => 'participant-category-weight']);
@@ -67,9 +67,9 @@ final class CategoryPolicyFields
                     ->maxValue(fn (Get $get): int => self::isSelf($get('reviewer_category_id')) ? 1 : 1000)
                     ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(debounce: 300)
                     ->helperText(fn (Get $get): string => self::isSelf($get('reviewer_category_id'))
-                        ? 'Penilaian diri selalu satu orang.' : 'Jumlah minimum respons valid.'),
+                        ? 'Penilaian diri selalu satu orang.' : 'Skor kategori hanya tersedia jika jumlah respons valid mencapai minimum ini.'),
                 Select::make('instrument_version_id')->label('Versi Instrumen (opsional)')->searchable()->preload()
-                    ->helperText($participant ? 'Jika kosong, gunakan aturan instrumen default jabatan dan kategori.' : null)
+                    ->helperText('Pilih versi jika kategori selalu memakai instrumen ini. Jika kosong, gunakan aturan instrumen per jabatan dan kategori di periode.')
                     ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
                         ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
                 Toggle::make('anonymous')->label('Anonimitas')->default(true)->live()

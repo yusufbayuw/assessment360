@@ -10,6 +10,17 @@ enum ResultStatus: string
     case Suppressed = 'suppressed';
     case NotApplicable = 'not_applicable';
 
+    public function explanation(): string
+    {
+        return match ($this) {
+            self::Valid => 'Skor tersedia sesuai aturan penilaian. Valid bukan berarti memenuhi target kinerja.',
+            self::Missing => 'Data penilaian yang diperlukan belum tersedia.',
+            self::Insufficient => 'Jumlah jawaban yang dapat dinilai belum mencapai minimum.',
+            self::Suppressed => 'Hasil tidak ditampilkan karena aturan kerahasiaan atau minimum pengiriman.',
+            self::NotApplicable => 'Jawaban yang tersedia tidak menghasilkan skor yang berlaku.',
+        };
+    }
+
     public function label(): string
     {
         return match ($this) {

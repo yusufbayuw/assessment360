@@ -108,6 +108,83 @@ class ReportCatalog
         };
     }
 
+    /** Shared interpretation for the on-screen report and PDF, based only on published snapshots. */
+    public function summary(User $actor, string $type, array $parameters): ?array
+    {
+        if (! in_array($type, ['individual', 'period', 'aggregates'], true)) {
+            return null;
+        }
+        $parameters = $this->authorize($actor, $type, $parameters);
+        if ($type === 'individual') {
+            return $this->individualSummary(AggregateResult::published()->with(['period', 'participant'])->findOrFail($parameters['result_id']));
+        }
+
+        $period = AssessmentPeriod::findOrFail($parameters['period_id']);
+        $rows = collect($this->periodRecap($period));
+        $total = (int) $rows->sum(2);
+        $valid = (int) $rows->firstWhere(1, ResultStatus::Valid->label())[2];
+        $items = [
+            ['label' => 'Periode', 'value' => $period->name],
+            ['label' => 'Hasil pegawai terpublikasi', 'value' => (string) $total],
+            ['label' => 'Skor tersedia', 'value' => $total > 0 ? $valid.' dari '.$total.' ('.number_format($valid * 100 / $total, 1, ',', '.').'%)' : '0'],
+            ['label' => 'Tanpa skor numerik', 'value' => (string) ($total - $valid)],
+        ];
+        $notes = ['Persentase skor tersedia menunjukkan kelengkapan hasil, bukan persentase pegawai yang memenuhi target.'];
+        foreach (ResultStatus::cases() as $status) {
+            if ($status !== ResultStatus::Valid && (int) $rows->firstWhere(1, $status->label())[2] > 0) {
+                $items[] = ['label' => $status->label(), 'value' => (string) $rows->firstWhere(1, $status->label())[2]];
+                $notes[] = $status->label().': '.$status->explanation();
+            }
+        }
+        $notes[] = 'Hasil tanpa skor bukan nilai nol. Rekap ini bukan peringkat kinerja antarpegawai atau antarunit.';
+
+        return ['title' => 'Ringkasan Periode', 'items' => $items, 'notes' => $notes];
+    }
+
+    private function individualSummary(AggregateResult $result): array
+    {
+        $report = $result->report;
+        $overall = $report['overall'];
+        $status = ResultStatus::from($overall['status']);
+        $valid = $status === ResultStatus::Valid && $overall['score'] !== null;
+        $format = static fn (float $score): string => number_format($score, 2, ',', '.');
+        $identity = $result->participant->identity_snapshot;
+        $categories = collect($report['categories']);
+        $items = [
+            ['label' => 'Pegawai', 'value' => $identity['name']],
+            ['label' => 'Jabatan dan unit', 'value' => $identity['position'].' · '.$identity['unit']],
+            ['label' => 'Periode', 'value' => $result->period->name],
+            ['label' => 'Skor agregat (0–100)', 'value' => $valid ? $format($overall['score']).' / 100' : 'Tidak tersedia'],
+            ['label' => 'Status hasil', 'value' => $status->label()],
+            ['label' => 'Kategori dengan skor valid', 'value' => $categories->where('status', ResultStatus::Valid->value)->count().' dari '.$categories->count()],
+        ];
+        $notes = [$status->explanation()];
+        if ($valid) {
+            $dimensions = collect($overall['dimensions'])->sortByDesc('score');
+            if ($dimensions->count() > 1 && $dimensions->first()['score'] > $dimensions->last()['score']) {
+                foreach (['Dimensi tertinggi' => $dimensions->first()['score'], 'Dimensi terendah' => $dimensions->last()['score']] as $label => $score) {
+                    $names = $dimensions->filter(fn (array $metric): bool => (float) $metric['score'] === (float) $score)->pluck('label')->implode(', ');
+                    $items[] = ['label' => $label, 'value' => $names.' ('.$format($score).')'];
+                }
+                $notes[] = 'Dimensi tertinggi dan terendah merupakan perbandingan dalam hasil pegawai ini, bukan penetapan lulus, gagal, atau kebutuhan pelatihan otomatis.';
+            } elseif ($dimensions->count() > 1) {
+                $notes[] = 'Skor dimensi sama; tidak ada dimensi terendah yang berbeda.';
+            } elseif ($dimensions->isEmpty()) {
+                $notes[] = 'Profil dimensi gabungan tidak tersedia ketika instrumen tidak memiliki dimensi yang sebanding.';
+            }
+            if ($report['self_gap'] !== null) {
+                $gap = (float) $report['self_gap'];
+                $items[] = ['label' => 'Selisih penilaian diri dari agregat', 'value' => ($gap > 0 ? '+' : '').$format($gap).' poin'];
+                $notes[] = $gap === 0.0 ? 'Skor diri sama dengan skor agregat.' : 'Skor diri '.($gap > 0 ? 'lebih tinggi' : 'lebih rendah').' daripada agregat; agregat dapat mencakup bobot penilaian diri.';
+            }
+            $notes[] = 'Interpretasikan skor terhadap standar organisasi yang telah disepakati; aplikasi tidak menetapkan predikat kinerja.';
+        } else {
+            $notes[] = 'Skor agregat tidak tersedia bukan berarti nilai nol. Tinjau status masing-masing kategori; jangan gunakan hasil ini untuk menyimpulkan kinerja.';
+        }
+
+        return ['title' => 'Ringkasan Hasil Individu', 'items' => $items, 'notes' => $notes];
+    }
+
     private function individual(AggregateResult $result): iterable
     {
         $employee = $result->participant->identity_snapshot['name'];

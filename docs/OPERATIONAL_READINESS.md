@@ -40,3 +40,10 @@ The dashboard selects an active operational period by default, or a published pe
 Operational screens now default to a currently open period ahead of a scheduled one. Explicit valid period links take precedence, invalid issuance links never silently switch targets, and changing the mapping period clears dependent selections and preview. Existing monitoring filter resets remain in place.
 
 Defer optional ZIP distribution, reminders, full health instrumentation and advanced analytics until there is an operational need. Prefer no new menu, role, config or data model. No new migration.
+
+
+## Usability refinement
+
+The existing participant configuration screen and scheduling confirmation show a four-step read-only readiness checklist. It uses the same domain validation as scheduling, stops at the first blocker, and never freezes an instrument or creates a participant snapshot. Scheduling still revalidates inside its transaction. Contextual help explains template defaults, participant overrides, weight, valid response minimums and instrument fallback.
+
+Published individual results and period analytics now include a compact interpretation summary and contextual PDF export links. The individual and period/aggregate PDF exports reuse the same summary without changing the XLSX schema or score engine. Relative highest/lowest dimensions are not performance grades; no low-scoring dimension is singled out when scores tie. Missing or suppressed scores are not zero, and completeness is not attainment. No new role, setting, menu, migration, or privacy slice.

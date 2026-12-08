@@ -9,5 +9,10 @@
         @endif
         </div>
     </x-filament::section>
+    @if($draft)
+        <x-filament::section heading="Kesiapan Konfigurasi" compact>
+            @include('filament.configuration-readiness')
+        </x-filament::section>
+    @endif
     {{ $this->table }}
 </x-filament-panels::page>
