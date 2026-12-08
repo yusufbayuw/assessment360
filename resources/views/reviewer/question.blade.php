@@ -6,11 +6,16 @@
     $id = $prefix.'-'.$code;
     $answerName = isset($previewPrefix) ? 'preview_'.$previewPrefix : 'answers';
     $naName = isset($previewPrefix) ? 'preview_na_'.$previewPrefix : 'answers_na';
+    $fieldError = isset($previewPrefix) ? null : $errors->first('answers.'.$code);
 @endphp
-<fieldset class="assessment-question" data-question data-question-type="{{ $type->value }}">
+<fieldset @class(['assessment-question', 'has-question-error' => $fieldError]) data-question data-question-type="{{ $type->value }}" data-question-code="{{ $code }}" data-required="{{ $question['required'] ? 'true' : 'false' }}"
+    @unless(isset($previewPrefix)) id="question-{{ $code }}" tabindex="-1" @if($fieldError) aria-invalid="true" aria-describedby="{{ $id }}-field-error" @endif @endunless>
     <legend>{{ $question['label'] }} @if($question['required']) <small>(wajib)</small> @endif</legend>
     @if($question['description'] ?? null)<p>{{ $question['description'] }}</p>@endif
     @if($question['help'] ?? null)<p>{{ $question['help'] }}</p>@endif
+    @if($fieldError)
+        <p id="{{ $id }}-field-error" class="question-field-error" data-question-error>{{ $fieldError }}</p>
+    @endif
     <fieldset class="question-control" aria-label="Pilihan jawaban" @disabled($notApplicable)>
         @if($type === \App\Enums\QuestionType::Number)
             @php

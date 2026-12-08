@@ -10,12 +10,14 @@
             @foreach($assignment->version->definition as $dimension)
                 @php
                     $questions = \App\Services\Assessment\InstrumentDefinition::questions([$dimension]);
+                    $emptyOptional = count(array_filter($questions, fn (array $question) => !$question['required'] && !array_key_exists($question['code'], $answers)));
                 @endphp
                 @continue($questions === [])
                 <section class="portal-card review-card">
                     <h2>{{ $dimension['label'] }}</h2>
                     <dl>
                         @foreach($questions as $code => $question)
+                            @continue(!$question['required'] && !array_key_exists($code, $answers))
                             @php
                                 $value = $answers[$code] ?? null;
                                 $options = array_column($question['options'] ?? [], 'label', 'code');
@@ -30,6 +32,9 @@
                             <div><dt>{{ $question['label'] }}</dt><dd>{{ $display }}</dd></div>
                         @endforeach
                     </dl>
+                    @if($emptyOptional > 0)
+                        <p class="review-optional">{{ $emptyOptional }} pertanyaan opsional tidak diisi.</p>
+                    @endif
                 </section>
             @endforeach
         </div>
