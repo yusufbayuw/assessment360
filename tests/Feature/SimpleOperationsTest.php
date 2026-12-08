@@ -12,6 +12,7 @@ use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\ReportExport;
 use App\Models\ReviewerCategory;
+use App\Models\ScoringPolicy;
 use App\Models\User;
 use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\AssignmentReadiness;
@@ -38,6 +39,52 @@ class SimpleOperationsTest extends TestCase
     public static function operators(): array
     {
         return ['SDM' => [AdminRole::HumanResources], 'Super Admin' => [AdminRole::SuperAdministrator]];
+    }
+
+    #[DataProvider('operators')]
+    public function test_configuration_checklist_is_read_only_and_matches_schedule_validation(AdminRole $role): void
+    {
+        $s = new AssessmentScenario;
+        $s->hr->update(['role' => $role]);
+        $lifecycle = app(PeriodLifecycle::class);
+        $s->period->update(['scoring_policy_id' => null]);
+        $this->actingAs($s->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $check = $lifecycle->configurationReadiness($s->hr, $s->period->fresh());
+        $this->assertFalse($check['ready']);
+        $this->assertSame(['dates', 'scope'], $check['passed']);
+        $this->assertStringContainsString('templat default', $check['message']);
+        $this->get(AssessmentPeriodResource::getUrl('participants', ['period' => $s->period->id], panel: 'admin'))->assertOk()->assertSee('Perbaiki konfigurasi terlebih dahulu');
+        try {
+            $lifecycle->schedule($s->hr, $s->period->id);
+            $this->fail('Invalid configuration scheduled.');
+        } catch (ValidationException $exception) {
+            $this->assertSame($check['message'], $exception->validator->errors()->first());
+        }
+        $policy = ScoringPolicy::firstOrFail();
+        $s->period->update(['scoring_policy_id' => $policy->id]);
+        $s->period->instrumentRules()->delete();
+        $check = $lifecycle->configurationReadiness($s->hr, $s->period->fresh());
+        $this->assertFalse($check['ready']);
+        $this->assertSame(['dates', 'scope', 'policy'], $check['passed']);
+        $this->assertStringContainsString('belum tersedia', $check['message']);
+        $s->period->instrumentRules()->create(['position_id' => $s->employee->position_id, 'reviewer_category_id' => $s->category->id, 'instrument_version_id' => $s->version->id]);
+        $this->assertTrue($lifecycle->configurationReadiness($s->hr, $s->period->fresh())['ready']);
+        $component = Livewire::test(ManageAssessmentPeriods::class)->mountAction(TestAction::make('schedule')->table($s->period->fresh()));
+        $this->assertStringContainsString('Konfigurasi siap dijadwalkan', $component->instance()->getMountedAction()->getModalContent()->render());
+        $this->assertNull($s->version->fresh()->frozen_at);
+        $this->assertSame(PeriodStatus::Draft, $s->period->fresh()->status);
+        $this->assertSame(0, $s->period->participants()->count());
+        $monitor = User::factory()->create(['role' => AdminRole::Monitor, 'active' => true]);
+        try {
+            $lifecycle->configurationReadiness($monitor, $s->period->fresh());
+            $this->fail('Monitor accessed configuration.');
+        } catch (AuthorizationException) {
+            $this->assertSame(0, $s->period->participants()->count());
+        }
+        $lifecycle->schedule($s->hr, $s->period->id);
+        $this->assertNotNull($s->version->fresh()->frozen_at);
+        $this->assertSame(1, $s->period->participants()->count());
     }
 
     #[DataProvider('operators')]

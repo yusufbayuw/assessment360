@@ -147,6 +147,63 @@ class ConfidentialLetterReprintTest extends TestCase
         $this->assertSame(2, $a->fresh()->credential_version);
     }
 
+    public function test_zip_contains_one_confidential_letter_per_recipient_and_does_not_rotate_credentials(): void
+    {
+        Storage::fake('local');
+        $s = $this->scenario();
+        $entries = [$this->issue($s), $this->issue($s)];
+        $ids = array_map(fn (array $entry): int => $entry['account']->id, $entries);
+        // Render the real confidential Blade to check that each archive member has only its own credential.
+        $this->partialMock(PdfRenderer::class, function ($mock): void {
+            $mock->shouldReceive('render')->withAnyArgs()->andReturnUsing(fn (string $template, #[\SensitiveParameter] array $data): string => '%PDF synthetic '.view($template, $data)->render());
+        });
+        $data = ['operation' => 'print', 'account_ids' => $ids, 'format' => 'zip',
+            'request_id' => (string) Str::uuid(), 'confirmed' => 1];
+        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
+        foreach ([$s->hr, $admin] as $actor) {
+            $this->actingAs($actor, 'web')->get(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => $ids], panel: 'admin'))
+                ->assertOk()->assertSee('Unduh Surat Individual ZIP')->assertDontSee($entries[0]['password']);
+            $this->postJson(route('admin.letters.batch'), array_replace($data, ['confirmed' => 0]))->assertUnprocessable();
+            $response = $this->post(route('admin.letters.batch'), $data)->assertOk()->assertDownload('surat-penugasan-individual.zip');
+            $this->assertSame('application/zip', $response->headers->get('Content-Type'));
+            $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+            $path = tempnam(sys_get_temp_dir(), 'assessment360-zip-qa-');
+            $zip = new \ZipArchive;
+            try {
+                file_put_contents($path, $response->streamedContent());
+                $this->assertTrue($zip->open($path) === true);
+                $this->assertSame(2, $zip->numFiles);
+                foreach ($entries as $index => $entry) {
+                    $name = $zip->getNameIndex($index);
+                    $this->assertStringEndsWith('-'.$entry['account']->id.'.pdf', $name);
+                    $this->assertStringNotContainsString('/', $name);
+                    $pdf = $zip->getFromIndex($index);
+                    $this->assertTrue(str_starts_with($pdf, '%PDF'));
+                    $this->assertTrue(str_contains($pdf, $entry['password']));
+                    $this->assertFalse(str_contains($pdf, $entries[1 - $index]['password']));
+                    $this->assertSame(1, $entry['account']->fresh()->credential_version);
+                    $this->assertTrue(Hash::check($entry['password'], $entry['account']->fresh()->password));
+                    $this->assertDatabaseHas('audit_entries', ['event' => 'letter.credentials_downloaded', 'actor_id' => $actor->id, 'subject_id' => $entry['account']->id]);
+                }
+                $zip->close();
+            } finally {
+                unlink($path);
+            }
+        }
+        $this->actingAs($s->hr, 'web')->postJson(route('admin.letters.batch'), array_replace($data, ['account_ids' => [$ids[0]]]))->assertUnprocessable();
+        $this->postJson(route('admin.letters.batch'), array_replace($data, ['account_ids' => range(1, 26)]))->assertUnprocessable();
+        $this->postJson(route('admin.letters.batch'), array_replace($data, ['operation' => 'reset']))->assertUnprocessable();
+        app(ReviewerCredentials::class)->revoke($s->hr, $entries[1]['account']);
+        $this->postJson(route('admin.letters.batch'), $data)->assertUnprocessable();
+        $this->get(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => $ids], panel: 'admin'))->assertOk()->assertDontSee('Unduh Surat Individual ZIP');
+        foreach ([AdminRole::Analyst, AdminRole::Monitor] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role, 'active' => true]), 'web')->postJson(route('admin.letters.batch'), $data)->assertForbidden();
+        }
+        $this->assertFalse(str_contains(json_encode(DB::table('audit_entries')->get()), $entries[0]['password']));
+        $this->assertDatabaseCount('report_exports', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     private function scenario(): AssessmentScenario
     {
         $s = new AssessmentScenario;

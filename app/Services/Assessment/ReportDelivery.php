@@ -75,7 +75,7 @@ class ReportDelivery
         $disk->makeDirectory(dirname($export->path()));
         $tempPath = $export->path().'.part';
         try {
-            $records = $this->catalog->records($export->requester, $export->type, $export->parameters);
+            $records = $this->catalog->records($export->requester, $export->type, $export->parameters, forPdf: $export->format === 'pdf');
             $headers = $this->catalog->headers($export->type);
 
             if ($export->format === 'xlsx') {
@@ -95,6 +95,7 @@ class ReportDelivery
                     'title' => ReportCatalog::LABELS[$export->type],
                     'headers' => $headers,
                     'rows' => $rows,
+                    'summary' => $this->catalog->summary($export->requester, $export->type, $export->parameters),
                 ], count($headers) > 5 ? 'landscape' : 'portrait');
                 if (! $disk->put($tempPath, $document)) {
                     throw new \RuntimeException('Berkas laporan tidak dapat ditulis.');

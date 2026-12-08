@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
 use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Pages\ManageAssignments;
@@ -43,13 +44,14 @@ class ReviewerAccountResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->stackedOnMobile()->modifyQueryUsing(fn ($query) => $query->with('period')->withCount('assignments')
+        return $table->stackedOnMobile()->modifyQueryUsing(fn ($query) => $query->with('period')->withCount(['assignments', 'assignments as remaining_count' => fn (Builder $query): Builder => $query->where('status', '!=', AssignmentStatus::Completed->value)])
             ->addSelect(['credential_copy_present' => DB::table('reviewer_letter_secrets')->selectRaw('1')->whereColumn('reviewer_account_id', 'reviewer_accounts.id')])
             ->when(Auth::guard('web')->user()?->hasPermission('recipients') ?? false, fn ($query) => $query->with('recipient.employee')))
             ->columns([
                 TextColumn::make('username')->label('Nama Pengguna')->searchable()->sortable(),
                 TextColumn::make('period.name')->label('Periode')->searchable()->sortable(),
-                TextColumn::make('assignments_count')->label('Penugasan')->sortable(),
+                TextColumn::make('assignments_count')->label('Penugasan')->sortable()
+                    ->description(fn (ReviewerAccount $record): ?string => $record->assignments_count > 0 ? $record->remaining_count.' belum selesai' : null),
                 TextColumn::make('recipient_display')->label('Penerima')
                     ->visible(fn (): bool => Auth::guard('web')->user()?->hasPermission('recipients') ?? false)
                     ->state(fn (ReviewerAccount $record): ?string => Auth::guard('web')->user()->hasPermission('recipients') ? $record->recipient?->displayName() : null)
@@ -76,6 +78,9 @@ class ReviewerAccountResource extends Resource
                     ->dateTime(timezone: ApplicationSetting::current()->timezone),
             ])->filters([
                 SelectFilter::make('assessment_period_id')->label('Periode')->relationship('period', 'name')->searchable()->preload(),
+                SelectFilter::make('completion')->label('Tindak Lanjut')->options(['incomplete' => 'Ada penugasan belum selesai'])
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(($data['value'] ?? null) === 'incomplete',
+                        fn (Builder $accounts): Builder => $accounts->whereHas('assignments', fn (Builder $assignments): Builder => $assignments->where('status', '!=', AssignmentStatus::Completed->value)))),
                 SelectFilter::make('credential_status')->label('Status Kredensial')->options([
                     'ready' => 'Tersedia', 'missing' => 'Perlu reset', 'inactive' => 'Tidak aktif',
                 ])->query(function (Builder $query, array $data): Builder {

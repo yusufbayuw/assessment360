@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\AdminRole;
+use App\Filament\Resources\AggregateResultResource;
 use App\Filament\Resources\AssessmentPeriodResource;
+use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
 use App\Models\Employee;
@@ -15,6 +17,7 @@ use App\Services\Assessment\InstrumentSpreadsheet;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ResultPublication;
 use App\Services\Assessment\ReviewerCredentials;
+use App\Services\Assessment\ReviewerSubmissions;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -148,7 +151,55 @@ try {
     Carbon::setTestNow();
 }
 
+// Published report with three dimensions and one missing participant.
+$definition = [];
+foreach (['Kerja Sama', 'Komunikasi', 'Disiplin'] as $index => $label) {
+    $dimension = AssessmentScenario::definition()[0];
+    $dimension['code'] = 'qa_dimension_'.$index;
+    $dimension['label'] = $label;
+    $dimension['weight'] = $index === 0 ? 40 : 30;
+    $dimension['indicators'][0]['code'] = 'qa_indicator_'.$index;
+    $dimension['indicators'][0]['questions'][0]['code'] = 'qa_score_'.$index;
+    $dimension['indicators'][0]['questions'][1]['code'] = 'qa_note_'.$index;
+    $definition[] = $dimension;
+}
+$reportVersion = $scenario->version->instrumentTemplate->versions()->create(['version' => 3, 'definition' => $definition]);
+$reportPolicy = ScoringPolicy::create([
+    'name' => 'QA Pembobotan Laporan', 'missing_policy' => 'strict',
+    'categories' => [['reviewer_category_id' => $scenario->category->id, 'weight' => 100, 'minimum' => 3, 'instrument_version_id' => $reportVersion->id]],
+]);
+$reportPeriod = AssessmentPeriod::create([
+    'name' => 'QA Laporan Terpublikasi', 'year' => now()->year,
+    'starts_at' => now()->subMinutes(2), 'ends_at' => now()->addMinutes(2),
+    'scope_employee_ids' => [$scenario->employee->id, $manual->id], 'scoring_policy_id' => $reportPolicy->id,
+]);
+app(PeriodLifecycle::class)->schedule($actor, $reportPeriod->id);
+app(PeriodLifecycle::class)->advance($reportPeriod->id);
+$reportTarget = $reportPeriod->participants()->where('employee_id', $scenario->employee->id)->firstOrFail();
+$reportEntries = app(ReviewerCredentials::class)->issue($actor, $reportPeriod->id, ['type' => 'external_unidentified', 'quantity' => 3], (string) Str::uuid());
+foreach ($reportEntries as $entry) {
+    $account = $entry['account'];
+    app(AssignmentMapping::class)->confirm($actor, $reportPeriod->id, [[
+        'reviewer_account_id' => $account->id, 'period_employee_id' => $reportTarget->id, 'reviewer_category_id' => $scenario->category->id,
+    ]]);
+    $assignment = $account->assignments()->firstOrFail();
+    app(ReviewerSubmissions::class)->saveDraft($account, $assignment->id, 0, ['qa_score_0' => 5, 'qa_score_1' => 4, 'qa_score_2' => 3], review: true);
+    app(ReviewerSubmissions::class)->submit($account, $assignment->id, 1);
+}
+unset($reportEntries, $entry);
+try {
+    Carbon::setTestNow($reportPeriod->ends_at);
+    app(PeriodLifecycle::class)->advance($reportPeriod->id);
+    app(ResultPublication::class)->process($actor, $reportPeriod->id);
+    app(ResultPublication::class)->publish($actor, $reportPeriod->id);
+} finally {
+    Carbon::setTestNow();
+}
+$reportResult = AggregateResult::published()->where('period_employee_id', $reportTarget->id)->firstOrFail();
+
 echo json_encode([
+    'reportPeriod' => $reportPeriod->id,
+    'reportUrl' => AggregateResultResource::getUrl('view', ['record' => $reportResult], panel: 'admin'),
     'empty' => $empty->id,
     'large' => $large->id,
     'portalPeriod' => $portalPeriod->id,

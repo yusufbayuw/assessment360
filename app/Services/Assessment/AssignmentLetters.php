@@ -6,9 +6,13 @@ use App\Models\ApplicationSetting;
 use App\Models\DocumentTemplate;
 use App\Models\ReviewerAccount;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AssignmentLetters
 {
+    public const int ZIP_MAX_ACCOUNTS = 25;
+
     public const array PLACEHOLDERS = [
         'organization', 'application', 'document_number', 'recipient', 'username', 'application_url',
         'period', 'deadline', 'employees', 'instructions', 'confidentiality', 'signatory',
@@ -58,6 +62,35 @@ class AssignmentLetters
         }
 
         return $this->pdf->render('documents.assignment-letter', ['settings' => $settings, 'letters' => $letters, 'logo' => $logo]);
+    }
+
+    /** A separate PDF per active recipient, with no temporary credential files. */
+    public function renderZip(#[\SensitiveParameter] array $entries): string
+    {
+        if (count($entries) < 2 || count($entries) > self::ZIP_MAX_ACCOUNTS) {
+            throw ValidationException::withMessages(['format' => 'Pilih 2–25 akun untuk surat individual ZIP.']);
+        }
+        foreach ($entries as $entry) {
+            if (! isset($entry['password'])) {
+                throw ValidationException::withMessages(['format' => 'Seluruh akun dalam ZIP harus memiliki kredensial aktif. Periksa akses atau reset akun yang memerlukan kredensial.']);
+            }
+        }
+        $files = [];
+        $bytes = 0;
+        foreach ($entries as $entry) {
+            $account = $entry['account']->loadMissing(['recipient.employee']);
+            $recipient = Str::limit(Str::slug($account->recipient?->displayName() ?? 'Penilai'), 64, '');
+            $username = Str::limit(Str::slug($account->username), 40, '');
+            $name = ($recipient ?: 'penilai').'-'.$username.'-'.$account->id.'.pdf';
+            $pdf = $this->render([$entry], null);
+            $bytes += strlen($pdf);
+            if ($bytes > 32 * 1024 * 1024) {
+                throw ValidationException::withMessages(['format' => 'Ukuran surat terlalu besar. Pilih lebih sedikit akun untuk ZIP.']);
+            }
+            $files[$name] = $pdf;
+        }
+
+        return ConfidentialZip::encode($files);
     }
 
     private function logo(ApplicationSetting $settings): ?string

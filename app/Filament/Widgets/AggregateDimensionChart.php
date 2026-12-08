@@ -33,7 +33,11 @@ class AggregateDimensionChart extends ChartWidget
 
     protected function getOptions(): array
     {
-        return ['scales' => ['r' => ['min' => 0, 'max' => 100]]];
+        return ['scales' => [
+            'x' => ['display' => false, 'grid' => ['display' => false]],
+            'y' => ['display' => false, 'grid' => ['display' => false]],
+            'r' => ['min' => 0, 'max' => 100, 'ticks' => ['stepSize' => 20]],
+        ]];
     }
 
     protected function getType(): string

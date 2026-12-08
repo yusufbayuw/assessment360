@@ -7,6 +7,8 @@ use App\Enums\ResultStatus;
 use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\PublishedAnalytics;
+use App\Services\Assessment\ReportCatalog;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -88,7 +90,18 @@ class UnitAnalytics extends Page implements HasTable
     {
         Gate::authorize('viewAny', AggregateResult::class);
 
-        return ['period' => $this->selectedPeriod()];
+        $period = $this->selectedPeriod();
+
+        return ['period' => $period, 'summary' => $period ? app(ReportCatalog::class)->summary(Auth::guard('web')->user(), 'period', ['period_id' => $period->id]) : null];
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('exportPeriod')->label('Ekspor Rekap Periode')->icon('heroicon-o-arrow-down-tray')
+                ->visible(fn (): bool => $this->selectedPeriod() !== null && ReportFiles::canAccess())
+                ->url(fn (): string => ReportFiles::getUrl(['type' => 'period', 'period' => $this->selectedPeriod()?->id, 'format' => 'pdf'])),
+        ];
     }
 
     private function periods(): array

@@ -38,6 +38,9 @@
                         <x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\ReviewerAccountResource::getUrl()">Batal</x-filament::button>
                     </div>
                 @else
+                    @if($batch->count() > 1)
+                        <p class="text-sm text-gray-500">ZIP berisi satu PDF per penerima (2–25 akun dengan kredensial aktif). Pilih batch lebih kecil bila diperlukan. Ekstrak secara lokal dan serahkan hanya surat yang sesuai kepada masing-masing penerima; jangan bagikan seluruh ZIP.</p>
+                    @endif
                     <x-filament::callout color="warning" heading="Kredensial rahasia" description="Lihat, salin, atau unduh kata sandi aktif jika salinan terenkripsi tersedia. Akun lama memerlukan reset terlebih dahulu. Akses dicatat pada log audit; tidak mengubah kata sandi atau sesi." />
                     @if($batch->count() === 1 && !($availableCredentials[$batch->first()->id] ?? false) && app(\App\Services\Assessment\ReviewerLetterSecrets::class)->eligible($batch->first()))
                         <x-filament::button tag="a" color="warning" icon="heroicon-o-key" :href="\App\Filament\Pages\IssueReviewerAccounts::getUrl(['account' => $batch->first()->id])">Reset dan Unduh</x-filament::button>
@@ -52,6 +55,9 @@
                         @endif
                         <x-filament::button type="submit" name="format" value="pdf" icon="heroicon-o-printer">Unduh Surat PDF</x-filament::button>
                         <x-filament::button type="submit" name="format" value="xlsx" color="gray" icon="heroicon-o-arrow-down-tray">Unduh Excel Rahasia</x-filament::button>
+                        @if($batch->count() >= 2 && $batch->count() <= \App\Services\Assessment\AssignmentLetters::ZIP_MAX_ACCOUNTS && !in_array(false, $availableCredentials, true))
+                            <x-filament::button type="submit" name="format" value="zip" color="gray" icon="heroicon-o-archive-box-arrow-down">Unduh Surat Individual ZIP</x-filament::button>
+                        @endif
                         <x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\ReviewerAccountResource::getUrl()">Batal</x-filament::button>
                     </div>
                 @endif

@@ -7,6 +7,7 @@ use App\Enums\PeriodStatus;
 use App\Enums\ResultStatus;
 use App\Filament\Pages\CompletionProgress;
 use App\Filament\Pages\ProcessResults;
+use App\Filament\Pages\ReportFiles;
 use App\Filament\Pages\UnitAnalytics;
 use App\Filament\Resources\AggregateResultResource;
 use App\Models\AggregateResult;
@@ -18,6 +19,8 @@ use App\Services\Assessment\CompletionMonitoring;
 use App\Services\Assessment\InstrumentDefinition;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\PublishedAnalytics;
+use App\Services\Assessment\ReportCatalog;
+use App\Services\Assessment\ReportDelivery;
 use App\Services\Assessment\ResultPublication;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerSubmissions;
@@ -26,6 +29,8 @@ use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -80,8 +85,47 @@ class AggregateResultsTest extends TestCase
 
         app(ResultPublication::class)->publish($scenario->hr, $scenario->period->id);
         $this->assertTrue(Gate::forUser($scenario->hr)->allows('view', $result->fresh()));
-        $this->get(AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin'))->assertOk()->assertSee('75,00')->assertDontSee('Teks privat');
-        $this->get(UnitAnalytics::getUrl(panel: 'admin'))->assertOk()->assertSee('Disembunyikan');
+        $this->get(AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin'))->assertOk()
+            ->assertSee('Ringkasan Hasil Individu')->assertSee('75,00 / 100')->assertSee('Valid bukan berarti memenuhi target kinerja')
+            ->assertSee('Ekspor Laporan')->assertDontSee('Teks privat');
+        $this->get(UnitAnalytics::getUrl(panel: 'admin'))->assertOk()->assertSee('Disembunyikan')
+            ->assertSee('Ringkasan Periode')->assertSee('1 dari 1 (100,0%)')->assertSee('Ekspor Rekap Periode');
+        $analyst = User::factory()->create(['role' => AdminRole::Analyst, 'active' => true]);
+        $this->actingAs($analyst, 'web');
+        $this->get(AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin'))->assertOk()->assertSee('Ringkasan Hasil Individu');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::withQueryParams(['type' => 'individual', 'result' => $result->id, 'format' => 'pdf'])->test(ReportFiles::class)
+            ->assertSet('data.type', 'individual')->assertSet('data.result_id', $result->id)->assertSet('data.format', 'pdf');
+        Livewire::withQueryParams(['type' => 'period', 'period' => $scenario->period->id, 'format' => 'pdf'])->test(ReportFiles::class)
+            ->assertSet('data.period_id', $scenario->period->id)->assertSet('data.format', 'pdf');
+        Livewire::withQueryParams([]); // Do not leak query parameters into subsequent Livewire tests.
+        Queue::fake();
+        Storage::fake('local');
+        $catalog = app(ReportCatalog::class);
+        $delivery = app(ReportDelivery::class);
+        foreach (['individual' => ['result_id' => $result->id], 'period' => ['period_id' => $scenario->period->id]] as $type => $parameters) {
+            $summary = $catalog->summary($analyst, $type, $parameters);
+            $pdfRows = iterator_to_array($catalog->records($analyst, $type, $parameters, forPdf: true));
+            if ($type === 'individual') {
+                $this->assertContains('Indikator: Kerja Sama — Dukungan Tim', array_column($pdfRows, 3));
+                $this->assertContains('Indikator: Dukungan Tim', array_column(iterator_to_array($catalog->records($analyst, $type, $parameters)), 3));
+            }
+            $rendered = view('documents.assessment-report', [
+                'settings' => ApplicationSetting::current(), 'title' => ReportCatalog::LABELS[$type], 'headers' => $catalog->headers($type),
+                'rows' => $pdfRows, 'summary' => $summary,
+            ])->render();
+            $this->assertStringContainsString($summary['title'], $rendered);
+            $this->assertStringContainsString('Rincian Hasil', $rendered);
+            if ($type === 'individual') {
+                $this->assertStringContainsString('class="score">75,00</td>', $rendered);
+            }
+            $this->assertStringNotContainsString('Teks privat', $rendered);
+            $export = $delivery->request($analyst, $type, 'pdf', $parameters);
+            $delivery->generate($export->id);
+            $this->assertTrue($export->fresh()->ready());
+            $this->assertStringStartsWith('%PDF-', Storage::disk('local')->get($export->path()));
+        }
+        $this->actingAs($scenario->hr, 'web');
         $this->get(CompletionProgress::getUrl(panel: 'admin'))->assertOk()->assertDontSee('Teks privat');
         try {
             app(ResultPublication::class)->publish($scenario->hr, $scenario->period->id);
@@ -119,6 +163,14 @@ class AggregateResultsTest extends TestCase
         $this->assertNull($result->report['self_gap']);
         $this->assertSame([], $result->report['overall']['dimensions']);
         $this->assertNull(app(PublishedAnalytics::class)->unitSummaries($scenario->hr, $scenario->period->fresh())->first()['score']);
+        $summary = app(ReportCatalog::class)->summary($scenario->hr, 'individual', ['result_id' => $result->id]);
+        $this->assertSame('Tidak tersedia', collect($summary['items'])->firstWhere('label', 'Skor agregat (0–100)')['value']);
+        $this->assertNull(collect($summary['items'])->firstWhere('label', 'Dimensi terendah'));
+        $this->assertStringContainsString('bukan berarti nilai nol', implode(' ', $summary['notes']));
+        $this->actingAs($scenario->hr, 'web')->get(AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin'))->assertOk()
+            ->assertSee('Skor agregat tidak tersedia bukan berarti nilai nol');
+        $monitor = User::factory()->create(['role' => AdminRole::Monitor, 'active' => true]);
+        $this->actingAs($monitor, 'web')->get(AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin'))->assertForbidden();
     }
 
     public function test_not_applicable_is_not_zero_and_missing_permissions_are_enforced(): void
