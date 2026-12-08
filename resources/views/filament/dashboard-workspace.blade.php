@@ -46,6 +46,7 @@
         $count = \App\Models\AssessmentPeriod::whereIn('status', ['closed', 'finalized'])->count();
         $add('Pengolahan dan publikasi', 'Periksa periode yang siap diolah atau disetujui publikasinya.', \App\Filament\Pages\ProcessResults::getUrl(), 'heroicon-o-document-check', $count);
     }
+    $reportPeriod = null;
     if ($canResults) {
         $reportPeriod = in_array($period?->status?->value, ['published','archived'], true) ? $period : $published;
         if ($reportPeriod) {
@@ -58,7 +59,9 @@
         $add('Tindak lanjut pengembangan', 'Kelola rencana dan aktivitas pengembangan.', \App\Filament\Resources\DevelopmentPlanResource::getUrl(), 'heroicon-o-academic-cap');
     }
     if (\App\Filament\Pages\ReportFiles::canAccess()) {
-        $add('Ekspor dan unduhan', 'Buat dan unduh dokumen sesuai hak akses.', \App\Filament\Pages\ReportFiles::getUrl(), 'heroicon-o-arrow-down-tray');
+        $exportArgs = $reportPeriod && $reportPeriod->is($period) ? ['type' => 'aggregates', 'period' => $reportPeriod->id]
+            : ($period && $canMonitor ? ['type' => 'completion', 'period' => $period->id] : []);
+        $add('Ekspor dan unduhan', 'Buat dan unduh dokumen sesuai hak akses.', \App\Filament\Pages\ReportFiles::getUrl($exportArgs), 'heroicon-o-arrow-down-tray');
     }
     if (\App\Filament\Resources\AssessmentPeriodResource::canAccess()) {
         $add('Persiapan periode', 'Atur peserta, instrumen dan jadwal.', \App\Filament\Resources\AssessmentPeriodResource::getUrl(), 'heroicon-o-calendar-days');
@@ -71,6 +74,16 @@
     }
     if (\App\Filament\Resources\AuditEntryResource::canAccess()) {
         $add('Audit aktivitas', 'Tinjau aktivitas administratif.', \App\Filament\Resources\AuditEntryResource::getUrl(), 'heroicon-o-shield-check');
+    }
+    $lateExports = 0;
+    $latePeriods = 0;
+    if ($actor?->hasPermission('system')) {
+        $lateExports = \App\Models\ReportExport::delayed()->count();
+        $latePeriods = \App\Models\AssessmentPeriod::where(function ($query) {
+            $cutoff = now()->subMinutes(5);
+            $query->where(fn ($due) => $due->where('status', 'scheduled')->where('starts_at', '<=', $cutoff))
+                ->orWhere(fn ($due) => $due->where('status', 'open')->where('ends_at', '<=', $cutoff));
+        })->count();
     }
     $title = match ($actor?->role) {
         \App\Enums\AdminRole::SuperAdministrator => 'Pusat Kendali Assessment360',
@@ -105,6 +118,9 @@
                 </x-filament::section>
             @endforeach
         </div>
+    @endif
+    @if($lateExports > 0 || $latePeriods > 0)
+        <x-filament::callout color="warning" heading="Periksa layanan aplikasi" :description="trim(($lateExports > 0 ? $lateExports.' ekspor belum selesai setelah 15 menit. Periksa antrean dan worker. ' : '').($latePeriods > 0 ? $latePeriods.' periode belum beralih status lebih dari 5 menit setelah jadwal. Periksa scheduler. ' : '').'Indikator keterlambatan, bukan pemeriksaan langsung status layanan.')" />
     @endif
     @if($tasks !== [])
         <p class="assessment-dashboard-intro">Pekerjaan dan akses cepat sesuai kewenangan Anda.</p>

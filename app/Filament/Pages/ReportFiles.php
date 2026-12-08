@@ -47,10 +47,13 @@ class ReportFiles extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
         $type = request()->query('type');
-        $this->form->fill([
-            'format' => 'xlsx',
-            'type' => is_string($type) && array_key_exists($type, static::types()) ? $type : null,
-        ]);
+        $type = is_string($type) && array_key_exists($type, static::types()) ? $type : null;
+        $period = in_array($type, ReportCatalog::PERIOD_TYPES, true)
+            ? AssessmentPeriod::query()->when(in_array($type, ['unit', 'period', 'aggregates'], true),
+                fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
+                fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))->find(request()->integer('period'))
+            : null;
+        $this->form->fill(['format' => 'xlsx', 'type' => $type, 'period_id' => $period?->id]);
     }
 
     public function form(Schema $schema): Schema
@@ -109,13 +112,14 @@ class ReportFiles extends Page implements HasTable
                     $state === 'ready' => 'Siap',
                     $record->failure_code === 'pdf_size' => 'Terlalu besar untuk PDF. Gunakan XLSX.',
                     $state === 'failed' => 'Gagal',
+                    $record->isDelayed() => 'Antrean lebih dari '.ReportExport::DELAY_WARNING_MINUTES.' menit',
                     default => 'Dalam antrean',
                 })->color(fn (string $state, ReportExport $record): string => match (true) {
                     $record->expires_at <= now() => 'gray',
                     $state === 'ready' => 'success',
                     $state === 'failed' => 'danger',
                     default => 'warning',
-                }),
+                })->tooltip(fn (ReportExport $record): ?string => $record->isDelayed() ? 'Dokumen belum selesai. Jika terus tertunda, hubungi administrator. Jangan membuat permintaan berulang.' : null),
                 TextColumn::make('expires_at')->label('Batas Unduhan')->sortable()->dateTime(timezone: ApplicationSetting::current()->timezone),
             ])->filters([
                 SelectFilter::make('type')->label('Jenis Dokumen')->options(fn (): array => static::types()),
@@ -134,6 +138,14 @@ class ReportFiles extends Page implements HasTable
                     ->authorize(fn (ReportExport $record): bool => Gate::allows('view', $record))
                     ->url(fn (ReportExport $record): string => route('admin.report-download', $record)),
             ])->defaultSort('created_at', 'desc')->emptyStateHeading('Belum ada dokumen yang diminta');
+    }
+
+    protected function getViewData(): array
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return ['hasDelayedExports' => ReportExport::where('requested_by', Auth::guard('web')->id())
+            ->whereIn('type', array_keys(static::types()))->delayed()->exists()];
     }
 
     private static function types(): array

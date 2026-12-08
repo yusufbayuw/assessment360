@@ -6,5 +6,8 @@
         </form>
     </x-filament::section>
 
+    @if($hasDelayedExports)
+        <x-filament::callout color="warning" heading="Ekspor membutuhkan waktu lebih lama" description="Dokumen masih dalam antrean. Tidak perlu mengirim ulang. Jika terus tertunda, hubungi administrator; gunakan Buat Ulang setelah status gagal atau kedaluwarsa." />
+    @endif
     {{ $this->table }}
 </x-filament-panels::page>

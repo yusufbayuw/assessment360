@@ -9,6 +9,7 @@ use App\Filament\Resources\DevelopmentPlanResource;
 use App\Models\ApplicationSetting;
 use App\Models\DevelopmentPlan;
 use App\Models\OrganizationalUnit;
+use App\Models\ReportExport;
 use App\Models\User;
 use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\AssignmentSpreadsheet;
@@ -20,10 +21,13 @@ use App\Services\Assessment\ResultPublication;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerSubmissions;
 use App\Services\Assessment\Workbook;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\Support\AssessmentScenario;
 use Tests\TestCase;
 
@@ -138,6 +142,40 @@ class OperationalReportsTest extends TestCase
         $service->purge();
         Storage::disk('local')->assertMissing($export->path());
         $this->assertSame('expired', $export->fresh()->status);
+    }
+
+    public function test_delayed_exports_warn_only_the_owner_and_system_admin_and_prefill_valid_period(): void
+    {
+        $scenario = new AssessmentScenario;
+        Queue::fake();
+        $period = app(PeriodLifecycle::class)->schedule($scenario->hr, $scenario->period->id);
+        $monitor = User::factory()->create(['role' => AdminRole::Monitor, 'active' => true]);
+        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
+        $export = app(ReportDelivery::class)->request($scenario->hr, 'completion', 'xlsx', ['period_id' => $period->id]);
+        $this->assertFalse($export->isDelayed());
+        $this->travel(16)->minutes();
+        $this->assertTrue($export->fresh()->isDelayed());
+        $this->assertSame(1, ReportExport::delayed()->count());
+
+        $this->actingAs($scenario->hr, 'web')->get(ReportFiles::getUrl(panel: 'admin'))->assertOk()
+            ->assertSee('Ekspor membutuhkan waktu lebih lama')->assertSee('Antrean lebih dari 15 menit');
+        $this->get('/admin')->assertOk()->assertDontSee('Periksa layanan aplikasi');
+        $this->actingAs($monitor, 'web')->get(ReportFiles::getUrl(panel: 'admin'))->assertOk()
+            ->assertDontSee('Ekspor membutuhkan waktu lebih lama');
+        $this->get('/admin')->assertOk()->assertDontSee('Periksa layanan aplikasi');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::withQueryParams(['type' => 'completion', 'period' => $period->id])->test(ReportFiles::class)
+            ->assertSet('data.type', 'completion')->assertSet('data.period_id', $period->id);
+        Livewire::withQueryParams(['type' => 'aggregates', 'period' => $period->id])->test(ReportFiles::class)
+            ->assertSet('data.type', null)->assertSet('data.period_id', null);
+        $this->actingAs($admin, 'web')->get('/admin')->assertOk()
+            ->assertSee('Periksa layanan aplikasi')->assertSee('1 ekspor belum selesai')->assertSee('1 periode belum beralih status');
+        $this->get(ReportFiles::getUrl(panel: 'admin'))->assertOk()->assertDontSee('Ekspor membutuhkan waktu lebih lama');
+        app(PeriodLifecycle::class)->advance($period->id);
+        app(ReportDelivery::class)->markFailed($export->id, 'generation');
+        $this->assertSame(0, ReportExport::delayed()->count());
+        $this->get('/admin')->assertOk()->assertDontSee('Periksa layanan aplikasi');
+        $this->assertSame('failed', $export->fresh()->status);
     }
 
     public function test_development_follow_up_is_bound_to_a_published_participant(): void

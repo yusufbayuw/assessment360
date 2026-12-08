@@ -13,8 +13,10 @@ use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\InstrumentBuilder;
 use App\Services\Assessment\InstrumentSpreadsheet;
 use App\Services\Assessment\PeriodLifecycle;
+use App\Services\Assessment\ResultPublication;
 use App\Services\Assessment\ReviewerCredentials;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\AssessmentScenario;
@@ -130,6 +132,21 @@ app(AssignmentMapping::class)->confirm($actor, $portalPeriod->id, [[
     'period_employee_id' => $portalPeriod->participants()->value('id'),
     'reviewer_category_id' => $scenario->category->id,
 ]]);
+
+// A finalized period with no responses: exercise the actual pre-publication modal.
+$finalized = AssessmentPeriod::create([
+    'name' => 'QA Tinjau Publikasi', 'year' => now()->year,
+    'starts_at' => now()->subMinute(), 'ends_at' => now()->addMinute(),
+    'scope_employee_ids' => [$scenario->employee->id], 'scoring_policy_id' => $portalPolicy->id,
+]);
+app(PeriodLifecycle::class)->schedule($actor, $finalized->id);
+try {
+    Carbon::setTestNow($finalized->ends_at);
+    app(PeriodLifecycle::class)->advance($finalized->id);
+    app(ResultPublication::class)->process($actor, $finalized->id);
+} finally {
+    Carbon::setTestNow();
+}
 
 echo json_encode([
     'empty' => $empty->id,

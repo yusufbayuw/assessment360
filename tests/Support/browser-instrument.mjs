@@ -325,6 +325,19 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     console.log('PASS role workspace, internal bulk issuance preview/repeat, and assignment readiness');
 
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+        await open(base + '/admin/process-results');
+        await page.getByRole('row').filter({ hasText: 'QA Tinjau Publikasi' }).getByRole('button', { name: 'Setujui Publikasi', exact: true }).click();
+        await page.getByText('Ada hasil tanpa skor valid', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('hasil pegawai telah difinalisasi', { exact: false }).filter({ visible: true }).first().waitFor();
+        await page.getByRole('button', { name: 'Publikasikan', exact: true }).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Publication review mobile overflow');
+        await page.screenshot({ path: path.join(screenshots, 'publication-summary-' + width + '.png') });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log('PASS publication summary with missing scores on desktop and mobile');
+
     await open(builder(fixture.empty));
     await checkLayout(2, 'desktop-empty-instrument');
     await page.setViewportSize({ width: 390, height: 844 });
