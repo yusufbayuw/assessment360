@@ -24,18 +24,30 @@ class ReviewerCategoryResource extends MasterDataResource
     protected static function fields(): array
     {
         return [
-            TextInput::make('code')->label('Kode')->required()->maxLength(50)->unique(ignoreRecord: true),
-            TextInput::make('name')->label('Nama')->required()->maxLength(255),
-            Toggle::make('is_self')->label('Penilaian Diri')->default(false)->live()
+            TextInput::make('code')
+                ->helperText('Kode unik kategori penilai.')
+                ->hintIcon('heroicon-o-information-circle', 'Wajib dan unik, maksimal 50 karakter. Digunakan sebagai pengenal kategori pada impor dan konfigurasi. Contoh: PEER untuk rekan sejawat.')->label('Kode')->required()->maxLength(50)->unique(ignoreRecord: true),
+            TextInput::make('name')
+                ->helperText('Nama hubungan penilai terhadap peserta.')
+                ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Nama kategori digunakan dalam konfigurasi, penugasan dan laporan. Nilai yang sudah dibekukan pada periode tidak ditulis ulang.')->label('Nama')->required()->maxLength(255),
+            Toggle::make('is_self')
+                ->helperText('Aktifkan hanya untuk penilaian diri sendiri.')
+                ->hintIcon('heroicon-o-information-circle', 'Mengaktifkan penilaian diri menetapkan minimum 1 dan anonimitas mati. Penugasan diri memerlukan akun internal milik pegawai yang dinilai. Template hanya boleh memiliki satu kategori penilaian diri.')->label('Penilaian Diri')->default(false)->live()
                 ->afterStateUpdated(function (Set $set, mixed $state): void {
                     $set('default_minimum', $state ? 1 : CategoryPrivacy::DEFAULT_THRESHOLD);
                     $set('anonymous', ! $state);
                 }),
-            TextInput::make('default_weight')->label('Default bobot (%)')->numeric()->minValue(0)->maxValue(100)->default(0)->required(),
-            TextInput::make('default_minimum')->label('Default minimum penilai')->integer()->minValue(1)
+            TextInput::make('default_weight')
+                ->helperText('Bobot awal saat kategori ditambahkan ke template.')
+                ->hintIcon('heroicon-o-information-circle', 'Angka 0–100 persen. Hanya nilai awal untuk konfigurasi baru; dapat disesuaikan dalam template atau override peserta. Jumlah seluruh bobot kategori pada konfigurasi harus 100 persen.')->label('Default bobot (%)')->numeric()->minValue(0)->maxValue(100)->default(0)->required(),
+            TextInput::make('default_minimum')
+                ->helperText('Minimum awal respons penilai.')
+                ->hintIcon('heroicon-o-information-circle', 'Bilangan bulat 1–1.000; penilaian diri selalu 1. Nilai ini menjadi default pada konfigurasi baru. Kurang dari minimum pengiriman membuat skor tidak dirilis; respons valid juga harus mencapai minimum.')->label('Default minimum penilai')->integer()->minValue(1)
                 ->maxValue(fn (Get $get): int => $get('is_self') ? 1 : 1000)
                 ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(debounce: 300),
-            Toggle::make('anonymous')->label('Default anonimitas')->default(true)->live()
+            Toggle::make('anonymous')
+                ->helperText('Default kerahasiaan kategori baru.')
+                ->hintIcon('heroicon-o-information-circle', 'Anonimitas tidak menjamin identitas mustahil disimpulkan. Minimum 1 atau 2 meningkatkan risiko inferensi. Penilaian diri tidak anonim. Perubahan default tidak mengubah template dan snapshot yang sudah disimpan.')->label('Default anonimitas')->default(true)->live()
                 ->hidden(fn (Get $get): bool => (bool) $get('is_self')),
             Text::make(fn (Get $get): string => $get('is_self') ? 'Penilaian diri selalu tidak anonim dan satu penilai.'
                 : (! $get('anonymous') ? 'Tidak anonim: skor kelompok kecil dapat dikaitkan dengan penilai.'

@@ -48,15 +48,17 @@
                 <form method="get" action="{{ route('reviewer.home') }}" class="portal-card assignment-filter">
                     <div class="portal-field">
                         <label for="assignment-search">Cari nama pegawai atau unit</label>
-                        <input id="assignment-search" type="search" name="q" maxlength="120" value="{{ $search }}" placeholder="Nama atau unit">
+                        <input id="assignment-search" aria-describedby="assignment-search-help" type="search" name="q" maxlength="120" value="{{ $search }}" placeholder="Nama atau unit">
+                        <x-field-guidance hint="Cari penugasan Anda berdasarkan nama atau unit." detail="Pencarian memakai identitas peserta pada periode akun ini. Tidak mencari pegawai di luar penugasan Anda, tidak mengubah daftar tugas yang diberikan." id="assignment-search-help" label="Cari penugasan" />
                     </div>
                     <div class="portal-field">
                         <label for="assignment-status">Status penugasan</label>
-                        <select id="assignment-status" name="status">
+                        <select id="assignment-status" name="status" aria-describedby="assignment-status-help">
                             <option value="all" @selected($filterStatus === 'all')>Semua</option>
                             <option value="incomplete" @selected($filterStatus === 'incomplete')>Belum Selesai</option>
                             <option value="completed" @selected($filterStatus === 'completed')>Selesai</option>
                         </select>
+                        <x-field-guidance hint="Pilih semua, belum selesai, atau selesai." detail="Belum selesai mencakup penugasan baru dan draf. Selesai adalah jawaban yang telah dikirim dan terkunci. Filter tidak mengubah progres keseluruhan." id="assignment-status-help" label="Status penugasan" />
                     </div>
                     <button class="button button-quiet" type="submit">Terapkan Filter</button>
                 </form>

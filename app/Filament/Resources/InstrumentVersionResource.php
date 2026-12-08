@@ -45,7 +45,9 @@ class InstrumentVersionResource extends Resource
                 ->modalContent(fn (InstrumentVersion $record) => view('filament.instrument-preview', ['version' => $record]))
                 ->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
             Action::make('duplicate')->label('Duplikat')->authorize(fn (): bool => static::canCreate())
-                ->schema([Select::make('template_id')->label('Templat Tujuan')->searchable()
+                ->schema([Select::make('template_id')
+                    ->helperText('Kosongkan untuk menduplikasi dalam template yang sama.')
+                    ->hintIcon('heroicon-o-information-circle', 'Pilih template tujuan jika ingin menyalin struktur ke keluarga instrumen lain. Sistem membuat versi baru yang dapat disunting; versi sumber dan hasil yang sudah dibekukan tidak berubah.')->label('Templat Tujuan')->searchable()
                     ->placeholder('Templat yang sama')->exists('instrument_templates', 'id')
                     ->options(fn (): array => InstrumentTemplate::orderBy('name')->pluck('name', 'id')->all())])
                 ->action(fn (InstrumentVersion $record, array $data) => app(InstrumentVersions::class)->duplicate(

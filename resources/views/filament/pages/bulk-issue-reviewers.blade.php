@@ -26,12 +26,16 @@
                             @endforeach
                         </ul>
                     </div>
-                    <label class="grid gap-1">
-                        <span class="text-sm font-medium">Batas akses khusus (opsional)</span>
-                        <x-filament::input.wrapper><x-filament::input name="expires_at" type="datetime-local"/></x-filament::input.wrapper>
-                    </label>
+                    <div class="grid gap-1 min-w-0">
+                        <label class="grid gap-1">
+                            <span class="text-sm font-medium">Batas akses khusus (opsional)</span>
+                            <x-filament::input.wrapper><x-filament::input aria-describedby="bulk-expiry-help" name="expires_at" type="datetime-local"/></x-filament::input.wrapper>
+                        </label>
+                        <x-field-guidance hint="Kosongkan untuk mengikuti tenggat periode." detail="Jika diisi, batas ini berlaku untuk setiap akun baru pada batch. Harus setelah sekarang dan waktu mulai, paling lambat tenggat periode. Akun yang telah ada tidak ikut diubah." id="bulk-expiry-help" label="Batas akses khusus (opsional)" />
+                    </div>
                     @include('filament.pages.reviewer-credential-format')
-                    <label class="flex items-start gap-3"><x-filament::input.checkbox name="confirmed" value="1" required/><span>Saya menyetujui penerbitan akun baru dan akan menjaga kerahasiaan dokumen.</span></label>
+                    <label class="flex items-start gap-3"><x-filament::input.checkbox name="confirmed" value="1" required aria-describedby="bulk-confirm-help"/><span>Saya menyetujui penerbitan akun baru dan akan menjaga kerahasiaan dokumen.</span></label>
+                    <x-field-guidance hint="Centang untuk menerbitkan akun pada pratinjau." detail="Sistem memeriksa ulang penerima saat konfirmasi. Akun lama tidak direset dan penugasan tidak dibuat otomatis. Unduh dokumen dan simpan secara rahasia." id="bulk-confirm-help" label="Konfirmasi penerbitan" />
                     <x-filament::button type="submit" icon="heroicon-o-document-arrow-down">Terbitkan dan Unduh</x-filament::button>
                 </form>
             @endif

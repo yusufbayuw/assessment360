@@ -77,11 +77,11 @@ class ReviewerAccountResource extends Resource
                     ->state(fn (ReviewerAccount $record) => $record->expires_at?->min($record->period->ends_at) ?? $record->period->ends_at)
                     ->dateTime(timezone: ApplicationSetting::current()->timezone),
             ])->filters([
-                SelectFilter::make('assessment_period_id')->label('Periode')->relationship('period', 'name')->searchable()->preload(),
-                SelectFilter::make('completion')->label('Tindak Lanjut')->options(['incomplete' => 'Ada penugasan belum selesai'])
+                SelectFilter::make('assessment_period_id')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring akun berdasarkan periode.')->hintIcon('heroicon-o-information-circle', 'Akun penilai berlaku pada periode asalnya. Filter hanya membatasi daftar; tidak memindahkan akun.'))->label('Periode')->relationship('period', 'name')->searchable()->preload(),
+                SelectFilter::make('completion')->modifyFormFieldUsing(fn ($field) => $field->helperText('Tampilkan akun yang masih mempunyai tugas tertunda.')->hintIcon('heroicon-o-information-circle', 'Menghitung penugasan yang belum selesai. Akun dapat tetap muncul meskipun aksesnya dicabut atau kedaluwarsa; periksa status akses sebelum tindak lanjut.'))->label('Tindak Lanjut')->options(['incomplete' => 'Ada penugasan belum selesai'])
                     ->query(fn (Builder $query, array $data): Builder => $query->when(($data['value'] ?? null) === 'incomplete',
                         fn (Builder $accounts): Builder => $accounts->whereHas('assignments', fn (Builder $assignments): Builder => $assignments->where('status', '!=', AssignmentStatus::Completed->value)))),
-                SelectFilter::make('credential_status')->label('Status Kredensial')->options([
+                SelectFilter::make('credential_status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring kondisi kredensial untuk tindak lanjut.')->hintIcon('heroicon-o-information-circle', 'Status kredensial mengikuti ketersediaan salinan dan kondisi akses akun. Filter tidak mereset password atau memulihkan akses.'))->label('Status Kredensial')->options([
                     'ready' => 'Tersedia', 'missing' => 'Perlu reset', 'inactive' => 'Tidak aktif',
                 ])->query(function (Builder $query, array $data): Builder {
                     $status = $data['value'] ?? null;
@@ -145,9 +145,13 @@ class ReviewerAccountResource extends Resource
     private static function accessFields(): array
     {
         return [
-            DateTimePicker::make('deadline')->label('Batas akses baru (kosong = tenggat periode)')
+            DateTimePicker::make('deadline')
+                ->helperText('Kosongkan untuk mengikuti tenggat periode.')
+                ->hintIcon('heroicon-o-information-circle', 'Batas baru harus setelah sekarang dan waktu mulai, serta tidak melebihi tenggat periode. Perpanjangan tidak boleh memperpendek akses dan tidak mengganti password. Pemulihan akun dicabut mengganti kredensial dan membatalkan sesi lama.')->label('Batas akses baru (kosong = tenggat periode)')
                 ->timezone(ApplicationSetting::current()->timezone)->seconds(false),
-            Select::make('reason')->label('Alasan')->options(ReviewerCredentials::ACCESS_REASONS)->required(),
+            Select::make('reason')
+                ->helperText('Catat alasan perubahan akses akun.')
+                ->hintIcon('heroicon-o-information-circle', 'Alasan wajib dicatat untuk audit perpanjangan atau pemulihan. Hanya berlaku untuk akun dan periode yang memenuhi syarat; tidak mengubah jawaban yang telah terkirim.')->label('Alasan')->options(ReviewerCredentials::ACCESS_REASONS)->required(),
         ];
     }
 

@@ -132,6 +132,11 @@ async function checkLayout(columns, name) {
 
 try {
     await open(base + '/admin/login');
+    await page.getByText('Gunakan email pengguna administrasi.', { exact: true }).waitFor();
+    const adminLoginTip = page.locator('svg[x-tooltip*="Email harus terdaftar"]');
+    await adminLoginTip.hover();
+    await page.getByRole('tooltip').filter({ hasText: 'Email harus terdaftar' }).waitFor();
+    await page.screenshot({ path: path.join(screenshots, 'admin-field-tooltip.png'), animations: 'disabled' });
     await page.locator('input[type=email]').fill('browser-qa@example.test');
     await page.locator('input[type=password]').fill(process.env.BROWSER_QA_PASSWORD);
     await page.locator('button[type=submit]').click();
@@ -200,6 +205,11 @@ try {
     // Never capture the downloaded credential contents in screenshots or logs.
     await open(base + '/admin/issue-reviewer-accounts');
     const issueForm = page.locator('form[method=post]').filter({ has: page.locator('input[name=request_id]') });
+    const issueDetail = issueForm.locator('#issue-quantity-help details');
+    await issueDetail.locator('summary').click();
+    await issueDetail.locator('.assessment-field-detail-text').waitFor();
+    assert.match(await issueDetail.locator('.assessment-field-detail-text').innerText(), /1–100 akun sekaligus/);
+    await issueDetail.locator('summary').click();
     await issueForm.locator('select[name=type]').selectOption('external_unidentified');
     await issueForm.locator('input[name=quantity]').fill('2');
     await issueForm.locator('select[name=format]').selectOption('xlsx');
@@ -682,6 +692,17 @@ try {
         const form = reviewer.locator('[data-autosave]');
         await form.waitFor({ state: 'visible' });
         await reviewer.waitForLoadState('networkidle');
+        const numericGuidance = form.locator('[data-question-type="numeric"] .assessment-field-detail').first();
+        await reviewer.setViewportSize({ width: 320, height: 800 });
+        await numericGuidance.locator('summary').focus();
+        await numericGuidance.locator('summary').press('Enter');
+        await numericGuidance.locator('.assessment-field-detail-text').waitFor();
+        assert.match(await numericGuidance.locator('.assessment-field-detail-text').innerText(), /Desimal diperbolehkan/);
+        assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Field help overflows small viewport');
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-field-guidance-320.png'), animations: 'disabled' });
+        await numericGuidance.locator('summary').press('Enter');
+        await reviewer.setViewportSize({ width: 1440, height: 1000 });
+        console.log('PASS contextual field guidance, native tooltip and keyboard/mobile detail');
         const numeric = form.locator('[data-number-input]');
         const slider = form.locator('[data-number-slider]');
         const na = form.locator('[data-question-type="numeric"] [data-not-applicable]');

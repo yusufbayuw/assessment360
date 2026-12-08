@@ -54,7 +54,9 @@ class UnitAnalytics extends Page implements HasTable
         return $schema->statePath('data')->components([
             Section::make('Periode publikasi')->description('Hanya hasil yang telah dipublikasikan dan memenuhi aturan kerahasiaan.')
                 ->schema([
-                    Select::make('period_id')->label('Pilih periode')->options(fn (): array => $this->periods())
+                    Select::make('period_id')
+                        ->helperText('Pilih periode yang sudah dipublikasikan atau diarsipkan.')
+                        ->hintIcon('heroicon-o-information-circle', 'Mengubah konteks analitik unit dan ringkasan hasil. Sistem menghitung agregat dari snapshot yang dipublikasikan dan menyembunyikan kelompok kecil sesuai aturan privasi. Pilihan tidak mengubah skor.')->label('Pilih periode')->options(fn (): array => $this->periods())
                         ->searchable()->preload()->live()->required()->afterStateUpdated(fn () => $this->resetTable()),
                 ]),
         ]);

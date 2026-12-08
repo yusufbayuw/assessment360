@@ -242,7 +242,9 @@ class BuildInstrument extends Page
                 return ['mode' => $this->groupMode($level, $dimension, $indicator)];
             })
             ->schema([
-                Select::make('mode')->label('Mode Pembobotan')->options(InstrumentBuilderState::MODES)->required()->native(false),
+                Select::make('mode')
+                    ->helperText('Pilih pembobotan otomatis atau manual untuk kelompok ini.')
+                    ->hintIcon('heroicon-o-information-circle', 'Otomatis membagi bobot merata pada bagian yang memenuhi syarat skor. Manual memungkinkan bobot masing-masing diatur; total kelompok skor harus 100 saat penyelesaian. Pertanyaan teks/tidak aktif tetap berbobot nol.')->label('Mode Pembobotan')->options(InstrumentBuilderState::MODES)->required()->native(false),
             ])->modalSubmitActionLabel('Terapkan Mode')
             ->action(function (array $data, array $arguments): void {
                 [$level, $dimension, $indicator] = $this->coordinates($arguments);
@@ -255,7 +257,9 @@ class BuildInstrument extends Page
         return Action::make('importInstrument')->modalHeading('Impor instrumen Excel')
             ->modalDescription('Impor hanya tersedia untuk draf versi baru yang kosong. Unduh templat terlebih dahulu.')
             ->schema([
-                FileUpload::make('file')->label('Berkas XLSX')->storeFiles(false)->required()->maxSize(5120)
+                FileUpload::make('file')
+                    ->helperText('Unggah XLSX struktur instrumen, maksimal 5 MB.')
+                    ->hintIcon('heroicon-o-information-circle', 'Gunakan template instrumen yang disediakan. Impor hanya pada draf versi baru yang kosong; sistem memvalidasi struktur, jenis, kode, skor dan bobot. Tidak mengubah versi yang dibekukan.')->label('Berkas XLSX')->storeFiles(false)->required()->maxSize(5120)
                     ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']),
             ])->modalSubmitActionLabel('Validasi dan Pratinjau')
             ->action(function (array $data): void {
@@ -345,22 +349,30 @@ class BuildInstrument extends Page
         $isNumeric = fn (Get $get): bool => $get('type') === QuestionType::Number->value;
         $isBoolean = fn (Get $get): bool => $get('type') === QuestionType::Boolean->value;
         $advanced = [
-            TextInput::make('code')->label('Kode')->maxLength(40)->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D')
+            TextInput::make('code')
+                ->hintIcon('heroicon-o-information-circle', 'Opsional saat membuat; kode otomatis tersedia. Jika diisi, 1–40 karakter, diawali huruf kecil, berikutnya huruf kecil/angka/garis bawah/tanda hubung. Kode dimensi/indikator unik dalam kelompok; kode pertanyaan unik di seluruh versi. Kode memengaruhi identitas metrik dan perbandingan versi.')->label('Kode')->maxLength(40)->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D')
                 ->helperText('Biarkan kosong untuk kode otomatis. Kode lama dipertahankan jika nama diubah.'),
-            TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)
+            TextInput::make('weight')
+                ->hintIcon('heroicon-o-information-circle', 'Rentang 0–100 persen. Bobot relatif dalam kelompok selevel (dimensi, indikator, atau pertanyaan). Total kelompok yang menghasilkan skor harus 100 saat selesai. Otomatis membagi bobot; teks dan pertanyaan nonaktif selalu nol.')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)
                 ->visible(fn (Get $get): bool => $level !== 'question' || ! $isText($get))
                 ->required(fn (Get $get): bool => ! $automatic && ($level !== 'question' || ! $isText($get)))->disabled($automatic)
                 ->helperText($automatic ? 'Bobot dihitung otomatis untuk kelompok ini.' : 'Atur bobot dalam kelompok yang sama.'),
         ];
         $label = $level === 'question'
-            ? Textarea::make('label')->label('Pertanyaan')->rows(2)
-            : TextInput::make('label')->label($level === 'dimension' ? 'Nama Dimensi' : 'Nama Indikator');
+            ? Textarea::make('label')
+                ->helperText('Tulis satu pertanyaan yang jelas dan netral.')
+                ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Teks dilihat langsung oleh penilai. Perubahan label tidak otomatis mengubah kode lama. Jangan menyisipkan jawaban yang diharapkan atau identitas rahasia.')->label('Pertanyaan')->rows(2)
+            : TextInput::make('label')->helperText($level === 'dimension' ? 'Nama kelompok kompetensi utama.' : 'Nama aspek di dalam dimensi terpilih.')
+                ->hintIcon('heroicon-o-information-circle', $level === 'dimension'
+                    ? 'Wajib, maksimal 255 karakter. Dimensi mengelompokkan indikator dan menjadi bagian utama laporan. Nama tidak menentukan bobot; atur bobot dimensi secara terpisah.'
+                    : 'Wajib, maksimal 255 karakter. Indikator mengelompokkan pertanyaan di bawah dimensi ini. Nama muncul dalam struktur kuesioner dan rincian laporan; tidak menentukan bobot.')->label($level === 'dimension' ? 'Nama Dimensi' : 'Nama Indikator');
         $fields = [$label->required()->maxLength(255)->extraInputAttributes(['data-testid' => 'builder-node-label'])];
         if ($level === 'question') {
             $originalType = $index === -1 ? null : InstrumentBuilderState::group($this->builderState, $level, $dimension, $indicator)[$index]['type'];
             $changesType = fn (Get $get): bool => $originalType !== null && $get('type') !== $originalType;
             $fields = [...$fields,
-                Select::make('type')->label('Jenis Jawaban')->required()->native(false)->live()
+                Select::make('type')
+                    ->hintIcon('heroicon-o-information-circle', 'Pilih tipe sesuai jawaban yang dibutuhkan. Numerik, Likert, satu pilihan, banyak pilihan dan Ya/Tidak dapat menghasilkan skor; teks pendek/panjang bersifat kualitatif dengan bobot nol. Perubahan tipe dapat mengganti konfigurasi lama; cek kembali opsi atau rentang.')->label('Jenis Jawaban')->required()->native(false)->live()
                     ->extraAttributes(['data-testid' => 'builder-answer-type'])
                     ->options(collect(QuestionType::cases())->mapWithKeys(fn (QuestionType $type): array => [$type->value => $type->label()])->all())
                     ->helperText('Mengganti jenis jawaban akan mengganti konfigurasi khusus tipe sebelumnya. Perubahan baru disimpan setelah menekan Simpan.')
@@ -382,18 +394,29 @@ class BuildInstrument extends Page
                             $set('reverse', false);
                         }
                     }),
-                Toggle::make('confirm_type_change')->label('Saya memahami konfigurasi jenis sebelumnya akan diganti')
+                Toggle::make('confirm_type_change')
+                    ->helperText('Konfirmasi setelah memeriksa dampak perubahan tipe.')
+                    ->hintIcon('heroicon-o-information-circle', 'Wajib jika tipe pertanyaan yang sudah ada diubah. Konfigurasi yang tidak cocok dengan tipe baru diganti ketika disimpan. Tidak mengubah versi yang sudah dibekukan.')->label('Saya memahami konfigurasi jenis sebelumnya akan diganti')
                     ->visible($changesType)->rule('accepted', $changesType),
                 Section::make('Rentang dan slider')
                     ->description('Penilai dapat menggeser slider atau mengetik angka secara langsung. Tidak ada nilai yang dipilih otomatis.')
                     ->visible($isNumeric)->columns(2)->schema([
-                        TextInput::make('min')->label('Nilai Minimum')->numeric()->minValue(-100000)->maxValue(100000)->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-min']),
-                        TextInput::make('max')->label('Nilai Maksimum')->numeric()->minValue(-100000)->maxValue(100000)->gt('min')->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-max']),
-                        TextInput::make('slider_step')->label('Interval slider')->numeric()->rule('gt:0')
+                        TextInput::make('min')
+                            ->helperText('Nilai terendah yang boleh dimasukkan penilai.')
+                            ->hintIcon('heroicon-o-information-circle', 'Angka -100.000 sampai 100.000, harus kurang dari maksimum. Menentukan awal rentang normalisasi skor 0–100. Tanpa skor terbalik, nilai minimum menjadi 0 pada normalisasi.')->label('Nilai Minimum')->numeric()->minValue(-100000)->maxValue(100000)->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-min']),
+                        TextInput::make('max')
+                            ->helperText('Nilai tertinggi yang boleh dimasukkan penilai.')
+                            ->hintIcon('heroicon-o-information-circle', 'Angka -100.000 sampai 100.000, harus lebih besar dari minimum. Menentukan akhir rentang normalisasi 0–100. Tanpa skor terbalik, nilai maksimum menjadi 100 pada normalisasi.')->label('Nilai Maksimum')->numeric()->minValue(-100000)->maxValue(100000)->gt('min')->required()->live(onBlur: true)->extraInputAttributes(['data-testid' => 'builder-number-max']),
+                        TextInput::make('slider_step')
+                            ->hintIcon('heroicon-o-information-circle', 'Opsional. Interval harus positif dan tidak melebihi selisih maksimum dan minimum. Hanya mengatur langkah slider, bukan pembatas kelipatan angka yang diketik manual; input desimal dalam rentang tetap diperbolehkan.')->label('Interval slider')->numeric()->rule('gt:0')
                             ->maxValue(fn (Get $get): float => max(0, (float) $get('max') - (float) $get('min')))
                             ->extraInputAttributes(['data-testid' => 'builder-number-step'])->placeholder('Otomatis')->helperText('Opsional. Kosongkan untuk interval otomatis. Input manual tetap menerima desimal dalam rentang.')->columnSpanFull(),
-                        TextInput::make('slider_min_label')->label('Label minimum (opsional)')->maxLength(100)->placeholder('Sangat rendah')->extraInputAttributes(['data-testid' => 'builder-number-min-label']),
-                        TextInput::make('slider_max_label')->label('Label maksimum (opsional)')->maxLength(100)->placeholder('Sangat tinggi')->extraInputAttributes(['data-testid' => 'builder-number-max-label']),
+                        TextInput::make('slider_min_label')
+                            ->helperText('Opsional, label penjelas ujung minimum.')
+                            ->hintIcon('heroicon-o-information-circle', 'Maksimal 100 karakter. Ditampilkan sebagai keterangan skala bagi penilai; tidak mengubah angka minimum, normalisasi atau bobot.')->label('Label minimum (opsional)')->maxLength(100)->placeholder('Sangat rendah')->extraInputAttributes(['data-testid' => 'builder-number-min-label']),
+                        TextInput::make('slider_max_label')
+                            ->helperText('Opsional, label penjelas ujung maksimum.')
+                            ->hintIcon('heroicon-o-information-circle', 'Maksimal 100 karakter. Ditampilkan sebagai keterangan skala bagi penilai; tidak mengubah angka maksimum, normalisasi atau bobot.')->label('Label maksimum (opsional)')->maxLength(100)->placeholder('Sangat tinggi')->extraInputAttributes(['data-testid' => 'builder-number-max-label']),
                     ]),
                 Section::make('Skala dan opsi jawaban')
                     ->description(fn (Get $get): string => match ($get('type')) {
@@ -406,7 +429,8 @@ class BuildInstrument extends Page
                     ->collapsible(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
                     ->collapsed(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
                     ->schema([
-                        Select::make('likert_preset')->label('Preset skala')->placeholder('Kustom / gunakan opsi saat ini')
+                        Select::make('likert_preset')
+                            ->hintIcon('heroicon-o-information-circle', 'Preset mengganti daftar opsi dan skor pada form yang sedang disunting. Pilih sesuai makna skala; opsi dan skor masih dapat disesuaikan. Perubahan baru tersimpan setelah Simpan.')->label('Preset skala')->placeholder('Kustom / gunakan opsi saat ini')
                             ->options(InstrumentBuilderState::LIKERT_PRESETS)->visible(fn (Get $get): bool => $get('type') === QuestionType::Likert->value)
                             ->live()->dehydrated(false)->helperText('Memilih preset mengganti daftar opsi pada draf form ini. Label dan skor tetap dapat diedit.')
                             ->afterStateUpdated(function (Set $set, ?string $state): void {
@@ -414,15 +438,21 @@ class BuildInstrument extends Page
                                     $set('options', InstrumentBuilderState::likertPreset($state));
                                 }
                             }),
-                        Repeater::make('options')->hiddenLabel()->minItems(2)->maxItems(fn (Get $get): int => $isBoolean($get) ? 2 : 30)
+                        Repeater::make('options')
+                            ->helperText('Atur daftar pilihan jawaban beserta skor.')
+                            ->hintIcon('heroicon-o-information-circle', 'Minimal 2 dan maksimal 30 opsi; Ya/Tidak tepat 2 pilihan. Pertanyaan berbobot positif harus memiliki sedikitnya dua skor berbeda agar dapat dinormalisasi. Urutan, label dan skor harus sesuai maksud pertanyaan.')->hiddenLabel()->minItems(2)->maxItems(fn (Get $get): int => $isBoolean($get) ? 2 : 30)
                             ->addable(fn (Get $get): bool => ! $isBoolean($get))
                             ->deletable(fn (Get $get): bool => ! $isBoolean($get))
                             ->reorderable(fn (Get $get): bool => ! $isBoolean($get))
                             ->columns(['default' => 1, 'sm' => 3])->schema([
-                                TextInput::make('label')->label('Jawaban')->required()->maxLength(255)->columnSpan(['default' => 1, 'sm' => 2])
+                                TextInput::make('label')
+                                    ->helperText('Teks pilihan yang dilihat penilai.')
+                                    ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Label Ya/Tidak tidak dapat diedit pada form ini; skor tetap dapat disesuaikan. Label tidak otomatis mengubah skor pilihan.')->label('Jawaban')->required()->maxLength(255)->columnSpan(['default' => 1, 'sm' => 2])
                                     ->disabled(fn (Get $get): bool => $get('../../type') === QuestionType::Boolean->value)->dehydrated()
                                     ->extraInputAttributes(['data-testid' => 'builder-option-label']),
-                                TextInput::make('score')->label('Skor')->numeric()->minValue(-100000)->maxValue(100000)->required()
+                                TextInput::make('score')
+                                    ->helperText('Skor mentah untuk pilihan ini.')
+                                    ->hintIcon('heroicon-o-information-circle', 'Angka -100.000 sampai 100.000. Pertanyaan berbobot positif membutuhkan rentang skor lebih besar dari nol. Sistem menormalkan berdasarkan skor terendah/tertinggi; banyak pilihan memakai rata-rata skor pilihan terpilih. Skor mentah tidak ditampilkan kepada penilai.')->label('Skor')->numeric()->minValue(-100000)->maxValue(100000)->required()
                                     ->extraInputAttributes(['data-testid' => 'builder-option-score']),
                                 Hidden::make('code')->rule('regex:/^[a-z][a-z0-9_-]{0,39}$/D'),
                             ])->addActionLabel('Tambah opsi jawaban'),
@@ -431,14 +461,26 @@ class BuildInstrument extends Page
                     ? 'Jawaban singkat, maksimal 255 karakter. Pertanyaan kualitatif tidak memengaruhi skor.'
                     : 'Jawaban panjang, maksimal 4.000 karakter. Pertanyaan kualitatif tidak memengaruhi skor.')
                     ->visible($isText),
-                Toggle::make('required')->label('Wajib Diisi'),
-                Toggle::make('allow_na')->label('Izinkan Tidak Berlaku'),
+                Toggle::make('required')
+                    ->helperText('Aktifkan jika jawaban wajib diisi sebelum dikirim.')
+                    ->hintIcon('heroicon-o-information-circle', 'Pertanyaan aktif yang wajib tidak boleh dibiarkan kosong saat peninjauan/pengiriman. Jika Tidak Berlaku diizinkan, pilihan tersebut dapat memenuhi kewajiban mengisi tanpa menghasilkan skor pertanyaan.')->label('Wajib Diisi'),
+                Toggle::make('allow_na')
+                    ->helperText('Izinkan pilihan Tidak Berlaku bila pertanyaan tidak relevan.')
+                    ->hintIcon('heroicon-o-information-circle', 'Jika diaktifkan, penilai dapat menandai pertanyaan Tidak Berlaku. Jawaban ini dilewati saat menghitung skor, bukan dianggap nol. Terlalu banyak jawaban tidak berlaku dapat menyebabkan respons tidak menghasilkan skor lengkap.')->label('Izinkan Tidak Berlaku'),
             ];
             $advanced = [...$advanced,
-                Textarea::make('description')->label('Deskripsi')->maxLength(1000),
-                Textarea::make('help')->label('Petunjuk')->maxLength(1000),
-                Toggle::make('active')->label('Aktif'),
-                Toggle::make('reverse')->label('Skor Terbalik')->visible(fn (Get $get): bool => ! $isText($get)),
+                Textarea::make('description')
+                    ->helperText('Opsional, jelaskan konteks pertanyaan.')
+                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 1.000 karakter. Ditampilkan kepada penilai. Gunakan untuk batasan atau konteks perilaku yang dinilai, bukan informasi tentang skor tersembunyi atau identitas penilai lain.')->label('Deskripsi')->maxLength(1000),
+                Textarea::make('help')
+                    ->helperText('Opsional, beri petunjuk cara menjawab.')
+                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 1.000 karakter. Ditampilkan sebagai arahan pada pertanyaan. Tidak mengubah tipe, kewajiban, batas nilai atau aturan validasi. Hindari mengarahkan penilai ke jawaban tertentu.')->label('Petunjuk')->maxLength(1000),
+                Toggle::make('active')
+                    ->helperText('Nonaktifkan untuk tidak menyertakan pertanyaan.')
+                    ->hintIcon('heroicon-o-information-circle', 'Pertanyaan nonaktif tidak ditampilkan kepada penilai dan harus berbobot nol. Penyelesaian versi memvalidasi ulang bobot kelompok. Instrumen yang telah dibekukan tidak dapat disunting.')->label('Aktif'),
+                Toggle::make('reverse')
+                    ->helperText('Balik arah skor jika nilai tinggi berarti kondisi lebih buruk.')
+                    ->hintIcon('heroicon-o-information-circle', 'Berlaku pada pertanyaan berskor, bukan teks. Skor hasil normalisasi menjadi 100 dikurangi skor normalisasi awal. Contoh: nilai normal 80 menjadi 20. Tidak mengubah pilihan atau rentang yang dilihat penilai.')->label('Skor Terbalik')->visible(fn (Get $get): bool => ! $isText($get)),
             ];
         }
 

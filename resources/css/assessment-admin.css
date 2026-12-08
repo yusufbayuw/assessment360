@@ -1,5 +1,6 @@
 @import '../../vendor/filament/filament/resources/css/theme.css';
 @import './question-controls.css';
+@import './field-guidance.css';
 
 @source '../../app/Filament/**/*.php';
 @source '../views/**/*.blade.php';

@@ -120,8 +120,8 @@ class ConfigureParticipants extends Page implements HasTable
                         default => 'gray',
                     }),
             ])->filters([
-                SelectFilter::make('organizational_unit_id')->label('Unit')->options(fn (): array => OrganizationalUnit::orderBy('name')->pluck('name', 'id')->all())->searchable()->preload(),
-                SelectFilter::make('position_id')->label('Jabatan')->options(fn (): array => Position::orderBy('name')->pluck('name', 'id')->all())->searchable()->preload(),
+                SelectFilter::make('organizational_unit_id')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring peserta berdasarkan unit.')->hintIcon('heroicon-o-information-circle', 'Membatasi daftar konfigurasi peserta yang terlihat. Tidak mengubah cakupan atau override peserta.'))->label('Unit')->options(fn (): array => OrganizationalUnit::orderBy('name')->pluck('name', 'id')->all())->searchable()->preload(),
+                SelectFilter::make('position_id')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring peserta berdasarkan jabatan.')->hintIcon('heroicon-o-information-circle', 'Membatasi daftar konfigurasi peserta yang terlihat. Tidak memilih versi instrumen atau mengubah jabatan.'))->label('Jabatan')->options(fn (): array => Position::orderBy('name')->pluck('name', 'id')->all())->searchable()->preload(),
             ])->recordActions([
                 Action::make('configure')->label('Atur')->icon('heroicon-o-adjustments-horizontal')
                     ->visible(fn (): bool => $this->editable())
@@ -192,7 +192,8 @@ class ConfigureParticipants extends Page implements HasTable
     private function fields(): array
     {
         return [
-            Select::make('template_id')->label('Salin dari template (opsional)')->searchable()->preload()->live()
+            Select::make('template_id')
+                ->hintIcon('heroicon-o-information-circle', 'Memilih template menyalin kategori, bobot, minimum, anonimitas dan kebijakan jawaban ke form override. Anda dapat mengubah hasil salinan sebelum simpan; ini bukan tautan dinamis ke template. Override peserta menggantikan konfigurasi default periode.')->label('Salin dari template (opsional)')->searchable()->preload()->live()
                 ->extraAttributes(['data-testid' => 'participant-template-field'])
                 ->options(fn (): array => ScoringPolicy::orderBy('name')->pluck('name', 'id')->all())
                 ->helperText('Kosongkan untuk membuat konfigurasi bebas. Mengganti template akan menyalin ulang bobot dan kategori.')
@@ -203,7 +204,9 @@ class ConfigureParticipants extends Page implements HasTable
                         $set('categories', ScoringConfiguration::formRows($data['categories']));
                     }
                 }),
-            Select::make('missing_policy')->label('Jawaban Opsional Kosong')->required()->default('strict')
+            Select::make('missing_policy')
+                ->helperText('Tentukan perlakuan jawaban opsional peserta ini.')
+                ->hintIcon('heroicon-o-information-circle', 'Tahan skor membuat indikator tidak lengkap jika pertanyaan aktif berbobot positif kosong. Hitung dari yang tersedia melewati jawaban opsional kosong dan menimbang ulang jawaban yang tersedia. Berlaku untuk override peserta yang dipilih, bukan seluruh periode.')->label('Jawaban Opsional Kosong')->required()->default('strict')
                 ->options(['strict' => 'Tahan skor', 'omit_optional' => 'Hitung dari pertanyaan yang tersedia']),
             CategoryPolicyFields::summary(),
             CategoryPolicyFields::repeater('Kategori, Bobot, dan Instrumen', participant: true),

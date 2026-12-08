@@ -1,0 +1,38 @@
+/* Shared only by application-owned, non-schema fields. Native Filament fields use hintIcon. */
+.assessment-field-guidance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .5rem;
+    min-width: 0;
+    font-size: .78rem;
+    line-height: 1.45;
+    color: var(--assessment-muted, var(--muted, #536862));
+    overflow-wrap: anywhere;
+}
+.assessment-field-hint { flex: 1 1 9rem; min-width: 0; }
+.assessment-field-detail { min-width: 0; }
+.assessment-field-detail[open] { flex-basis: 100%; }
+.assessment-field-detail summary {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    min-height: 24px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.assessment-field-detail summary::-webkit-details-marker { display: none; }
+.assessment-field-detail summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: .2rem; }
+.assessment-field-detail-text {
+    margin-top: .25rem;
+    padding: .55rem .7rem;
+    border: 1px solid var(--assessment-border, var(--line, #dbe4df));
+    border-radius: .5rem;
+    background: var(--assessment-tint, var(--tint, #e8f3ee));
+    color: var(--assessment-ink, var(--ink, #102c27));
+}
+.assessment-question > .assessment-field-guidance { margin: .3rem 0 .55rem; }

@@ -25,6 +25,45 @@
         button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #087e75;outline-offset:3px}
         @media(prefers-color-scheme:dark){:root{--paper:#101c19;--surface:#20332d;--ink:#eef8f1;--muted:#bad0c4;--line:#3c5750;--control:#809e91;--note:#382e1d;--note-ink:#ffe2a2}a.back,.eyebrow{color:#b4d9c8}button:focus-visible,a:focus-visible,input:focus-visible{outline-color:#b4d9c8}}
         @media(max-width:480px){.actions{flex-direction:column}.actions>*{width:100%}}
+/* Shared only by application-owned, non-schema fields. Native Filament fields use hintIcon. */
+.assessment-field-guidance {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .5rem;
+    min-width: 0;
+    font-size: .78rem;
+    line-height: 1.45;
+    color: var(--assessment-muted, var(--muted, #536862));
+    overflow-wrap: anywhere;
+}
+.assessment-field-hint { flex: 1 1 9rem; min-width: 0; }
+.assessment-field-detail { min-width: 0; }
+.assessment-field-detail[open] { flex-basis: 100%; }
+.assessment-field-detail summary {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    min-height: 24px;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.assessment-field-detail summary::-webkit-details-marker { display: none; }
+.assessment-field-detail summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: .2rem; }
+.assessment-field-detail-text {
+    margin-top: .25rem;
+    padding: .55rem .7rem;
+    border: 1px solid var(--assessment-border, var(--line, #dbe4df));
+    border-radius: .5rem;
+    background: var(--assessment-tint, var(--tint, #e8f3ee));
+    color: var(--assessment-ink, var(--ink, #102c27));
+}
+.assessment-question > .assessment-field-guidance { margin: .3rem 0 .55rem; }
+
     </style>
 </head>
 <body style="--brand: {{ preg_match('/^#[0-9a-f]{6}$/iD', $settings->primary_color) ? $settings->primary_color : '#087e75' }}">
@@ -34,12 +73,15 @@
     <h1>Kredensial Penilai</h1>
     <p class="recipient">{{ $entry['account']->recipient?->displayName() ?? 'Penilai' }}</p>
     <label for="portal">Alamat portal</label>
-    <input id="portal" readonly value="{{ $portal }}">
+    <input id="portal" aria-describedby="credential-portal-help" readonly value="{{ $portal }}">
+    <x-field-guidance hint="Alamat yang dibuka oleh penerima akun." detail="Gunakan alamat portal penilai ini, bukan panel administrasi. Salin alamat bersama kredensial hanya kepada penerima yang bersangkutan." id="credential-portal-help" label="Alamat portal" />
     <label for="username">Nama pengguna</label>
-    <input id="username" readonly value="{{ $entry['account']->username }}">
+    <input id="username" aria-describedby="credential-username-help" readonly value="{{ $entry['account']->
+    <x-field-guidance hint="Username akun yang diterbitkan untuk periode ini." detail="Akun terikat pada periode penugasan. Jangan mengedit username pada surat; pengaturan awalan hanya memengaruhi penerbitan baru." id="credential-username-help" label="Nama pengguna" />username }}">
     @if($entry['password'] !== null)
         <label for="secret">Kata sandi aktif</label>
-        <input id="secret" type="password" readonly autocomplete="off" spellcheck="false" value="{{ $entry['password'] }}">
+        <input id="secret" aria-describedby="credential-secret-help" type="password" readonly autocomplete="off" spellcheck="false" value="{{ $entry['password'] }}">
+    <x-field-guidance hint="Password tersimpan dalam keadaan tertutup." detail="Tampilkan atau salin hanya ketika diperlukan. Lihat/salin tidak mereset password. Jika password direset, kredensial dan sesi lama tidak berlaku. Jangan menyebarkan password." id="credential-secret-help" label="Kata sandi aktif" />
         <div class="actions">
             <button id="toggle" type="button" aria-controls="secret" aria-pressed="false">Tampilkan kata sandi</button>
             <button id="copy" type="button">Salin kredensial</button>

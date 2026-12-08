@@ -62,7 +62,10 @@ class ReviewerWorkflowTest extends TestCase
         $request = ['period_id' => $scenario->period->id, 'type' => 'external_unidentified', 'quantity' => 1, 'request_id' => (string) Str::uuid()];
         $this->actingAs($analyst)->post(route('admin.letters.issue'), $request)->assertForbidden();
 
-        $this->actingAs($scenario->hr)->get(IssueReviewerAccounts::getUrl(panel: 'admin'))->assertOk()->assertSee('Terbitkan dan Unduh');
+        $this->actingAs($scenario->hr)->get(IssueReviewerAccounts::getUrl(panel: 'admin'))->assertOk()->assertSee('Terbitkan dan Unduh')
+            ->assertSee('Isi 1 untuk internal atau eksternal bernama.')
+            ->assertSee('Perpanjangan periode tidak otomatis memperpanjang batas khusus ini.')
+            ->assertSee('aria-describedby="issue-quantity-help"', false);
         $this->get(ReviewerAccountResource::getUrl(panel: 'admin'))->assertOk();
         $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk();
 
@@ -150,6 +153,21 @@ class ReviewerWorkflowTest extends TestCase
         foreach (['likert', 'numeric', 'single_choice', 'multiple_choice', 'short_text', 'long_text', 'yes_no'] as $type) {
             $form->assertSee('data-question-type="'.$type.'"', false);
         }
+        foreach ([
+            'Pilih satu tingkat pada skala yang tersedia.',
+            'Pilih satu jawaban yang paling sesuai.',
+            'Pilih satu atau beberapa jawaban yang sesuai.',
+            'Tuliskan jawaban singkat, maksimal 255 karakter.',
+            'Tuliskan uraian, maksimal 4.000 karakter.',
+            'Pilih Ya atau Tidak sesuai pengamatan.',
+            'Pilih hanya jika pertanyaan tidak relevan.',
+        ] as $hint) {
+            $form->assertSee($hint);
+        }
+        $form->assertSee('id="answer-q_numeric-guidance"', false)
+            ->assertSee('aria-describedby="answer-q_numeric-guidance"', false)
+            ->assertDontSee('Skor mentah untuk pilihan ini.')
+            ->assertDontSee('Skor hasil normalisasi menjadi');
 
         $answers = [
             'q_likert' => 'opsi_5', 'q_numeric' => 72.5, 'q_single' => 'high',

@@ -44,7 +44,8 @@
             <h2>Konfirmasi pengiriman</h2>
             <p>Batas pengiriman: <time datetime="{{ $deadline->toIso8601String() }}">{{ $deadline->timezone($settings->timezone)->translatedFormat('d M Y, H:i T') }}</time></p>
             @include('reviewer.privacy-notice')
-            <label class="portal-option"><input type="checkbox" name="confirm" value="1" required> Jawaban sudah saya tinjau. Jawaban akan terkunci setelah dikirim.</label>
+            <label class="portal-option"><input type="checkbox" name="confirm" value="1" required aria-describedby="review-confirm-help"> Jawaban sudah saya tinjau. Jawaban akan terkunci setelah dikirim.</label>
+            <x-field-guidance hint="Centang setelah meninjau jawaban Anda." detail="Kirim Penilaian menyelesaikan penugasan secara permanen; jawaban terkirim tidak dapat disunting atau dibatalkan melalui portal. Kembali ke formulir jika masih perlu memperbaiki jawaban." id="review-confirm-help" label="Konfirmasi pengiriman" />
             <button class="button button-primary" type="submit">Kirim Penilaian @svg('heroicon-o-paper-airplane', 'portal-icon')</button>
         </form>
     </div>

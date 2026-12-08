@@ -73,7 +73,9 @@ class CompletionProgress extends Page implements HasTable
             Section::make('Periode penilaian')
                 ->description('Ringkasan dan grafik mengikuti periode. Filter tabel hanya membatasi daftar penugasan.')
                 ->schema([
-                    Select::make('period_id')->label('Pilih periode')->options(fn (): array => $this->periods())
+                    Select::make('period_id')
+                        ->helperText('Tampilkan progres pengisian periode terpilih.')
+                        ->hintIcon('heroicon-o-information-circle', 'Memilih periode mengganti konteks rekap unit, kategori dan daftar penugasan. Data diambil dari status penugasan, tanpa membuka isi jawaban. Tidak mengubah jadwal atau hasil.')->label('Pilih periode')->options(fn (): array => $this->periods())
                         ->searchable()->preload()->live()->required()
                         ->afterStateUpdated(fn () => $this->resetTable()),
                 ]),
@@ -113,7 +115,7 @@ class CompletionProgress extends Page implements HasTable
                     }),
             ])
             ->filters([
-                SelectFilter::make('progress')->label('Status pengisian')
+                SelectFilter::make('progress')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring status pengisian.')->hintIcon('heroicon-o-information-circle', 'Belum dimulai, draf dan selesai mengikuti status penugasan. Filter tabel tidak mengubah jumlah penugasan atau rekap keseluruhan.'))->label('Status pengisian')
                     ->options(['incomplete' => 'Belum Selesai (termasuk draf)', 'pending' => 'Belum Diisi', 'draft' => 'Draf', 'completed' => 'Selesai'])
                     ->default(match (request()->query('progress', 'incomplete')) {
                         'all' => null,
@@ -125,11 +127,11 @@ class CompletionProgress extends Page implements HasTable
                         'pending', 'draft', 'completed' => $query->where('status', $data['value']),
                         default => $query,
                     }),
-                SelectFilter::make('unit')->label('Unit Organisasi')->searchable()
+                SelectFilter::make('unit')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring berdasarkan unit peserta.')->hintIcon('heroicon-o-information-circle', 'Menggunakan unit pada snapshot peserta periode, bukan unit penerima akun. Kosong berarti seluruh unit pada tabel.'))->label('Unit Organisasi')->searchable()
                     ->options(fn (): array => $this->selectedPeriod()?->participants()->get(['organizational_unit_id', 'identity_snapshot'])
                         ->mapWithKeys(fn (PeriodEmployee $person): array => [$person->organizational_unit_id => $person->identity_snapshot['unit']])->sort()->all() ?? [])
                     ->query(fn (Builder $query, array $data): Builder => $query->when(filled($data['value'] ?? null), fn (Builder $assignments): Builder => $assignments->whereHas('participant', fn (Builder $people): Builder => $people->where('organizational_unit_id', $data['value'])))),
-                SelectFilter::make('reviewer_category_id')->label('Kategori Penilai')->searchable()
+                SelectFilter::make('reviewer_category_id')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring kategori penilai.')->hintIcon('heroicon-o-information-circle', 'Menampilkan penugasan kategori terpilih saja. Tidak mengubah pembobotan, mapping atau isi penilaian.'))->label('Kategori Penilai')->searchable()
                     ->options(fn (): array => collect($this->selectedPeriod()?->frozenCategories() ?? [])->map(fn (array $category): string => $category['name'])->all()),
             ])
             ->deferFilters(false)

@@ -29,7 +29,9 @@ final class CategoryPolicyFields
 
     public static function repeater(string $label, bool $participant = false): Repeater
     {
-        $select = Select::make('reviewer_category_id')->label('Kategori')->required()->distinct()->searchable()->preload()->live()
+        $select = Select::make('reviewer_category_id')
+            ->helperText('Pilih kategori penilai yang aktif.')
+            ->hintIcon('heroicon-o-information-circle', 'Setiap kategori hanya boleh muncul sekali. Memilih atau mengganti kategori mengisi ulang default bobot, minimum dan anonimitas. Sesuaikan kembali sebelum menyimpan; satu konfigurasi hanya dapat memiliki satu kategori diri.')->label('Kategori')->required()->distinct()->searchable()->preload()->live()
             ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all())
             ->afterStateUpdated(function (mixed $state, Set $set): void {
                 $category = self::category($state);
@@ -39,14 +41,16 @@ final class CategoryPolicyFields
                     }
                 }
             });
-        $weight = TextInput::make('weight')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()->live(debounce: 300)
+        $weight = TextInput::make('weight')
+            ->hintIcon('heroicon-o-information-circle', 'Bobot 0–100 persen; total kategori wajib 100. Kategori berbobot nol tidak memengaruhi agregat. Jika kategori berbobot positif tidak mempunyai skor valid, skor agregat tidak tersedia; sistem tidak menganggapnya nol atau membagi ulang bobot kategori.')->label('Bobot (%)')->numeric()->minValue(0)->maxValue(100)->required()->live(debounce: 300)
             ->helperText('Menentukan kontribusi kategori terhadap skor akhir. Bobot 0 tidak memengaruhi skor. Total harus 100%.');
         if ($participant) {
             $select->extraAttributes(['data-testid' => 'participant-category-field']);
             $weight->extraInputAttributes(['data-testid' => 'participant-category-weight']);
         }
 
-        return Repeater::make('categories')->label($label)->columnSpanFull()
+        return Repeater::make('categories')
+            ->hintIcon('heroicon-o-information-circle', 'Isi 1–30 kategori unik dengan total bobot 100 persen. Pada template, perubahan digunakan oleh konfigurasi yang belum dibekukan; pada override peserta, konfigurasi ini menggantikan default peserta tersebut. Seluruh kategori dan aturan yang berlaku dibekukan saat jadwal disahkan.')->label($label)->columnSpanFull()
             ->minItems(1)->maxItems(30)->addActionLabel('Tambah kategori penilai')->columns(['default' => 1, 'md' => 2])->live()
             ->helperText('Minimum penilai juga merupakan batas rilis skor, termasuk kategori anonim. Konfigurasi dibekukan saat periode dijadwalkan.')
             ->rule(fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
@@ -63,16 +67,20 @@ final class CategoryPolicyFields
             })->schema([
                 $select,
                 $weight,
-                TextInput::make('minimum')->label('Penilai Minimum')->integer()->minValue(1)
+                TextInput::make('minimum')
+                    ->hintIcon('heroicon-o-information-circle', 'Bilangan bulat 1–1.000 (diri selalu 1). Jika pengiriman kurang dari minimum, hasil kosong atau disembunyikan. Jika pengiriman cukup tetapi respons valid tidak cukup, skor tidak tersedia. Untuk anonim dengan minimum kecil, identitas dapat disimpulkan.')->label('Penilai Minimum')->integer()->minValue(1)
                     ->maxValue(fn (Get $get): int => self::isSelf($get('reviewer_category_id')) ? 1 : 1000)
                     ->default(CategoryPrivacy::DEFAULT_THRESHOLD)->required()->live(debounce: 300)
                     ->helperText(fn (Get $get): string => self::isSelf($get('reviewer_category_id'))
                         ? 'Penilaian diri selalu satu orang.' : 'Skor kategori hanya tersedia jika jumlah respons valid mencapai minimum ini.'),
-                Select::make('instrument_version_id')->label('Versi Instrumen (opsional)')->searchable()->preload()
+                Select::make('instrument_version_id')
+                    ->hintIcon('heroicon-o-information-circle', 'Versi di sini didahulukan dari aturan jabatan/kategori pada periode. Jika kosong, sistem memakai aturan periode yang cocok. Kategori berbobot positif memerlukan versi yang valid; perubahan versi setelah dibekukan memerlukan konfigurasi periode baru.')->label('Versi Instrumen (opsional)')->searchable()->preload()
                     ->helperText('Pilih versi jika kategori selalu memakai instrumen ini. Jika kosong, gunakan aturan instrumen per jabatan dan kategori di periode.')
                     ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
                         ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
-                Toggle::make('anonymous')->label('Anonimitas')->default(true)->live()
+                Toggle::make('anonymous')
+                    ->helperText('Tentukan anonimitas kategori ini.')
+                    ->hintIcon('heroicon-o-information-circle', 'Tidak berlaku untuk penilaian diri. Minimum rilis tetap berlaku meskipun anonimitas dimatikan. Anonim dengan satu atau dua penilai tetap berisiko membuka identitas secara tidak langsung. Aplikasi tidak menyediakan jawaban individual yang ditautkan kepada penilai.')->label('Anonimitas')->default(true)->live()
                     ->hidden(fn (Get $get): bool => self::isSelf($get('reviewer_category_id')))
                     ->dehydratedWhenHidden()
                     ->dehydrateStateUsing(fn (Get $get, mixed $state): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $state),

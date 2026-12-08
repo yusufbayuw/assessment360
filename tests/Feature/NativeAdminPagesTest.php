@@ -59,7 +59,12 @@ class NativeAdminPagesTest extends TestCase
         foreach ([CompletionProgress::class, UnitAnalytics::class, RolePermissions::class, ImportData::class] as $page) {
             $this->assertSame(200, $this->get($page::getUrl(panel: 'admin'))->getStatusCode(), $page);
         }
-        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk();
+        $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk()
+            ->assertSee('Pilih periode dengan peserta dan aturan yang sudah dibekukan.')
+            ->assertSee('Mapping dibuat hanya setelah pratinjau dan konfirmasi.');
+        $this->get(ImportData::getUrl(panel: 'admin'))->assertOk()
+            ->assertSee('Unggah template XLSX yang sesuai, maksimal 5 MB.')
+            ->assertSee('Pratinjau dan konfirmasi diperlukan sebelum perubahan disimpan.');
 
         $hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
         $this->actingAs($hr, 'web');

@@ -51,27 +51,55 @@ class Settings extends Page
     {
         return $schema->model(ApplicationSetting::current())->statePath('data')->components([
             Section::make('Identitas')->columns(2)->schema([
-                TextInput::make('organization_name')->label('Nama Organisasi')->required()->maxLength(255),
-                TextInput::make('application_name')->label('Nama Aplikasi')->required()->maxLength(255),
-                TextInput::make('timezone')->label('Zona Waktu Tampilan')->required()->rule('timezone')->maxLength(64),
-                Select::make('locale')->label('Bahasa')->options(['id' => 'Indonesia', 'en' => 'Inggris'])->required(),
-                ColorPicker::make('primary_color')->label('Warna Utama')->required()->rule('regex:/^#[0-9a-fA-F]{6}$/'),
+                TextInput::make('organization_name')
+                    ->helperText('Nama organisasi yang tampil pada aplikasi dan dokumen.')
+                    ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Digunakan untuk branding portal/panel dan dokumen yang dibuat. Tidak mengubah nama unit atau identitas peserta pada snapshot.')->label('Nama Organisasi')->required()->maxLength(255),
+                TextInput::make('application_name')
+                    ->helperText('Nama produk yang tampil pada antarmuka.')
+                    ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Mengubah judul dan branding aplikasi, bukan URL, database atau akses pengguna.')->label('Nama Aplikasi')->required()->maxLength(255),
+                TextInput::make('timezone')
+                    ->helperText('Gunakan zona waktu IANA, misalnya Asia/Jakarta.')
+                    ->hintIcon('heroicon-o-information-circle', 'Wajib, zona waktu valid, maksimal 64 karakter. Digunakan untuk menampilkan waktu dan menafsirkan input jadwal terkait; perubahan tampilan tidak menggeser waktu absolut yang telah tersimpan.')->label('Zona Waktu Tampilan')->required()->rule('timezone')->maxLength(64),
+                Select::make('locale')
+                    ->helperText('Pilih bahasa lokal aplikasi.')
+                    ->hintIcon('heroicon-o-information-circle', 'Mengatur locale Laravel dan format lokal yang mendukung terjemahan. Label bisnis yang ditulis dalam bahasa Indonesia tidak otomatis diterjemahkan seluruhnya. Tidak mengubah skor.')->label('Bahasa')->options(['id' => 'Indonesia', 'en' => 'Inggris'])->required(),
+                ColorPicker::make('primary_color')
+                    ->helperText('Pilih warna utama branding.')
+                    ->hintIcon('heroicon-o-information-circle', 'Wajib berupa kode hex enam digit, misalnya #087E75. Digunakan untuk warna utama panel dan portal; komponen menyesuaikan palet tampilan. Tidak memengaruhi aturan penilaian.')->label('Warna Utama')->required()->rule('regex:/^#[0-9a-fA-F]{6}$/'),
                 ...array_map(fn (string $name, string $label): FileUpload => FileUpload::make($name)->label($label)
+                    ->helperText($name === 'logo_path' ? 'Logo organisasi, PNG/JPG/WebP maksimal 1 MB.' : 'Ikon tab browser, PNG/JPG/WebP maksimal 1 MB.')
+                    ->hintIcon('heroicon-o-information-circle', $name === 'logo_path'
+                        ? 'Opsional. Logo dipakai untuk identitas visual dan dokumen yang mendukung branding. Disimpan secara privat; mengganti logo tidak mengubah data penilaian.'
+                        : 'Opsional. Favicon adalah ikon tab browser; tidak mengganti logo utama. Disimpan secara privat. Gunakan gambar persegi agar mudah dikenali.')
                     ->disk('local')->directory('branding')->visibility('private')->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])
                     ->maxSize(1024)->preventFilePathTampering()->previewable(false), ['logo_path', 'favicon_path'], ['Logo', 'Favicon']),
             ]),
             Section::make('Dokumen dan Portal')->columns(2)->schema([
-                Textarea::make('organization_address')->label('Alamat')->maxLength(1000),
-                Textarea::make('letterhead')->label('Kop Surat')->maxLength(1000),
-                Textarea::make('instructions')->label('Petunjuk Penilaian')->maxLength(4000),
-                Textarea::make('confidentiality_notice')->label('Pemberitahuan Kerahasiaan')->maxLength(3000),
-                TextInput::make('document_prefix')->label('Awalan Nomor Surat')->required()->maxLength(40),
-                TextInput::make('signatory')->label('Penanda Tangan')->maxLength(255),
-                Toggle::make('letter_show_assessed_employees')->label('Tampilkan daftar pegawai yang dinilai pada surat')
+                Textarea::make('organization_address')
+                    ->helperText('Opsional, alamat resmi untuk surat.')
+                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 1.000 karakter. Dicantumkan pada surat penugasan yang dihasilkan apabila diisi. Tidak mengubah data lokasi unit.')->label('Alamat')->maxLength(1000),
+                Textarea::make('letterhead')
+                    ->helperText('Opsional, isi teks kop surat.')
+                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 1.000 karakter. Menggantikan nama organisasi pada bagian kop surat; jika kosong nama organisasi digunakan. Berlaku pada PDF yang dibuat setelah pengaturan disimpan.')->label('Kop Surat')->maxLength(1000),
+                Textarea::make('instructions')
+                    ->helperText('Petunjuk umum pengisian bagi penilai.')
+                    ->hintIcon('heroicon-o-information-circle', 'Opsional, maksimal 4.000 karakter. Ditampilkan di portal sebagai arahan umum. Bukan pengganti aturan wajib, tenggat atau instrumen. Hindari memasukkan informasi pribadi dan kredensial.')->label('Petunjuk Penilaian')->maxLength(4000),
+                Textarea::make('confidentiality_notice')
+                    ->helperText('Teks pemberitahuan kerahasiaan untuk penilai.')
+                    ->hintIcon('heroicon-o-information-circle', 'Opsional, maksimal 3.000 karakter. Menjelaskan kebijakan kerahasiaan pada portal; teks ini tidak mengubah mekanisme anonimitas, minimum rilis, enkripsi atau hak akses.')->label('Pemberitahuan Kerahasiaan')->maxLength(3000),
+                TextInput::make('document_prefix')
+                    ->helperText('Awalan nomor surat yang diterbitkan.')
+                    ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 40 karakter. Digunakan dalam penomoran surat yang dihasilkan. Tidak mengubah username atau nomor pegawai.')->label('Awalan Nomor Surat')->required()->maxLength(40),
+                TextInput::make('signatory')
+                    ->helperText('Opsional, nama atau jabatan penanda tangan surat.')
+                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 255 karakter. Ditampilkan pada PDF surat penugasan. Bukan tanda tangan elektronik terverifikasi dan tidak memberikan hak akses sistem.')->label('Penanda Tangan')->maxLength(255),
+                Toggle::make('letter_show_assessed_employees')
+                    ->hintIcon('heroicon-o-information-circle', 'Jika aktif, surat penugasan dapat menyertakan daftar pegawai yang dinilai. Default mati untuk meminimalkan informasi rahasia pada dokumen. Mapping terbaru selalu dilihat di portal, dan dokumen harus dibagikan hanya kepada penerima.')->label('Tampilkan daftar pegawai yang dinilai pada surat')
                     ->default(false)->helperText('Default tidak ditampilkan. Penugasan selalu tersedia di portal penilai.')->columnSpanFull(),
             ]),
             Section::make('Akun Penilai')->description('Awalan hanya berlaku untuk penerbitan akun baru. Akun lama dan kata sandinya tetap berlaku.')->columns(2)->schema([
-                TextInput::make('reviewer_username_prefix')->label('Awalan Username')->required()
+                TextInput::make('reviewer_username_prefix')
+                    ->hintIcon('heroicon-o-information-circle', 'Awalan 1–7 huruf/angka tanpa spasi atau tanda hubung, dinormalisasi menjadi huruf besar. Username baru berbentuk AWALAN-8 karakter acak. Hanya akun yang baru diterbitkan terpengaruh; akun dan kata sandi lama tetap berlaku.')->label('Awalan Username')->required()
                     ->maxLength(ReviewerUsername::MAX_PREFIX_LENGTH)
                     ->rule('regex:'.ReviewerUsername::PREFIX_PATTERN)
                     ->live(debounce: 300)
@@ -80,9 +108,15 @@ class Settings extends Page
                         : 'Gunakan 1–7 huruf atau angka tanpa spasi atau tanda hubung.'),
             ]),
             Section::make('Modul dan Penyimpanan')->columns(2)->schema([
-                CheckboxList::make('enabled_modules')->label('Modul Aktif')->options(ApplicationSetting::MODULES)->columnSpanFull(),
-                TextInput::make('draft_retention_days')->label('Retensi Draf (hari)')->integer()->minValue(1)->maxValue(365)->required(),
-                TextInput::make('export_retention_hours')->label('Retensi Ekspor (jam)')->integer()->minValue(1)->maxValue(168)->required(),
+                CheckboxList::make('enabled_modules')
+                    ->helperText('Centang modul yang boleh digunakan.')
+                    ->hintIcon('heroicon-o-information-circle', 'Modul yang tidak dicentang tidak tersedia melalui navigasi dan akses aplikasi yang terkait, sesuai pemeriksaan izin. Data modul tidak dihapus. Periksa kebutuhan setiap role sebelum menonaktifkan modul inti.')->label('Modul Aktif')->options(ApplicationSetting::MODULES)->columnSpanFull(),
+                TextInput::make('draft_retention_days')
+                    ->helperText('Jumlah hari sebelum draf lama dibersihkan.')
+                    ->hintIcon('heroicon-o-information-circle', 'Bilangan bulat 1–365 hari. Pembersihan terjadwal hanya menghapus draf yang melewati usia ini pada periode final, terpublikasi atau terarsip; bukan respons terkirim. Retensi lebih pendek mengurangi masa penyimpanan draf.')->label('Retensi Draf (hari)')->integer()->minValue(1)->maxValue(365)->required(),
+                TextInput::make('export_retention_hours')
+                    ->helperText('Masa berlaku unduhan ekspor dalam jam.')
+                    ->hintIcon('heroicon-o-information-circle', 'Bilangan bulat 1–168 jam. Menentukan kedaluwarsa file ekspor baru; file yang kedaluwarsa dibersihkan oleh scheduler. Tidak menghapus sumber laporan atau salinan file yang telah diunduh pengguna.')->label('Retensi Ekspor (jam)')->integer()->minValue(1)->maxValue(168)->required(),
             ]),
         ]);
     }

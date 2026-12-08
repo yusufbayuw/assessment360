@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Login;
 use App\Http\Middleware\AssessmentLocale;
 use App\Models\ApplicationSetting;
 use Filament\Http\Middleware\Authenticate;
@@ -30,7 +31,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->authGuard('web')
-            ->login()
+            ->login(Login::class)
             ->brandName(fn (): string => ApplicationSetting::current()->application_name)
             ->brandLogo(fn (): ?string => ApplicationSetting::current()->logo_path ? route('branding.asset', 'logo') : null)
             ->brandLogoHeight('2.75rem')
