@@ -2,17 +2,18 @@
 
 namespace App\Filament\Pages;
 
-use App\Enums\PeriodStatus;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\AssignmentMapping;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -46,6 +47,9 @@ class MapReviewers extends Page implements HasTable
     #[Locked]
     public array $preview = [];
 
+    #[Locked]
+    public ?array $selfSummary = null;
+
     public static function canAccess(): bool
     {
         return Gate::allows('create', AssessmentAssignment::class);
@@ -54,16 +58,25 @@ class MapReviewers extends Page implements HasTable
     public function mount(): void
     {
         Gate::authorize('create', AssessmentAssignment::class);
-        $period = AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
-            ->where('ends_at', '>', now())->find(request()->integer('period'));
+        $requestedPeriod = request()->integer('period');
+        $period = $requestedPeriod ? WorkspacePeriod::issuable()->find($requestedPeriod) : WorkspacePeriod::issuable()->first();
         $reviewer = $period === null ? null : ReviewerAccount::where('assessment_period_id', $period->id)
             ->whereNull('revoked_at')->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->find(request()->integer('reviewer'));
-        $this->form->fill(['mode' => 'reviewer', 'period_id' => $period?->id, 'reviewer_id' => $reviewer?->id]);
+        $participant = $period?->participants()->find(request()->integer('participant'));
+        $category = request()->integer('category');
+        $validCategory = $participant !== null && isset($participant->scoringConfiguration($period)['categories'][$category]);
+        $this->form->fill([
+            'mode' => $validCategory ? 'employee' : 'reviewer', 'period_id' => $period?->id, 'reviewer_id' => $reviewer?->id,
+            'participant_id' => $validCategory ? $participant->id : null, 'category_id' => $validCategory ? $category : null,
+        ]);
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('readiness')->label('Periksa Kesiapan')->icon('heroicon-o-clipboard-document-check')->color('gray')
+                ->visible(fn (): bool => AssessmentReadiness::canAccess())
+                ->url(fn (): string => AssessmentReadiness::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('manageAssignments')->label('Kelola Penugasan')->icon('heroicon-o-clipboard-document-list')
                 ->url(fn (): string => ManageAssignments::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('importMapping')->label('Impor Mapping Excel')->color('gray')->icon('heroicon-o-arrow-up-tray')
@@ -76,20 +89,26 @@ class MapReviewers extends Page implements HasTable
     {
         return $schema->statePath('data')->columns(2)->components([
             Select::make('period_id')->label('Periode')->required()->searchable()->live()
-                ->options(fn (): array => AssessmentPeriod::query()->whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
-                    ->where('ends_at', '>', now())->pluck('name', 'id')->all()),
+                ->options(fn (): array => WorkspacePeriod::issuable()->pluck('name', 'id')->all())
+                ->afterStateUpdated(function (Set $set): void {
+                    foreach (['category_id', 'reviewer_id', 'reviewer_ids', 'participant_id', 'participant_ids', 'unit_id'] as $field) {
+                        $set($field, in_array($field, ['reviewer_ids', 'participant_ids'], true) ? [] : null);
+                    }
+                    $this->clearPreview();
+                }),
             Select::make('mode')->label('Cara Mapping')->required()->live()->options([
                 'reviewer' => 'Satu penilai ke beberapa pegawai',
                 'employee' => 'Satu pegawai ke beberapa penilai',
                 'unit' => 'Penilai ke seluruh peserta dalam satu unit',
                 'hierarchy' => 'Pilih berdasarkan hierarki',
+                'self' => 'Penilaian diri otomatis',
             ]),
-            Select::make('category_id')->label('Kategori Penilai')->required()->searchable()->live()
+            Select::make('category_id')->label('Kategori Penilai')->visible(fn (Get $get): bool => $get('mode') !== 'self')->required()->searchable()->live()
                 ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozenCategories() ?? [])
                     ->map(fn (array $category): string => $category['name'])->all()),
             Select::make('reviewer_id')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
-            Select::make('reviewer_ids')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') !== 'reviewer')
+            Select::make('reviewer_ids')->label('Akun Penilai')->visible(fn (Get $get): bool => in_array($get('mode'), ['employee', 'unit', 'hierarchy'], true))
                 ->required()->multiple()->maxItems(100)->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
             Select::make('participant_id')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'employee')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->participants($get('period_id'))),
@@ -115,6 +134,15 @@ class MapReviewers extends Page implements HasTable
         $this->clearPreview();
         $data = $this->form->getState();
         $periodId = (int) $data['period_id'];
+        if ($data['mode'] === 'self') {
+            $result = $mapping->previewSelf(Auth::guard('web')->user(), $periodId);
+            $this->preview = $result['preview'];
+            $this->selfSummary = array_diff_key($result, ['preview' => true]);
+            $this->previewPeriod = $periodId;
+            $this->resetTable();
+
+            return;
+        }
         $reviewerIds = $data['mode'] === 'reviewer' ? [$data['reviewer_id']] : $data['reviewer_ids'];
         $reviewers = ReviewerAccount::where('assessment_period_id', $periodId)->whereKey($reviewerIds)->with('recipient')->get();
         abort_unless($reviewers->count() === count($reviewerIds), 422);
@@ -204,12 +232,20 @@ class MapReviewers extends Page implements HasTable
     {
         $this->preview = [];
         $this->previewPeriod = null;
+        $this->selfSummary = null;
         $this->flushCachedTableRecords();
     }
 
     private function reviewers(int|string|null $periodId): array
     {
-        return ReviewerAccount::where('assessment_period_id', $periodId)->whereNull('revoked_at')->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->orderBy('username')->pluck('username', 'id')->all();
+        return ReviewerAccount::where('assessment_period_id', $periodId)->whereNull('revoked_at')
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->with('recipient.employee:id,full_name,employee_number')->orderBy('username')->get()
+            ->mapWithKeys(function (ReviewerAccount $account): array {
+                $employee = $account->recipient?->employee;
+
+                return [$account->id => $employee ? $employee->full_name.' · '.$employee->employee_number.' · '.$account->username : $account->username];
+            })->all();
     }
 
     private function participants(int|string|null $periodId): array

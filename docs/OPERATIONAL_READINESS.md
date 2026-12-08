@@ -12,4 +12,31 @@ Kelola Penugasan is available even when monitoring is disabled. Replace or cance
 
 Kembalikan ke Draf permits a scheduled/open period before any existing draft, completed response or aggregate result. The explicit confirmation removes untouched pending mappings and frozen participant snapshots, keeps reviewer accounts, encrypted credential copies (subject to retention), mutable participant plans and frozen instrument versions. Reconfigure, reschedule, and remap. Draft periods reject reviewer sessions and submissions.
 
-Internal recipient search only; external recipient names remain encrypted. Stage C (bulk internal issuance/automatic mapping) and D (preflight adequacy and service health) are separate follow-ups. This change introduces no new database migration.
+Internal recipient search only; external recipient names remain encrypted. These changes introduce no new database migration.
+
+
+## C - Internal bulk issuance (first slice)
+
+From Penerbitan Akun & Surat or the role workspace, choose Penerbitan Akun Internal Massal. Select active recipients from frozen participants, a unit, a position or selected employees. Preview up to 100 new recipients, excluding all existing internal accounts in that period (including revoked or expired accounts). Confirm and download confidential PDF/XLSX. Each transaction revalidates the period, recipient activity, uniqueness and request ID; stale selections fail without rotating existing accounts. Preview again for the next batch. Issuance creates accounts only; existing mapping tools remain available.
+
+## D - Assignment readiness (first slice)
+
+Kesiapan Penugasan compares each positive-weight frozen category's minimum with completed submissions plus unfinished assignments whose accounts are currently usable in a scheduled/open period. An expired/revoked account cannot add to potential completion; a submitted assignment still counts. Distinguish missing active assignments, sufficient assignments awaiting submission, and minimum submitted. These are planning counts, not a guarantee of valid scored responses or a publication gate. SDM and Super Admin can open a preselected mapping action. Monitors can read the counts but cannot map or see credential identities. No response bodies are queried.
+
+## E - Role workspace and reviewer portal (first slice)
+
+The dashboard selects an active operational period by default, or a published period for result-only analysts. Change the workspace period to scope readiness, monitoring and linked actions. All actions respect existing permissions and module gates; analyst statistics use only published results. The selection is local to the workspace and linked pages, not a global session preference. The reviewer portal supports search/status filters, draft-first next assignment, continued progress totals after filtering, next-assignment navigation after submission, and the actual earlier of account expiry and period deadline across dashboard/form/review.
+
+## Simplified follow-up
+
+- Duplikasi Periode uses only a new name and dates. Copy active scope, current default policy reference, active instrument rules and eligible participant overrides to a new draft. Report skipped inactive/out-of-scope entries. Recheck current master data and templates; never copy frozen snapshots, old publication dates, accounts, assignments or answers.
+- Penilaian diri otomatis in existing Mapping Penilai selects each participant's own active internal account and frozen self instrument. Preview and confirm, skip existing pairs, report missing accounts/instruments, up to 1,000 new pairs per batch. No new hierarchy rules or automatic issuance. Internal account choices show name and employee number alongside username only for authorized operators.
+- Buat Ulang in Ekspor dan Unduhan creates a fresh owner-only export from a failed or expired report. Oversized PDF switches to XLSX. It does not restart a running job, change old files or bypass current permissions.
+- Closed periods distinguish incomplete minimum submission from insufficient active assignments. Dashboard links scope account lists and published reports by the existing period filter. Compact, named actions replace repeated large cards and duplicate monitoring widgets; detailed counts and charts remain on Monitoring Pengisian. Self mapping distinguishes missing accounts from inactive accounts, with a direct corrective link for each.
+
+- The existing publication confirmation includes counts of finalized results by overall validity status and scheduled publication time. It reads snapshot status only for publication operators; it does not recalculate scoring or disclose unpublished individual scores. Invalid/missing/suppressed results stay without scores. Existing publication rules still apply.
+- The existing export form preselects the authorized document type and period from the workspace. Pending exports older than 15 minutes show a delay warning to their owner, not a failure claim. The System Administrator workspace warns only when queued exports or overdue period transitions indicate a possible worker/scheduler delay (15 and 5 minutes respectively). These are observation-based indicators, not a service heartbeat. No automatic retries or restarts.
+
+Operational screens now default to a currently open period ahead of a scheduled one. Explicit valid period links take precedence, invalid issuance links never silently switch targets, and changing the mapping period clears dependent selections and preview. Existing monitoring filter resets remain in place.
+
+Defer optional ZIP distribution, reminders, full health instrumentation and advanced analytics until there is an operational need. Prefer no new menu, role, config or data model. No new migration.

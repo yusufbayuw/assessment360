@@ -3,6 +3,7 @@
 namespace App\Services\Assessment;
 
 use App\Enums\PeriodStatus;
+use App\Enums\ResultStatus;
 use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
@@ -52,6 +53,31 @@ class ResultPublication
             });
             $this->transition($period, PeriodStatus::Finalized, $actor);
         }, 3);
+    }
+
+    /** Counts from finalized snapshots, not a second scoring run or a preview of private answers. */
+    public function publicationSummary(User $actor, int $periodId): array
+    {
+        $period = AssessmentPeriod::findOrFail($periodId);
+        Gate::forUser($actor)->authorize('publish', [AggregateResult::class, $period]);
+        $this->require($period->status === PeriodStatus::Finalized, 'Hasil belum siap ditinjau untuk publikasi.');
+        $counts = array_fill_keys(array_column(ResultStatus::cases(), 'value'), 0);
+        $unknown = 0;
+        foreach (AggregateResult::where('assessment_period_id', $period->id)->select(['id', 'report'])->lazyById(200) as $result) {
+            $status = $result->report['overall']['status'] ?? null;
+            if (is_string($status) && array_key_exists($status, $counts)) {
+                $counts[$status]++;
+            } else {
+                $unknown++;
+            }
+        }
+
+        return [
+            'participants' => $period->participants()->count(),
+            'snapshots' => array_sum($counts) + $unknown,
+            'counts' => $counts,
+            'unknown' => $unknown,
+        ];
     }
 
     public function publish(User $actor, int $periodId): void

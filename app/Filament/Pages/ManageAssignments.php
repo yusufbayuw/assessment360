@@ -5,10 +5,10 @@ namespace App\Filament\Pages;
 use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
 use App\Models\AssessmentAssignment;
-use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\AssignmentMapping;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
@@ -174,6 +174,6 @@ class ManageAssignments extends Page implements HasTable
     {
         Gate::authorize('create', AssessmentAssignment::class);
 
-        return AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->latest('starts_at')->pluck('name', 'id')->all();
+        return WorkspacePeriod::operational()->pluck('name', 'id')->all();
     }
 }

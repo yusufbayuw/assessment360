@@ -7,7 +7,7 @@
         );
         $questions = \App\Services\Assessment\InstrumentDefinition::questions($assignment->version->definition);
         $answered = count(array_intersect_key($answers, $questions));
-        $deadline = $assignment->period->ends_at->timezone($settings->timezone);
+        $deadline = $deadline->timezone($settings->timezone);
     @endphp
     <a class="portal-back" href="{{ route('reviewer.home') }}">@svg('heroicon-o-arrow-left', 'portal-icon') Penugasan Saya</a>
     <div class="portal-hero">

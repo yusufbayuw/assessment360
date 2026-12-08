@@ -64,6 +64,7 @@
                 <x-filament::button type="submit" color="danger" icon="heroicon-o-arrow-path">Atur Ulang dan Unduh</x-filament::button>
             </form>
         @elseif($period)
+            <x-filament::button tag="a" icon="heroicon-o-user-group" :href="\App\Filament\Pages\BulkIssueReviewers::getUrl(['period' => $period->id])">Terbitkan Akun Internal Massal</x-filament::button>
             <form method="get" class="assessment-period-picker">
                 <label class="grid gap-1">
                     <span class="text-sm font-medium">Periode Penilaian</span>
@@ -165,6 +166,9 @@
                 </div>
                 <div><x-filament::button type="submit" icon="heroicon-o-document-arrow-down" x-text="confirmed ? 'Konfirmasi dan Unduh Surat Rahasia' : 'Terbitkan dan Unduh Surat Rahasia'">Terbitkan dan Unduh Surat Rahasia</x-filament::button></div>
             </form>
+        @elseif($periods->isNotEmpty())
+            <x-filament::callout color="warning" heading="Periode pilihan tidak tersedia" description="Pilih periode yang masih terbuka atau terjadwal sebelum menerbitkan akun."/>
+            <x-filament::button tag="a" :href="\App\Filament\Pages\IssueReviewerAccounts::getUrl()">Pilih Periode yang Berlaku</x-filament::button>
         @else
             <p>Jadwalkan periode sebelum menerbitkan akun penilai.</p>
         @endif

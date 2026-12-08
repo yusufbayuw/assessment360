@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Enums\PeriodStatus;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\CompletionMonitoring;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
@@ -31,7 +32,7 @@ class MonitoringOverview extends StatsOverviewWidget
         abort_unless(static::canView(), 403);
         $period = $this->periodId !== null
             ? AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->findOrFail($this->periodId)
-            : AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->latest('starts_at')->first();
+            : WorkspacePeriod::operational()->first();
         if ($period === null) {
             return [Stat::make('Periode', 'Belum tersedia')];
         }

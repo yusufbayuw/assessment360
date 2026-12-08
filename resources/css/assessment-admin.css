@@ -218,14 +218,9 @@
 .fi-body .assessment-admin-prose { display: grid; gap: .75rem; line-height: 1.6; color: var(--assessment-muted); }
 .fi-body .assessment-dashboard-intro { margin-bottom: 1.25rem; color: var(--assessment-muted); font-size: .875rem; line-height: 1.6; }
 .fi-body .assessment-dashboard-shortcuts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.fi-body .assessment-dashboard-shortcuts > .fi-section {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-.fi-body .assessment-dashboard-shortcuts > .fi-section > .fi-section-header { flex: 1; align-items: start; }
-.fi-body .assessment-dashboard-shortcuts > .fi-section .fi-section-content { padding: 1rem; }
-.fi-body .assessment-dashboard-shortcuts .fi-btn { min-height: 2.5rem; }
+.fi-body .assessment-workspace-action { min-width: 0; display: grid; align-content: start; gap: .5rem; }
+.fi-body .assessment-dashboard-shortcuts .fi-btn { min-height: 2.75rem; width: 100%; justify-content: flex-start; white-space: normal; text-align: start; }
+.fi-body .assessment-workspace-action > p { line-height: 1.5; }
 .fi-body .assessment-builder-controls { gap: .625rem; }
 .fi-body .assessment-builder-controls .fi-btn { min-height: 2.25rem; }
 .fi-body .assessment-builder-nav { min-height: 2.5rem; }

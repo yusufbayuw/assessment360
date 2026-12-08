@@ -33,6 +33,7 @@ Route::middleware([AssessmentLocale::class, ReviewerPortal::class])->name('revie
 
 Route::middleware(['auth:web', AssessmentLocale::class])->prefix('admin/dokumen-penilai')->name('admin.letters.')->group(function (): void {
     Route::post('/terbitkan', [ReviewerLetterController::class, 'issue'])->name('issue');
+    Route::post('/terbitkan-internal-massal', [ReviewerLetterController::class, 'issueInternalMany'])->name('issue-internal-many');
     Route::post('/massal', [ReviewerLetterController::class, 'batch'])->name('batch');
     Route::post('/{account}/atur-ulang', [ReviewerLetterController::class, 'reset'])->name('reset');
     Route::get('/{account}/cetak', [ReviewerLetterController::class, 'print'])->name('print');

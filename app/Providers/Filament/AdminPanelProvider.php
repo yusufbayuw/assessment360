@@ -2,7 +2,6 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Widgets\MonitoringOverview;
 use App\Http\Middleware\AssessmentLocale;
 use App\Models\ApplicationSetting;
 use Filament\Http\Middleware\Authenticate;
@@ -45,9 +44,6 @@ class AdminPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 Dashboard::class,
-            ])
-            ->widgets([
-                MonitoringOverview::class,
             ])
             ->middleware([
                 EncryptCookies::class,

@@ -21,10 +21,14 @@ use App\Services\Assessment\PublishedAnalytics;
 use App\Services\Assessment\ResultPublication;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerSubmissions;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\Support\AssessmentScenario;
 use Tests\TestCase;
 
@@ -46,6 +50,33 @@ class AggregateResultsTest extends TestCase
         $this->assertFalse(Gate::forUser($scenario->hr)->allows('view', $result));
         $this->actingAs($scenario->hr)->get(AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin'))->assertNotFound();
         $this->get(ProcessResults::getUrl(panel: 'admin'))->assertOk()->assertSee('Setujui Publikasi');
+        $service = app(ResultPublication::class);
+        $summary = $service->publicationSummary($scenario->hr, $scenario->period->id);
+        $this->assertSame(1, $summary['participants']);
+        $this->assertSame(1, $summary['snapshots']);
+        $this->assertSame(1, $summary['counts']['valid']);
+        $this->assertSame(0, $summary['unknown']);
+        foreach ([AdminRole::HumanResources, AdminRole::SuperAdministrator] as $role) {
+            $operator = User::factory()->create(['role' => $role, 'active' => true]);
+            $this->actingAs($operator, 'web');
+            Filament::setCurrentPanel(Filament::getPanel('admin'));
+            $component = Livewire::test(ProcessResults::class)->mountAction(TestAction::make('publish')->table($scenario->period->fresh()));
+            $content = $component->instance()->getMountedAction()->getModalContent()->render();
+            $this->assertStringContainsString('hasil pegawai telah difinalisasi', $content);
+            $this->assertStringContainsString('Valid', $content);
+            $this->assertStringNotContainsString('75,00', $content);
+            $this->assertStringNotContainsString('Teks privat', $content);
+        }
+        foreach ([AdminRole::Monitor, AdminRole::Analyst] as $role) {
+            $restricted = User::factory()->create(['role' => $role, 'active' => true]);
+            try {
+                $service->publicationSummary($restricted, $scenario->period->id);
+                $this->fail('Restricted role received unpublished result summary.');
+            } catch (AuthorizationException) {
+                $this->assertFalse(Gate::forUser($restricted)->allows('view', $result));
+            }
+        }
+        $this->actingAs($scenario->hr, 'web');
 
         app(ResultPublication::class)->publish($scenario->hr, $scenario->period->id);
         $this->assertTrue(Gate::forUser($scenario->hr)->allows('view', $result->fresh()));
@@ -98,6 +129,9 @@ class AggregateResultsTest extends TestCase
         $result = $this->process($scenario);
         $this->assertSame(ResultStatus::NotApplicable->value, $result->report['overall']['status']);
         $this->assertNull($result->report['overall']['score']);
+        $summary = app(ResultPublication::class)->publicationSummary($scenario->hr, $scenario->period->id);
+        $this->assertSame(0, $summary['counts']['valid']);
+        $this->assertSame(1, $summary['counts']['not_applicable']);
 
         app(ResultPublication::class)->publish($scenario->hr, $scenario->period->id);
         $url = AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin');
@@ -105,6 +139,30 @@ class AggregateResultsTest extends TestCase
         $this->actingAs($monitor)->get($url)->assertForbidden();
         ApplicationSetting::create(['enabled_modules' => ['monitoring']]);
         $this->actingAs($scenario->hr)->get($url)->assertForbidden();
+    }
+
+    public function test_publication_review_respects_future_publication_time(): void
+    {
+        $scenario = new AssessmentScenario;
+        $scenario->period->update(['publish_not_before' => $scenario->period->ends_at->addDay()]);
+        $this->open($scenario);
+        $this->process($scenario);
+        $period = $scenario->period->fresh();
+        $this->actingAs($scenario->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $component = Livewire::test(ProcessResults::class)->mountAction(TestAction::make('publish')->table($period));
+        $action = $component->instance()->getMountedAction();
+        $this->assertStringContainsString('Waktu publikasi belum tiba', $action->getModalContent()->render());
+        $this->assertTrue($action->getModalSubmitAction()->isDisabled());
+        try {
+            app(ResultPublication::class)->publish($scenario->hr, $period->id);
+            $this->fail('Early publication accepted.');
+        } catch (ValidationException) {
+            $this->assertSame(PeriodStatus::Finalized, $period->fresh()->status);
+        }
+        $this->travelTo($period->publish_not_before);
+        Livewire::test(ProcessResults::class)->callAction(TestAction::make('publish')->table($period->fresh()))->assertHasNoActionErrors();
+        $this->assertSame(PeriodStatus::Published, $period->fresh()->status);
     }
 
     private function open(AssessmentScenario $scenario): void

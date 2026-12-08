@@ -5,17 +5,23 @@ namespace App\Services\Assessment;
 use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
 use App\Models\AggregateResult;
+use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\AssessmentResponse;
 use App\Models\AuditEntry;
+use App\Models\Employee;
 use App\Models\InstrumentBuilderDraft;
 use App\Models\InstrumentVersion;
 use App\Models\OrganizationalUnit;
+use App\Models\Position;
+use App\Models\ReviewerCategory;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class PeriodLifecycle
@@ -25,6 +31,64 @@ class PeriodLifecycle
         'operational' => 'Kebutuhan operasional',
         'calendar' => 'Perubahan kalender',
     ];
+
+    /** Copy editable preparation only; the new period always requires review and scheduling. */
+    public function duplicate(User $actor, int $sourceId, array $details): array
+    {
+        Gate::forUser($actor)->authorize('create', AssessmentPeriod::class);
+        $data = Validator::make($details, [
+            'name' => ['required', 'string', 'max:255', 'unique:assessment_periods,name'],
+            'starts_at' => ['required', 'date'],
+            'ends_at' => ['required', 'date', 'after:starts_at'],
+        ])->validate();
+
+        return DB::transaction(function () use ($actor, $sourceId, $data): array {
+            $source = AssessmentPeriod::lockForUpdate()->findOrFail($sourceId);
+            Gate::forUser($actor)->authorize('view', $source);
+            Gate::forUser($actor)->authorize('create', AssessmentPeriod::class);
+            $start = CarbonImmutable::parse($data['starts_at'], 'UTC')->utc();
+            $end = CarbonImmutable::parse($data['ends_at'], 'UTC')->utc();
+            $this->require($end > $start && $end > now(), 'Tanggal mulai dan tenggat baru tidak valid.');
+            $year = $start->timezone(ApplicationSetting::current()->timezone)->year;
+            $this->require($year >= 2000 && $year <= 2200, 'Tahun periode harus antara 2000 dan 2200.');
+            $unitIds = OrganizationalUnit::whereKey($source->scope_unit_ids ?? [])->where('active', true)->orderBy('id')->pluck('id')->all();
+            $employeeIds = Employee::whereKey($source->scope_employee_ids ?? [])->where('active', true)
+                ->whereHas('organizationalUnit', fn ($query) => $query->where('active', true))
+                ->whereHas('position', fn ($query) => $query->where('active', true))->orderBy('id')->pluck('id')->all();
+            $period = AssessmentPeriod::create([
+                'name' => $data['name'], 'description' => $source->description, 'year' => $year,
+                'starts_at' => $start, 'ends_at' => $end, 'publish_not_before' => null,
+                'scope_unit_ids' => $unitIds, 'scope_employee_ids' => $employeeIds,
+                'include_subunits' => $source->include_subunits, 'scoring_policy_id' => $source->scoring_policy_id,
+            ]);
+            $rules = $source->instrumentRules()->get();
+            $positions = Position::whereKey($rules->pluck('position_id'))->where('active', true)->pluck('id')->flip();
+            $categories = ReviewerCategory::whereKey($rules->pluck('reviewer_category_id'))->where('active', true)->pluck('id')->flip();
+            $copiedRules = $rules->filter(fn ($rule): bool => $positions->has($rule->position_id) && $categories->has($rule->reviewer_category_id));
+            $period->instrumentRules()->createMany($copiedRules->map(fn ($rule): array => $rule->only(['position_id', 'reviewer_category_id', 'instrument_version_id']))->all());
+            $eligible = app(ParticipantPlans::class)->eligible($period)->pluck('id')->flip();
+            $copied = 0;
+            $skippedPlans = 0;
+            foreach ($source->participantPlans()->lazyById(200) as $plan) {
+                if (! $eligible->has($plan->employee_id)) {
+                    $skippedPlans++;
+
+                    continue;
+                }
+                $period->participantPlans()->create($plan->only(['employee_id', 'source_policy_id', 'configuration']));
+                $copied++;
+            }
+            $summary = [
+                'skipped_units' => count($source->scope_unit_ids ?? []) - count($unitIds),
+                'skipped_employees' => count($source->scope_employee_ids ?? []) - count($employeeIds),
+                'skipped_rules' => $rules->count() - $copiedRules->count(),
+                'copied_plans' => $copied, 'skipped_plans' => $skippedPlans,
+            ];
+            AuditEntry::record('period.duplicated', $period, $actor, ['source_period_id' => $source->id, ...$summary]);
+
+            return ['period' => $period, ...$summary];
+        }, 3);
+    }
 
     public function schedule(User $actor, int $periodId): AssessmentPeriod
     {

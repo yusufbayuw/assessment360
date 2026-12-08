@@ -32,8 +32,27 @@ class ReviewerPortalController
 
         $assignments = $reviewer->assignments()->with(['participant', 'period'])->orderBy('id')->get();
         $completed = $assignments->where('status', AssignmentStatus::Completed)->count();
+        $status = $request->query('status', 'all');
+        $status = is_string($status) && in_array($status, ['all', 'incomplete', 'completed'], true) ? $status : 'all';
+        $search = $request->query('q', '');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 120) : '';
+        $visible = $assignments->filter(fn (AssessmentAssignment $assignment): bool => match ($status) {
+            'incomplete' => $assignment->status !== AssignmentStatus::Completed,
+            'completed' => $assignment->status === AssignmentStatus::Completed,
+            default => true,
+        })->filter(fn (AssessmentAssignment $assignment): bool => $search === '' || str_contains(
+            mb_strtolower($assignment->participant->identity_snapshot['name'].' '.$assignment->participant->identity_snapshot['unit']),
+            mb_strtolower($search),
+        ))->sortBy(fn (AssessmentAssignment $assignment): int => match ($assignment->status) {
+            AssignmentStatus::Draft => 0, AssignmentStatus::Pending => 1, AssignmentStatus::Completed => 2,
+        });
+        $next = $assignments->firstWhere('status', AssignmentStatus::Draft) ?? $assignments->firstWhere('status', AssignmentStatus::Pending);
 
-        return view('reviewer.dashboard', ['period' => $reviewer->period, 'assignments' => $assignments, 'completed' => $completed, 'settings' => ApplicationSetting::current()]);
+        return view('reviewer.dashboard', [
+            'period' => $reviewer->period, 'assignments' => $visible, 'total' => $assignments->count(), 'completed' => $completed,
+            'deadline' => $reviewer->effectiveDeadline(), 'next' => $next, 'filterStatus' => $status, 'search' => $search,
+            'settings' => ApplicationSetting::current(),
+        ]);
     }
 
     public function login(Request $request): RedirectResponse
@@ -84,11 +103,11 @@ class ReviewerPortalController
     {
         $record = $this->assignment($request, $assignment);
         if ($record->status === AssignmentStatus::Completed) {
-            return view('reviewer.completed', ['assignment' => $record]);
+            return $this->completedView($record);
         }
         abort_unless($record->period->acceptsResponses(), 423, 'Periode pengisian sedang tidak terbuka.');
 
-        return view('reviewer.form', ['assignment' => $record, 'answers' => $record->draft?->answers ?? [], 'settings' => ApplicationSetting::current()]);
+        return view('reviewer.form', ['assignment' => $record, 'answers' => $record->draft?->answers ?? [], 'settings' => ApplicationSetting::current(), 'deadline' => Auth::guard('reviewer')->user()->effectiveDeadline()]);
     }
 
     public function autosave(Request $request, int $assignment, ReviewerSubmissions $submissions): JsonResponse
@@ -111,7 +130,7 @@ class ReviewerPortalController
     {
         $record = $this->assignment($request, $assignment);
         if ($record->status === AssignmentStatus::Completed) {
-            return view('reviewer.completed', ['assignment' => $record]);
+            return $this->completedView($record);
         }
         abort_unless($record->period->acceptsResponses() && $record->draft !== null, 423, 'Simpan draf di periode pengisian terlebih dahulu.');
 
@@ -119,7 +138,7 @@ class ReviewerPortalController
             return redirect()->route('reviewer.assignment', $record);
         }
 
-        return view('reviewer.review', ['assignment' => $record, 'answers' => $record->draft->answers]);
+        return view('reviewer.review', ['assignment' => $record, 'answers' => $record->draft->answers, 'deadline' => Auth::guard('reviewer')->user()->effectiveDeadline(), 'settings' => ApplicationSetting::current()]);
     }
 
     public function submit(Request $request, int $assignment, ReviewerSubmissions $submissions): RedirectResponse
@@ -128,6 +147,17 @@ class ReviewerPortalController
         $submissions->submit(Auth::guard('reviewer')->user(), $assignment, $data['revision']);
 
         return redirect()->route('reviewer.assignment', $assignment);
+    }
+
+    private function completedView(AssessmentAssignment $record): View
+    {
+        $reviewer = Auth::guard('reviewer')->user();
+        $next = $reviewer->period->acceptsResponses()
+            ? ($reviewer->assignments()->where('status', AssignmentStatus::Draft->value)->orderBy('id')->first()
+                ?? $reviewer->assignments()->where('status', AssignmentStatus::Pending->value)->orderBy('id')->first())
+            : null;
+
+        return view('reviewer.completed', ['assignment' => $record, 'next' => $next]);
     }
 
     private function assignment(Request $request, int $id): AssessmentAssignment

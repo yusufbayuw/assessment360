@@ -292,6 +292,52 @@ try {
 
 
 
+    await open(base + '/admin?period=' + fixture.portalPeriod);
+    await page.getByText('Ruang Kerja SDM', { exact: true }).waitFor();
+    await page.getByText('Periksa kekurangan penilai', { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(screenshots, 'role-workspace-sdm.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Workspace mobile overflow');
+    await page.screenshot({ path: path.join(screenshots, 'role-workspace-sdm-mobile.png') });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await open(base + '/admin/bulk-issue-reviewers?period=' + fixture.portalPeriod);
+    await button('Pratinjau Penerima').click();
+    const bulkForm = page.locator('form[method=post]').filter({ has: page.locator('input[name="employee_ids[]"]') });
+    await bulkForm.waitFor();
+    assert.equal(await bulkForm.locator('input[name="employee_ids[]"]').count(), 1);
+    await page.screenshot({ path: path.join(screenshots, 'bulk-internal-preview.png') });
+    await bulkForm.locator('select[name=format]').selectOption('xlsx');
+    await bulkForm.locator('input[name=confirmed]').check();
+    const [bulkFile] = await Promise.all([
+        page.waitForEvent('download'),
+        bulkForm.getByRole('button', { name: 'Terbitkan dan Unduh', exact: true }).click(),
+    ]);
+    assert.equal(bulkFile.suggestedFilename(), 'kredensial-internal-massal.xlsx');
+    assert.equal(await bulkFile.failure(), null);
+    await bulkFile.delete();
+    await button('Pratinjau Penerima').click();
+    await page.getByText('Tidak ada akun baru yang perlu diterbitkan pada pilihan ini.', { exact: true }).waitFor();
+    await open(base + '/admin/assessment-readiness?period=' + fixture.portalPeriod);
+    await page.getByText('Kurang penugasan aktif', { exact: true }).filter({ visible: true }).first().waitFor();
+    await page.screenshot({ path: path.join(screenshots, 'assignment-readiness-desktop.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(screenshots, 'assignment-readiness-mobile.png') });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log('PASS role workspace, internal bulk issuance preview/repeat, and assignment readiness');
+
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+        await open(base + '/admin/process-results');
+        await page.getByRole('row').filter({ hasText: 'QA Tinjau Publikasi' }).getByRole('button', { name: 'Setujui Publikasi', exact: true }).click();
+        await page.getByText('Ada hasil tanpa skor valid', { exact: true }).waitFor({ state: 'visible' });
+        await page.getByText('hasil pegawai telah difinalisasi', { exact: false }).filter({ visible: true }).first().waitFor();
+        await page.getByRole('button', { name: 'Publikasikan', exact: true }).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Publication review mobile overflow');
+        await page.screenshot({ path: path.join(screenshots, 'publication-summary-' + width + '.png') });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log('PASS publication summary with missing scores on desktop and mobile');
+
     await open(builder(fixture.empty));
     await checkLayout(2, 'desktop-empty-instrument');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -559,7 +605,23 @@ try {
         assert.equal(await username.inputValue(), '');
         assert.equal(await password.inputValue(), '');
         await submitReviewerLogin(fixture.portalAccount.username, fixture.portalAccount.password);
-        await reviewer.getByRole('link', { name: 'Mulai Penilaian' }).click();
+        await reviewer.getByRole('link', { name: 'Mulai Penugasan Berikutnya', exact: true }).waitFor();
+        for (const width of [1440, 390]) {
+            await reviewer.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+            for (const selector of ['.portal-next', '.assignment-filter']) {
+                const card = reviewer.locator(selector);
+                assert.ok(await card.evaluate(element => parseFloat(getComputedStyle(element).paddingLeft) >= 12), 'Dashboard card content needs padding: ' + selector);
+            }
+            assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Reviewer dashboard overflow');
+            await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-dashboard-' + width + '.png'), animations: 'disabled' });
+        }
+        await reviewer.setViewportSize({ width: 1440, height: 1000 });
+        await reviewer.locator('#assignment-search').fill('not-a-real-target');
+        await reviewer.getByRole('button', { name: 'Terapkan Filter', exact: true }).click();
+        await reviewer.getByText('Tidak ada penugasan yang sesuai dengan filter.', { exact: true }).waitFor();
+        await reviewer.locator('#assignment-search').fill('');
+        await reviewer.getByRole('button', { name: 'Terapkan Filter', exact: true }).click();
+        await reviewer.getByRole('link', { name: 'Mulai Penilaian', exact: true }).click();
         const form = reviewer.locator('[data-autosave]');
         await form.waitFor({ state: 'visible' });
         await reviewer.waitForLoadState('networkidle');

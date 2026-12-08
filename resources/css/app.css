@@ -105,6 +105,12 @@
 .dashboard-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, .43fr); gap: 1.4rem; margin-top: 1.65rem; align-items: start; }
 .section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; margin: 0 0 .85rem; }
 .section-heading span { color: var(--muted); font-size: .82rem; white-space: nowrap; }
+.portal-next, .assignment-filter { padding: 1rem; margin-bottom: 1rem; display: grid; gap: .75rem; }
+.portal-next { gap: .55rem; }
+.portal-next .button { justify-self: start; max-width: 100%; }
+.assignment-filter { grid-template-columns: minmax(0, 1fr) minmax(0, .75fr) auto; align-items: end; }
+.assignment-filter .portal-field { min-width: 0; }
+.assignment-filter .button { min-height: 3.1rem; }
 .portal-assignments { display: grid; gap: .6rem; }
 .portal-assignment { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .85rem; padding: .9rem 1rem; }
 .assignment-person { display: flex; align-items: center; gap: .75rem; min-width: 0; }
@@ -200,6 +206,8 @@
     .portal-footer { margin-top: 1.9rem; }
     .dashboard-hero, .portal-hero { flex-direction: column; align-items: start; min-height: auto; }
     .dashboard-content { margin-top: 1rem; gap: 1rem; }
+    .assignment-filter { grid-template-columns: minmax(0, 1fr); }
+    .portal-next .button { justify-self: stretch; }
     .portal-assignment { grid-template-columns: minmax(0, 1fr) auto; }
     .portal-assignment .button { grid-column: 1 / -1; justify-content: space-between; }
     .form-footer { flex-direction: column; align-items: stretch; bottom: .45rem; }

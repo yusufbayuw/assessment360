@@ -76,6 +76,30 @@ class ReviewerLetterController
         return $this->credentialDownload($document, $format, 'surat-penugasan-rahasia');
     }
 
+    public function issueInternalMany(Request $request, ReviewerCredentials $credentials): StreamedResponse
+    {
+        $actor = $request->user('web');
+        Gate::forUser($actor)->authorize('create', ReviewerAccount::class);
+        $data = $request->validate([
+            'period_id' => ['required', 'integer', 'exists:assessment_periods,id'],
+            'employee_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'employee_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'request_id' => ['required', 'uuid'],
+            'format' => ['required', 'in:pdf,xlsx'],
+            'confirmed' => ['required', 'accepted'],
+            'expires_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+        ]);
+        $expiresAt = isset($data['expires_at'])
+            ? CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $data['expires_at'], ApplicationSetting::current()->timezone)->utc()->toDateTimeString()
+            : null;
+        $document = DB::transaction(fn (): string => $this->renderCredentials(
+            $credentials->issueInternalMany($actor, $data['period_id'], $data['employee_ids'], $expiresAt, $data['request_id']),
+            $data['format'], $actor, 'internal_bulk',
+        ), 3);
+
+        return $this->credentialDownload($document, $data['format'], 'kredensial-internal-massal');
+    }
+
     public function reset(Request $request, ReviewerAccount $account, ReviewerCredentials $credentials): StreamedResponse
     {
         $actor = $request->user('web');

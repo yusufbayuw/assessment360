@@ -8,6 +8,7 @@ use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Services\Assessment\CompletionMonitoring;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
@@ -51,6 +52,8 @@ class CompletionProgress extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('readiness')->label('Kesiapan Penugasan')->icon('heroicon-o-clipboard-document-check')
+                ->url(fn (): string => AssessmentReadiness::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('processResults')->label('Pengolahan Hasil')->color('gray')->icon('heroicon-o-arrow-right')
                 ->visible(fn (): bool => ProcessResults::canAccess() && in_array($this->selectedPeriod()?->status, [PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published], true))
                 ->url(fn (): string => ProcessResults::getUrl()),
@@ -142,7 +145,7 @@ class CompletionProgress extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->latest('starts_at')->pluck('name', 'id')->all();
+        return WorkspacePeriod::operational()->pluck('name', 'id')->all();
     }
 
     private function selectedPeriod(): ?AssessmentPeriod
