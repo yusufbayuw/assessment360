@@ -14,6 +14,9 @@
         h2 { margin: 12pt 0 6pt; font-size: 12pt; }
         .summary { margin-bottom: 8pt; }
         .summary th { width: 34%; }
+        .primary-score { font-size: 14pt; font-weight: bold; }
+        .score { text-align: right; width: 10%; }
+        .metric { width: 27%; }
         .summary-notes { padding-left: 14pt; margin: 5pt 0 10pt; }
         .summary-notes li { margin-bottom: 4pt; }
         tr { page-break-inside: avoid; }
@@ -28,7 +31,7 @@
         <h2>{{ $summary['title'] }}</h2>
         <table class="summary">
             @foreach($summary['items'] as $item)
-                <tr><th scope="row">{{ $item['label'] }}</th><td>{{ $item['value'] }}</td></tr>
+                <tr><th scope="row">{{ $item['label'] }}</th><td class="{{ ($item['primary'] ?? false) ? 'primary-score' : '' }}">{{ $item['value'] }}</td></tr>
             @endforeach
         </table>
         <ul class="summary-notes">
@@ -40,11 +43,16 @@
     @endif
     <table>
         <thead>
-            <tr>@foreach($headers as $header)<th scope="col">{{ $header }}</th>@endforeach</tr>
+            <tr>@foreach($headers as $header)<th scope="col" class="{{ in_array($header, ['Skor', 'Skor Agregat'], true) ? 'score' : ($header === 'Metrik' ? 'metric' : '') }}">{{ $header }}</th>@endforeach</tr>
         </thead>
         <tbody>
             @forelse($rows as $row)
-                <tr>@foreach($row as $cell)<td>{{ $cell ?? '—' }}</td>@endforeach</tr>
+                <tr>
+                    @foreach($row as $index => $cell)
+                        @php($score = in_array($headers[$index] ?? null, ['Skor', 'Skor Agregat'], true))
+                        <td class="{{ $score ? 'score' : '' }}">{{ $score && is_numeric($cell) ? number_format((float) $cell, 2, ',', '.') : ($cell ?? '—') }}</td>
+                    @endforeach
+                </tr>
             @empty
                 <tr><td colspan="{{ count($headers) }}">Tidak ada data.</td></tr>
             @endforelse

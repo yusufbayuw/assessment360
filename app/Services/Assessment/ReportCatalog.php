@@ -14,6 +14,7 @@ use App\Models\ReviewerAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class ReportCatalog
 {
@@ -89,13 +90,13 @@ class ReportCatalog
         };
     }
 
-    public function records(User $actor, string $type, array $parameters): iterable
+    public function records(User $actor, string $type, array $parameters, bool $forPdf = false): iterable
     {
         $parameters = $this->authorize($actor, $type, $parameters);
         $period = isset($parameters['period_id']) ? AssessmentPeriod::findOrFail($parameters['period_id']) : null;
 
         yield from match ($type) {
-            'individual' => $this->individual(AggregateResult::published()->with(['period', 'participant'])->findOrFail($parameters['result_id'])),
+            'individual' => $this->individual(AggregateResult::published()->with(['period', 'participant'])->findOrFail($parameters['result_id']), $forPdf),
             'unit' => app(PublishedAnalytics::class)->unitSummaries($actor, $period)->map(fn (array $row): array => [
                 $row['unit'], ResultStatus::from($row['status'])->label(), $row['score'],
             ]),
@@ -185,7 +186,7 @@ class ReportCatalog
         return ['title' => 'Ringkasan Hasil Individu', 'items' => $items, 'notes' => $notes];
     }
 
-    private function individual(AggregateResult $result): iterable
+    private function individual(AggregateResult $result, bool $forPdf): iterable
     {
         $employee = $result->participant->identity_snapshot['name'];
         $period = $result->period->name;
@@ -203,8 +204,14 @@ class ReportCatalog
             $name = $group['label'];
             yield [$employee, $period, $name, 'Keseluruhan', ResultStatus::from($group['status'])->label(), $group['score']];
             foreach (['dimensions' => 'Dimensi', 'indicators' => 'Indikator'] as $level => $label) {
-                foreach ($group[$level] as $metric) {
-                    yield [$employee, $period, $name, "{$label}: {$metric['label']}", ResultStatus::Valid->label(), $metric['score']];
+                foreach ($group[$level] as $code => $metric) {
+                    $metricLabel = $metric['label'];
+                    if ($forPdf && $level === 'indicators') {
+                        $dimension = Str::before((string) $code, '.');
+                        $dimensionLabel = $group['dimensions'][$dimension]['label'] ?? $dimension;
+                        $metricLabel = $dimensionLabel.' — '.$metricLabel;
+                    }
+                    yield [$employee, $period, $name, "{$label}: {$metricLabel}", ResultStatus::Valid->label(), $metric['score']];
                 }
             }
         }

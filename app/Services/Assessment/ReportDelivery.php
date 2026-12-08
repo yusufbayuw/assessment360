@@ -75,7 +75,7 @@ class ReportDelivery
         $disk->makeDirectory(dirname($export->path()));
         $tempPath = $export->path().'.part';
         try {
-            $records = $this->catalog->records($export->requester, $export->type, $export->parameters);
+            $records = $this->catalog->records($export->requester, $export->type, $export->parameters, forPdf: $export->format === 'pdf');
             $headers = $this->catalog->headers($export->type);
 
             if ($export->format === 'xlsx') {

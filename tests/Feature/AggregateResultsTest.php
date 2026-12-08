@@ -105,12 +105,20 @@ class AggregateResultsTest extends TestCase
         $delivery = app(ReportDelivery::class);
         foreach (['individual' => ['result_id' => $result->id], 'period' => ['period_id' => $scenario->period->id]] as $type => $parameters) {
             $summary = $catalog->summary($analyst, $type, $parameters);
+            $pdfRows = iterator_to_array($catalog->records($analyst, $type, $parameters, forPdf: true));
+            if ($type === 'individual') {
+                $this->assertContains('Indikator: Kerja Sama — Dukungan Tim', array_column($pdfRows, 3));
+                $this->assertContains('Indikator: Dukungan Tim', array_column(iterator_to_array($catalog->records($analyst, $type, $parameters)), 3));
+            }
             $rendered = view('documents.assessment-report', [
                 'settings' => ApplicationSetting::current(), 'title' => ReportCatalog::LABELS[$type], 'headers' => $catalog->headers($type),
-                'rows' => iterator_to_array($catalog->records($analyst, $type, $parameters)), 'summary' => $summary,
+                'rows' => $pdfRows, 'summary' => $summary,
             ])->render();
             $this->assertStringContainsString($summary['title'], $rendered);
             $this->assertStringContainsString('Rincian Hasil', $rendered);
+            if ($type === 'individual') {
+                $this->assertStringContainsString('class="score">75,00</td>', $rendered);
+            }
             $this->assertStringNotContainsString('Teks privat', $rendered);
             $export = $delivery->request($analyst, $type, 'pdf', $parameters);
             $delivery->generate($export->id);
