@@ -27,21 +27,25 @@
                     <p class="portal-notice">@svg('heroicon-o-clock', 'portal-icon') Pengisian periode saat ini belum tersedia.</p>
                 @endunless
                 @if($open && $next)
-                    <div class="portal-card" style="margin-bottom: 1rem">
+                    <div class="portal-card portal-next">
                         <strong>{{ $next->status === \App\Enums\AssignmentStatus::Draft ? 'Lanjutkan draf' : 'Penugasan berikutnya' }}</strong>
                         <p>{{ $next->participant->identity_snapshot['name'] }}</p>
                         <a class="button button-primary" href="{{ route('reviewer.assignment', $next) }}">{{ $next->status === \App\Enums\AssignmentStatus::Draft ? 'Lanjutkan Penilaian' : 'Mulai Penugasan Berikutnya' }} @svg('heroicon-o-arrow-right', 'portal-icon')</a>
                     </div>
                 @endif
-                <form method="get" action="{{ route('reviewer.home') }}" class="portal-card" style="margin-bottom:1rem;display:grid;gap:.75rem">
-                    <label for="assignment-search">Cari nama pegawai atau unit</label>
-                    <input id="assignment-search" type="search" name="q" maxlength="120" value="{{ $search }}" placeholder="Nama atau unit">
-                    <label for="assignment-status">Status penugasan</label>
-                    <select id="assignment-status" name="status">
-                        <option value="all" @selected($filterStatus === 'all')>Semua</option>
-                        <option value="incomplete" @selected($filterStatus === 'incomplete')>Belum Selesai</option>
-                        <option value="completed" @selected($filterStatus === 'completed')>Selesai</option>
-                    </select>
+                <form method="get" action="{{ route('reviewer.home') }}" class="portal-card assignment-filter">
+                    <div class="portal-field">
+                        <label for="assignment-search">Cari nama pegawai atau unit</label>
+                        <input id="assignment-search" type="search" name="q" maxlength="120" value="{{ $search }}" placeholder="Nama atau unit">
+                    </div>
+                    <div class="portal-field">
+                        <label for="assignment-status">Status penugasan</label>
+                        <select id="assignment-status" name="status">
+                            <option value="all" @selected($filterStatus === 'all')>Semua</option>
+                            <option value="incomplete" @selected($filterStatus === 'incomplete')>Belum Selesai</option>
+                            <option value="completed" @selected($filterStatus === 'completed')>Selesai</option>
+                        </select>
+                    </div>
                     <button class="button button-quiet" type="submit">Terapkan Filter</button>
                 </form>
                 <div class="portal-assignments">

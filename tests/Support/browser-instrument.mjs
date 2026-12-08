@@ -606,6 +606,16 @@ try {
         assert.equal(await password.inputValue(), '');
         await submitReviewerLogin(fixture.portalAccount.username, fixture.portalAccount.password);
         await reviewer.getByRole('link', { name: 'Mulai Penugasan Berikutnya', exact: true }).waitFor();
+        for (const width of [1440, 390]) {
+            await reviewer.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+            for (const selector of ['.portal-next', '.assignment-filter']) {
+                const card = reviewer.locator(selector);
+                assert.ok(await card.evaluate(element => parseFloat(getComputedStyle(element).paddingLeft) >= 12), 'Dashboard card content needs padding: ' + selector);
+            }
+            assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Reviewer dashboard overflow');
+            await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-dashboard-' + width + '.png'), animations: 'disabled' });
+        }
+        await reviewer.setViewportSize({ width: 1440, height: 1000 });
         await reviewer.locator('#assignment-search').fill('not-a-real-target');
         await reviewer.getByRole('button', { name: 'Terapkan Filter', exact: true }).click();
         await reviewer.getByText('Tidak ada penugasan yang sesuai dengan filter.', { exact: true }).waitFor();
