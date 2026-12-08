@@ -26,6 +26,77 @@ class AssignmentMapping
         return $this->prepare($period, $rows);
     }
 
+    /** Only the employee's own usable internal account may receive a self assignment. */
+    public function previewSelf(User $actor, int $periodId): array
+    {
+        Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
+        $period = AssessmentPeriod::findOrFail($periodId);
+        $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at, 'Periode belum siap atau sudah berakhir.');
+        $accounts = ReviewerAccount::where('assessment_period_id', $period->id)
+            ->whereHas('recipient', fn ($recipient) => $recipient->whereNotNull('employee_id'))
+            ->with('recipient:id,reviewer_account_id,employee_id')->get(['id', 'assessment_period_id', 'revoked_at', 'expires_at'])
+            ->each(fn (ReviewerAccount $account) => $account->setRelation('period', $period))
+            ->keyBy(fn (ReviewerAccount $account) => $account->recipient->employee_id);
+        $existing = AssessmentAssignment::where('assessment_period_id', $period->id)
+            ->get(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id', 'status'])
+            ->keyBy(fn (AssessmentAssignment $assignment): string => $assignment->reviewer_account_id.':'.$assignment->period_employee_id);
+        $rules = $period->instrumentRules()->get()->keyBy(fn ($rule): string => $rule->position_id.':'.$rule->reviewer_category_id);
+        $rows = [];
+        $missing = $inactive = $already = $remaining = $notConfigured = 0;
+        foreach ($period->participants()->lazyById(250) as $participant) {
+            $categories = $participant->scoringConfiguration($period)['categories'];
+            $selfId = null;
+            foreach ($categories as $id => $category) {
+                if ($category['is_self'] && ($category['instrument_version_id'] ?? ($participant->frozen_configuration === null
+                    ? $rules->get($participant->position_id.':'.$id)?->instrument_version_id : null)) !== null) {
+                    $selfId = $id;
+                    break;
+                }
+            }
+            if ($selfId === null) {
+                $notConfigured++;
+
+                continue;
+            }
+            $account = $accounts->get($participant->employee_id);
+            if ($account === null) {
+                $missing++;
+
+                continue;
+            }
+            $previous = $existing->get($account->id.':'.$participant->id);
+            if ($previous !== null) {
+                $this->require((int) $previous->reviewer_category_id === (int) $selfId, 'Penugasan diri menggunakan kategori yang berbeda. Periksa Kelola Penugasan.');
+            }
+            if ($previous?->status === AssignmentStatus::Completed) {
+                $already++;
+
+                continue;
+            }
+            if (! $account->usable()) {
+                $inactive++;
+
+                continue;
+            }
+            if ($previous !== null) {
+                $already++;
+
+                continue;
+            }
+            if (count($rows) >= 1000) {
+                $remaining++;
+
+                continue;
+            }
+            $rows[] = ['reviewer_account_id' => $account->id, 'period_employee_id' => $participant->id, 'reviewer_category_id' => (int) $selfId];
+        }
+
+        return [
+            'preview' => $rows === [] ? [] : $this->prepare($period, $rows),
+            'missing' => $missing, 'inactive' => $inactive, 'already' => $already, 'remaining' => $remaining, 'not_configured' => $notConfigured,
+        ];
+    }
+
     public function confirm(User $actor, int $periodId, array $rows): int
     {
         Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);

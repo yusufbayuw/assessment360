@@ -21,21 +21,23 @@
     if ($period && $canReadiness) {
         $readiness = app(\App\Services\Assessment\AssignmentReadiness::class);
         $summary = $readiness->summary($readiness->rows($actor, $period));
-        $stats['Pegawai kurang penilai'] = $summary['people'];
-        $stats['Kelompok menunggu'] = $summary['waiting'];
-        $stats['Minimum pengiriman tercapai'] = $summary['complete'];
-        $add('Periksa kekurangan penilai', 'Lihat peserta dan kategori yang masih membutuhkan penugasan aktif.', \App\Filament\Pages\AssessmentReadiness::getUrl($periodArgs + ['status' => 'shortfall']), 'heroicon-o-clipboard-document-check', $summary['people']);
+        $stats[$activePeriod ? 'Pegawai kurang penilai' : 'Pegawai belum memenuhi minimum pengiriman'] = $summary['people'];
+        $add($activePeriod ? 'Periksa kekurangan penilai' : 'Periksa kecukupan pengiriman', $activePeriod ? 'Lihat peserta dan kategori yang masih membutuhkan penugasan aktif.' : 'Lihat peserta yang belum mencapai minimum pengiriman; skor valid diperiksa terpisah.', \App\Filament\Pages\AssessmentReadiness::getUrl($periodArgs + ['status' => $activePeriod ? 'shortfall' : 'closed_shortfall']), 'heroicon-o-clipboard-document-check', $summary['people']);
     }
     if ($period && $canMonitor) {
         $progress = app(\App\Services\Assessment\CompletionMonitoring::class)->summary($actor, $period);
         $stats['Penugasan selesai'] = $progress['complete'].' / '.$progress['assignments'];
+        if ($activePeriod) {
+            $minutes = $progress['remaining_minutes'];
+            $stats['Sisa waktu'] = $minutes >= 1440 ? intdiv($minutes, 1440).' hari' : ($minutes >= 60 ? intdiv($minutes, 60).' jam' : $minutes.' menit');
+        }
         $add('Tindak lanjuti pengisian', 'Buka penugasan yang belum selesai.', \App\Filament\Pages\CompletionProgress::getUrl($periodArgs + ['progress' => 'incomplete']), 'heroicon-o-chart-bar', $progress['incomplete']);
     }
     if ($activePeriod && \App\Filament\Pages\BulkIssueReviewers::canAccess()) {
         $add('Terbitkan akun internal massal', 'Pilih peserta, unit, jabatan atau pegawai tertentu.', \App\Filament\Pages\BulkIssueReviewers::getUrl($periodArgs), 'heroicon-o-user-plus');
     }
     if (\App\Filament\Resources\ReviewerAccountResource::canAccess()) {
-        $add('Kelola akun dan kredensial', 'Perpanjang akses, reset atau unduh kredensial.', \App\Filament\Resources\ReviewerAccountResource::getUrl(), 'heroicon-o-key');
+        $add('Kelola akun dan kredensial', 'Perpanjang akses, reset atau unduh kredensial.', \App\Filament\Resources\ReviewerAccountResource::getUrl(parameters: $period ? ['filters' => ['assessment_period_id' => ['value' => $period->id]]] : []), 'heroicon-o-key');
     }
     if ($activePeriod && \App\Filament\Pages\MapReviewers::canAccess()) {
         $add('Mapping penilai', 'Susun pasangan atau koreksi penugasan.', \App\Filament\Pages\MapReviewers::getUrl($periodArgs), 'heroicon-o-user-group');
@@ -47,10 +49,10 @@
     if ($canResults) {
         $reportPeriod = in_array($period?->status?->value, ['published','archived'], true) ? $period : $published;
         if ($reportPeriod) {
-            $stats['Hasil terpublikasi'] = \App\Models\AggregateResult::published()->where('assessment_period_id', $reportPeriod->id)->count();
+            $stats[$reportPeriod->is($period) ? 'Hasil terpublikasi' : 'Hasil publikasi terakhir'] = \App\Models\AggregateResult::published()->where('assessment_period_id', $reportPeriod->id)->count();
             $add('Analitik unit', 'Hasil publikasi: '.$reportPeriod->name.'.', \App\Filament\Pages\UnitAnalytics::getUrl(['period' => $reportPeriod->id]), 'heroicon-o-chart-pie');
         }
-        $add('Laporan penilaian', 'Buka hasil individu yang telah dipublikasikan.', \App\Filament\Resources\AggregateResultResource::getUrl(), 'heroicon-o-document-chart-bar');
+        $add('Laporan penilaian', 'Buka hasil individu yang telah dipublikasikan.', \App\Filament\Resources\AggregateResultResource::getUrl(parameters: $reportPeriod ? ['filters' => ['assessment_period_id' => ['value' => $reportPeriod->id]]] : []), 'heroicon-o-document-chart-bar');
     }
     if (\App\Filament\Resources\DevelopmentPlanResource::canAccess()) {
         $add('Tindak lanjut pengembangan', 'Kelola rencana dan aktivitas pengembangan.', \App\Filament\Resources\DevelopmentPlanResource::getUrl(), 'heroicon-o-academic-cap');
@@ -108,18 +110,13 @@
         <p class="assessment-dashboard-intro">Pekerjaan dan akses cepat sesuai kewenangan Anda.</p>
         <div class="assessment-dashboard-shortcuts">
             @foreach($tasks as $task)
-                <x-filament::section compact :heading="$task['title']" :description="$task['detail']" :icon="$task['icon']">
-                    @if($task['count'] !== null)
-                        <p class="text-xl font-semibold mb-2">{{ number_format($task['count'], 0, ',', '.') }}</p>
-                    @endif
-                    <x-filament::button tag="a" :href="$task['url']" color="gray" icon="heroicon-o-arrow-up-right">Buka</x-filament::button>
-                </x-filament::section>
+                <div class="assessment-workspace-action">
+                    <x-filament::button tag="a" :href="$task['url']" :color="($task['count'] ?? 0) > 0 ? 'primary' : 'gray'" :icon="$task['icon']">{{ $task['title'] }}</x-filament::button>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $task['detail'] }} @if(($task['count'] ?? 0) > 0)<strong>{{ number_format($task['count'], 0, ',', '.') }} perlu ditinjau.</strong>@endif</p>
+                </div>
             @endforeach
         </div>
     @else
         <p>Belum ada pekerjaan untuk modul yang diaktifkan.</p>
     @endif
 </x-filament::section>
-@if($period && $canMonitor)
-    @livewire(\App\Filament\Widgets\MonitoringOverview::class, ['periodId' => $period->id], key('workspace-monitoring-'.$period->id))
-@endif

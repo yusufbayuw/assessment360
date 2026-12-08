@@ -40,6 +40,23 @@ class ReportDelivery
         return $export;
     }
 
+    public function repeat(User $actor, ReportExport $previous): ReportExport
+    {
+        return DB::transaction(function () use ($actor, $previous): ReportExport {
+            $previous = ReportExport::lockForUpdate()->findOrFail($previous->id);
+            Gate::forUser($actor)->authorize('view', $previous);
+            if (! in_array($previous->status, ['failed', 'expired'], true) && $previous->expires_at > now()) {
+                throw ValidationException::withMessages(['export' => 'Dokumen belum gagal atau kedaluwarsa.']);
+            }
+            // New UUID prevents stale workers from overwriting the new export.
+            $format = $previous->failure_code === 'pdf_size' ? 'xlsx' : $previous->format;
+            $next = $this->request($actor, $previous->type, $format, $previous->parameters);
+            AuditEntry::record('export.repeated', $next, $actor, ['source_export_id' => $previous->id]);
+
+            return $next;
+        }, 3);
+    }
+
     public function generate(string $id): void
     {
         $export = ReportExport::with('requester')->find($id);

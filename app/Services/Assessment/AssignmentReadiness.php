@@ -14,6 +14,7 @@ final class AssignmentReadiness
 {
     public const array STATUSES = [
         'shortfall' => 'Kurang penugasan aktif',
+        'closed_shortfall' => 'Minimum pengiriman belum tercapai',
         'waiting' => 'Menunggu penyelesaian',
         'complete' => 'Minimum pengiriman tercapai',
     ];
@@ -55,7 +56,7 @@ final class AssignmentReadiness
                     'submitted' => $submitted, 'reachable' => $reachable,
                     'unavailable' => max(0, $assigned - $submitted - $reachable),
                     'gap' => max(0, $minimum - $submitted - $reachable),
-                    'status' => $submitted >= $minimum ? 'complete' : ($submitted + $reachable < $minimum ? 'shortfall' : 'waiting'),
+                    'status' => $submitted >= $minimum ? 'complete' : (! $active ? 'closed_shortfall' : ($submitted + $reachable < $minimum ? 'shortfall' : 'waiting')),
                 ]);
             }
         }
@@ -65,7 +66,7 @@ final class AssignmentReadiness
 
     public function summary(Collection $rows): array
     {
-        $shortfall = $rows->where('status', 'shortfall');
+        $shortfall = $rows->whereIn('status', ['shortfall', 'closed_shortfall']);
 
         return [
             'cohorts' => $rows->count(),

@@ -121,6 +121,15 @@ class ReportFiles extends Page implements HasTable
                 SelectFilter::make('type')->label('Jenis Dokumen')->options(fn (): array => static::types()),
                 SelectFilter::make('format')->label('Format')->options(['xlsx' => 'Excel', 'pdf' => 'PDF']),
             ])->recordActions([
+                Action::make('repeat')->label(fn (ReportExport $record): string => $record->failure_code === 'pdf_size' ? 'Buat Excel' : 'Buat Ulang')
+                    ->icon('heroicon-o-arrow-path')->visible(fn (ReportExport $record): bool => in_array($record->status, ['failed', 'expired'], true) || $record->expires_at <= now())
+                    ->authorize(fn (ReportExport $record): bool => Gate::allows('view', $record))
+                    ->requiresConfirmation()->modalDescription('Buat dokumen baru dengan pilihan yang sama. PDF terlalu besar akan dibuat sebagai Excel. Dokumen lama tidak diubah.')
+                    ->action(function (ReportExport $record, ReportDelivery $delivery): void {
+                        $delivery->repeat(Auth::guard('web')->user(), $record);
+                        $this->resetTable();
+                        Notification::make()->success()->title('Dokumen baru masuk antrean')->send();
+                    }),
                 Action::make('download')->label('Unduh')->visible(fn (ReportExport $record): bool => $record->ready())
                     ->authorize(fn (ReportExport $record): bool => Gate::allows('view', $record))
                     ->url(fn (ReportExport $record): string => route('admin.report-download', $record)),

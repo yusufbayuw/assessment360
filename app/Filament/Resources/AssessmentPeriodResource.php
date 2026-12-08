@@ -26,6 +26,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -140,6 +141,24 @@ class AssessmentPeriodResource extends Resource
             ActionGroup::make([
                 EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray()])
                     ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
+                Action::make('duplicate')->label('Duplikasi Periode')->icon('heroicon-o-document-duplicate')
+                    ->authorize(fn (): bool => Gate::allows('create', AssessmentPeriod::class))
+                    ->modalDescription('Salin cakupan aktif, referensi templat pembobotan, aturan instrumen, dan konfigurasi peserta yang masih sesuai. Tinjau kembali konfigurasi sebelum menjadwalkan. Akun, penugasan, hasil, dan jadwal publikasi lama tidak disalin.')
+                    ->fillForm(fn (AssessmentPeriod $record): array => ['name' => mb_substr($record->name, 0, 235).' (Salinan)'])
+                    ->schema([
+                        TextInput::make('name')->label('Nama Periode Baru')->required()->maxLength(255)->unique('assessment_periods', 'name'),
+                        DateTimePicker::make('starts_at')->label('Mulai')->timezone($timezone)->seconds(false)->required(),
+                        DateTimePicker::make('ends_at')->label('Tenggat')->timezone($timezone)->seconds(false)->after('starts_at')->required(),
+                    ])->action(function (AssessmentPeriod $record, array $data, Action $action): void {
+                        $result = app(PeriodLifecycle::class)->duplicate(Auth::guard('web')->user(), $record->id, $data);
+                        $skipped = $result['skipped_units'] + $result['skipped_employees'] + $result['skipped_rules'] + $result['skipped_plans'];
+                        $notice = Notification::make()->title('Periode baru dibuat sebagai draf')
+                            ->body($skipped > 0
+                                ? "Dilewati: {$result['skipped_units']} unit, {$result['skipped_employees']} pegawai, {$result['skipped_rules']} aturan, {$result['skipped_plans']} konfigurasi. Tinjau kembali sebelum menjadwalkan."
+                                : 'Konfigurasi disalin. Tinjau peserta dan templat sebelum menjadwalkan.');
+                        ($skipped > 0 ? $notice->warning()->persistent() : $notice->success())->send();
+                        $action->getLivewire()->redirect(self::getUrl('participants', ['period' => $result['period']->id]));
+                    }),
                 Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
                     ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan.')
                     ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)

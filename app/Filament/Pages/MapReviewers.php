@@ -46,6 +46,9 @@ class MapReviewers extends Page implements HasTable
     #[Locked]
     public array $preview = [];
 
+    #[Locked]
+    public ?array $selfSummary = null;
+
     public static function canAccess(): bool
     {
         return Gate::allows('create', AssessmentAssignment::class);
@@ -92,13 +95,14 @@ class MapReviewers extends Page implements HasTable
                 'employee' => 'Satu pegawai ke beberapa penilai',
                 'unit' => 'Penilai ke seluruh peserta dalam satu unit',
                 'hierarchy' => 'Pilih berdasarkan hierarki',
+                'self' => 'Penilaian diri otomatis',
             ]),
-            Select::make('category_id')->label('Kategori Penilai')->required()->searchable()->live()
+            Select::make('category_id')->label('Kategori Penilai')->visible(fn (Get $get): bool => $get('mode') !== 'self')->required()->searchable()->live()
                 ->options(fn (Get $get): array => collect(AssessmentPeriod::find($get('period_id'))?->frozenCategories() ?? [])
                     ->map(fn (array $category): string => $category['name'])->all()),
             Select::make('reviewer_id')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') === 'reviewer')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
-            Select::make('reviewer_ids')->label('Akun Penilai')->visible(fn (Get $get): bool => $get('mode') !== 'reviewer')
+            Select::make('reviewer_ids')->label('Akun Penilai')->visible(fn (Get $get): bool => in_array($get('mode'), ['employee', 'unit', 'hierarchy'], true))
                 ->required()->multiple()->maxItems(100)->searchable()->live()->options(fn (Get $get): array => $this->reviewers($get('period_id'))),
             Select::make('participant_id')->label('Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'employee')
                 ->required()->searchable()->live()->options(fn (Get $get): array => $this->participants($get('period_id'))),
@@ -124,6 +128,15 @@ class MapReviewers extends Page implements HasTable
         $this->clearPreview();
         $data = $this->form->getState();
         $periodId = (int) $data['period_id'];
+        if ($data['mode'] === 'self') {
+            $result = $mapping->previewSelf(Auth::guard('web')->user(), $periodId);
+            $this->preview = $result['preview'];
+            $this->selfSummary = array_diff_key($result, ['preview' => true]);
+            $this->previewPeriod = $periodId;
+            $this->resetTable();
+
+            return;
+        }
         $reviewerIds = $data['mode'] === 'reviewer' ? [$data['reviewer_id']] : $data['reviewer_ids'];
         $reviewers = ReviewerAccount::where('assessment_period_id', $periodId)->whereKey($reviewerIds)->with('recipient')->get();
         abort_unless($reviewers->count() === count($reviewerIds), 422);
@@ -213,12 +226,20 @@ class MapReviewers extends Page implements HasTable
     {
         $this->preview = [];
         $this->previewPeriod = null;
+        $this->selfSummary = null;
         $this->flushCachedTableRecords();
     }
 
     private function reviewers(int|string|null $periodId): array
     {
-        return ReviewerAccount::where('assessment_period_id', $periodId)->whereNull('revoked_at')->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->orderBy('username')->pluck('username', 'id')->all();
+        return ReviewerAccount::where('assessment_period_id', $periodId)->whereNull('revoked_at')
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->with('recipient.employee:id,full_name,employee_number')->orderBy('username')->get()
+            ->mapWithKeys(function (ReviewerAccount $account): array {
+                $employee = $account->recipient?->employee;
+
+                return [$account->id => $employee ? $employee->full_name.' · '.$employee->employee_number.' · '.$account->username : $account->username];
+            })->all();
     }
 
     private function participants(int|string|null $periodId): array

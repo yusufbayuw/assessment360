@@ -41,14 +41,21 @@ class AssessmentReadiness extends Page implements HasTable
         abort_unless(static::canAccess(), 403);
         $periods = $this->periods();
         $id = request()->integer('period');
-        $status = request()->query('status', 'shortfall');
-        $this->form->fill(['period_id' => isset($periods[$id]) ? $id : array_key_first($periods), 'status' => is_string($status) && isset(AssignmentReadiness::STATUSES[$status]) ? $status : 'shortfall']);
+        $selected = isset($periods[$id]) ? $id : array_key_first($periods);
+        $period = $selected ? AssessmentPeriod::find($selected) : null;
+        $default = $period && in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $period->ends_at > now()
+            ? 'shortfall' : 'closed_shortfall';
+        $status = request()->query('status', $default);
+        $this->form->fill(['period_id' => $selected, 'status' => is_string($status) && isset(AssignmentReadiness::STATUSES[$status]) ? $status : $default]);
     }
 
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            Select::make('period_id')->label('Periode')->options(fn (): array => $this->periods())->searchable()->live()->required()->afterStateUpdated(fn () => $this->refreshRows()),
+            Select::make('period_id')->label('Periode')->options(fn (): array => $this->periods())->searchable()->live()->required()->afterStateUpdated(function (): void {
+                $this->data['status'] = null;
+                $this->refreshRows();
+            }),
             Select::make('status')->label('Kondisi')->options(AssignmentReadiness::STATUSES)->placeholder('Semua kondisi')->live()->afterStateUpdated(fn () => $this->refreshRows()),
         ]);
     }
@@ -83,14 +90,17 @@ class AssessmentReadiness extends Page implements HasTable
                 TextColumn::make('gap')->label('Kekurangan')->sortable()->color(fn (int $state): string => $state > 0 ? 'danger' : 'success'),
                 TextColumn::make('status')->label('Kondisi')->badge()->formatStateUsing(fn (string $state): string => AssignmentReadiness::STATUSES[$state])
                     ->color(fn (string $state): string => match ($state) {
-                        'shortfall' => 'danger', 'waiting' => 'warning', default => 'success'
+                        'shortfall', 'closed_shortfall' => 'danger', 'waiting' => 'warning', default => 'success'
                     }),
             ])->searchable()->paginated([10, 25, 50, 100])->defaultPaginationPageOption(25)->emptyStateHeading('Tidak ada kelompok pada pilihan ini');
     }
 
     protected function getViewData(): array
     {
-        return ['summary' => app(AssignmentReadiness::class)->summary($this->rows())];
+        $period = $this->selectedPeriod();
+        $active = $period && in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $period->ends_at > now();
+
+        return ['summary' => app(AssignmentReadiness::class)->summary($this->rows()), 'active' => $active];
     }
 
     private function refreshRows(): void
