@@ -134,6 +134,7 @@ app(AssignmentMapping::class)->confirm($actor, $portalPeriod->id, [[
 echo json_encode([
     'empty' => $empty->id,
     'large' => $large->id,
+    'portalPeriod' => $portalPeriod->id,
     'portalAccount' => ['username' => $issued['account']->username, 'password' => $issued['password']],
     'policyParticipantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $policyPeriod->id], panel: 'admin'),
     'participantUrl' => AssessmentPeriodResource::getUrl('participants', ['period' => $scenario->period->id], panel: 'admin'),

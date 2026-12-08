@@ -51,6 +51,8 @@ class CompletionProgress extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('readiness')->label('Kesiapan Penugasan')->icon('heroicon-o-clipboard-document-check')
+                ->url(fn (): string => AssessmentReadiness::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('processResults')->label('Pengolahan Hasil')->color('gray')->icon('heroicon-o-arrow-right')
                 ->visible(fn (): bool => ProcessResults::canAccess() && in_array($this->selectedPeriod()?->status, [PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published], true))
                 ->url(fn (): string => ProcessResults::getUrl()),

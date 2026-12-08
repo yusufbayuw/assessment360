@@ -12,4 +12,19 @@ Kelola Penugasan is available even when monitoring is disabled. Replace or cance
 
 Kembalikan ke Draf permits a scheduled/open period before any existing draft, completed response or aggregate result. The explicit confirmation removes untouched pending mappings and frozen participant snapshots, keeps reviewer accounts, encrypted credential copies (subject to retention), mutable participant plans and frozen instrument versions. Reconfigure, reschedule, and remap. Draft periods reject reviewer sessions and submissions.
 
-Internal recipient search only; external recipient names remain encrypted. Stage C (bulk internal issuance/automatic mapping) and D (preflight adequacy and service health) are separate follow-ups. This change introduces no new database migration.
+Internal recipient search only; external recipient names remain encrypted. These changes introduce no new database migration.
+
+
+## C - Internal bulk issuance (first slice)
+
+From Penerbitan Akun & Surat or the role workspace, choose Penerbitan Akun Internal Massal. Select active recipients from frozen participants, a unit, a position or selected employees. Preview up to 100 new recipients, excluding all existing internal accounts in that period (including revoked or expired accounts). Confirm and download confidential PDF/XLSX. Each transaction revalidates the period, recipient activity, uniqueness and request ID; stale selections fail without rotating existing accounts. Preview again for the next batch. Issuance creates accounts only; existing mapping tools remain available.
+
+## D - Assignment readiness (first slice)
+
+Kesiapan Penugasan compares each positive-weight frozen category's minimum with completed submissions plus unfinished assignments whose accounts are currently usable in a scheduled/open period. An expired/revoked account cannot add to potential completion; a submitted assignment still counts. Distinguish missing active assignments, sufficient assignments awaiting submission, and minimum submitted. These are planning counts, not a guarantee of valid scored responses or a publication gate. SDM and Super Admin can open a preselected mapping action. Monitors can read the counts but cannot map or see credential identities. No response bodies are queried.
+
+## E - Role workspace and reviewer portal (first slice)
+
+The dashboard selects an active operational period by default, or a published period for result-only analysts. Change the workspace period to scope readiness, monitoring and linked actions. All actions respect existing permissions and module gates; analyst statistics use only published results. The selection is local to the workspace and linked pages, not a global session preference. The reviewer portal supports search/status filters, draft-first next assignment, continued progress totals after filtering, next-assignment navigation after submission, and the actual earlier of account expiry and period deadline across dashboard/form/review.
+
+Remaining work: additional automated mapping rules, period duplication, ZIP distribution, reminders, system/queue health, publication preflight based on scored results, global period preferences, and advanced analytics. No new migration.

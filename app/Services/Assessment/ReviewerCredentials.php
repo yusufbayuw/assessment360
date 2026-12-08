@@ -82,6 +82,50 @@ class ReviewerCredentials
         }, 3);
     }
 
+    /** Issue distinct internal recipients atomically; existing accounts are never rotated. */
+    public function issueInternalMany(User $actor, int $periodId, array $employeeIds, ?string $expiresAt, string $requestId): array
+    {
+        Gate::forUser($actor)->authorize('create', ReviewerAccount::class);
+        $data = Validator::make(['employee_ids' => $employeeIds, 'expires_at' => $expiresAt, 'request_id' => $requestId], [
+            'employee_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'employee_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'expires_at' => ['nullable', 'date_format:Y-m-d H:i:s'],
+            'request_id' => ['required', 'uuid'],
+        ])->validate();
+
+        return DB::transaction(function () use ($actor, $periodId, $data): array {
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
+            Gate::forUser($actor)->authorize('create', ReviewerAccount::class);
+            $this->ensureIssuable($period);
+            if (isset($data['expires_at'])) {
+                $expiration = CarbonImmutable::parse($data['expires_at'], 'UTC');
+                $this->require($expiration > now() && $expiration > $period->starts_at && $expiration <= $period->ends_at, 'Batas akses harus setelah periode dimulai dan paling lambat pada tenggat periode.');
+            }
+            $employees = Employee::whereKey($data['employee_ids'])->where('active', true)->orderBy('id')->lockForUpdate()->get(['id']);
+            $this->require($employees->count() === count($data['employee_ids']), 'Pilihan pegawai berubah atau tidak aktif. Buat pratinjau ulang.');
+            $this->require(! DB::table('reviewer_recipients')->where('assessment_period_id', $period->id)->whereIn('employee_id', $employees->modelKeys())->exists(),
+                'Sebagian pegawai sudah memiliki akun. Buat pratinjau ulang; akun lama tidak diubah.');
+            $reserved = DB::table('reviewer_issuances')->insertOrIgnore([
+                'id' => $data['request_id'], 'assessment_period_id' => $period->id, 'issued_by' => $actor->id, 'created_at' => now(),
+            ]);
+            $this->require($reserved === 1, 'Permintaan telah diproses. Jangan kirim ulang formulir ini.');
+            $prefix = ApplicationSetting::current()->reviewer_username_prefix;
+            $entries = [];
+            foreach ($employees as $employee) {
+                $password = $this->password();
+                $account = $this->createAccount($period, $password, $data['expires_at'] ?? null, $prefix);
+                $account->recipient()->create([
+                    'assessment_period_id' => $period->id, 'type' => RecipientType::Internal, 'employee_id' => $employee->id,
+                ]);
+                app(ReviewerLetterSecrets::class)->store($account, $password);
+                AuditEntry::record('reviewer.issued', $account, $actor, ['period_id' => $period->id, 'source' => 'internal_bulk']);
+                $entries[] = ['account' => $account, 'password' => $password];
+            }
+
+            return $entries;
+        }, 3);
+    }
+
     public function reset(User $actor, ReviewerAccount $account): array
     {
         return DB::transaction(function () use ($actor, $account): array {

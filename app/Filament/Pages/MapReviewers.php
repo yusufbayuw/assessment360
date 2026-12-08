@@ -58,12 +58,21 @@ class MapReviewers extends Page implements HasTable
             ->where('ends_at', '>', now())->find(request()->integer('period'));
         $reviewer = $period === null ? null : ReviewerAccount::where('assessment_period_id', $period->id)
             ->whereNull('revoked_at')->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->find(request()->integer('reviewer'));
-        $this->form->fill(['mode' => 'reviewer', 'period_id' => $period?->id, 'reviewer_id' => $reviewer?->id]);
+        $participant = $period?->participants()->find(request()->integer('participant'));
+        $category = request()->integer('category');
+        $validCategory = $participant !== null && isset($participant->scoringConfiguration($period)['categories'][$category]);
+        $this->form->fill([
+            'mode' => $validCategory ? 'employee' : 'reviewer', 'period_id' => $period?->id, 'reviewer_id' => $reviewer?->id,
+            'participant_id' => $validCategory ? $participant->id : null, 'category_id' => $validCategory ? $category : null,
+        ]);
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('readiness')->label('Periksa Kesiapan')->icon('heroicon-o-clipboard-document-check')->color('gray')
+                ->visible(fn (): bool => AssessmentReadiness::canAccess())
+                ->url(fn (): string => AssessmentReadiness::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('manageAssignments')->label('Kelola Penugasan')->icon('heroicon-o-clipboard-document-list')
                 ->url(fn (): string => ManageAssignments::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('importMapping')->label('Impor Mapping Excel')->color('gray')->icon('heroicon-o-arrow-up-tray')

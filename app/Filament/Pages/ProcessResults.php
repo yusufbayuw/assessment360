@@ -54,6 +54,9 @@ class ProcessResults extends Page implements HasTable
         ])->filters([
             SelectFilter::make('status')->label('Status')->options(collect([PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published])->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
         ])->recordActions([
+            Action::make('readiness')->label('Periksa Kecukupan')->color('gray')
+                ->visible(fn (): bool => AssessmentReadiness::canAccess())
+                ->url(fn (AssessmentPeriod $record): string => AssessmentReadiness::getUrl(['period' => $record->id])),
             Action::make('process')->label('Proses Hasil')->requiresConfirmation()
                 ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Closed)
                 ->authorize(fn (AssessmentPeriod $record): bool => Gate::allows('publish', [AggregateResult::class, $record]))

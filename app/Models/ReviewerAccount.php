@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -40,9 +41,13 @@ class ReviewerAccount extends Authenticatable
         return $this->hasMany(AssessmentAssignment::class);
     }
 
+    public function effectiveDeadline(): CarbonImmutable
+    {
+        return $this->expires_at?->min($this->period->ends_at) ?? $this->period->ends_at;
+    }
+
     public function usable(): bool
     {
-        return $this->revoked_at === null && now() < $this->period->ends_at
-            && ($this->expires_at === null || now() < $this->expires_at);
+        return $this->revoked_at === null && now() < $this->effectiveDeadline();
     }
 }
