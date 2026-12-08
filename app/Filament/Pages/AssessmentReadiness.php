@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\PeriodStatus;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\AssignmentReadiness;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
@@ -128,6 +129,6 @@ class AssessmentReadiness extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->latest('starts_at')->pluck('name', 'id')->all();
+        return WorkspacePeriod::operational()->pluck('name', 'id')->all();
     }
 }

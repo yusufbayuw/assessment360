@@ -166,6 +166,9 @@
                 </div>
                 <div><x-filament::button type="submit" icon="heroicon-o-document-arrow-down" x-text="confirmed ? 'Konfirmasi dan Unduh Surat Rahasia' : 'Terbitkan dan Unduh Surat Rahasia'">Terbitkan dan Unduh Surat Rahasia</x-filament::button></div>
             </form>
+        @elseif($periods->isNotEmpty())
+            <x-filament::callout color="warning" heading="Periode pilihan tidak tersedia" description="Pilih periode yang masih terbuka atau terjadwal sebelum menerbitkan akun."/>
+            <x-filament::button tag="a" :href="\App\Filament\Pages\IssueReviewerAccounts::getUrl()">Pilih Periode yang Berlaku</x-filament::button>
         @else
             <p>Jadwalkan periode sebelum menerbitkan akun penilai.</p>
         @endif

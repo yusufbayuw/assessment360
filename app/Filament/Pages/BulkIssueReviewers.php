@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\OrganizationalUnit;
 use App\Models\Position;
 use App\Models\ReviewerAccount;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
@@ -114,6 +115,6 @@ class BulkIssueReviewers extends Page
     {
         Gate::authorize('create', ReviewerAccount::class);
 
-        return AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])->where('ends_at', '>', now())->latest('starts_at')->pluck('name', 'id')->all();
+        return WorkspacePeriod::issuable()->pluck('name', 'id')->all();
     }
 }

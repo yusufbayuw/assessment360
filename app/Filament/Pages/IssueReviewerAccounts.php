@@ -2,16 +2,15 @@
 
 namespace App\Filament\Pages;
 
-use App\Enums\PeriodStatus;
 use App\Enums\RecipientType;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
-use App\Models\AssessmentPeriod;
 use App\Models\DocumentTemplate;
 use App\Models\Employee;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerLetterSecrets;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -48,8 +47,7 @@ class IssueReviewerAccounts extends Page
         if ($account !== null) {
             Gate::authorize('update', $account);
         }
-        $periods = AssessmentPeriod::query()->whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
-            ->where('ends_at', '>', now())->latest('starts_at')->get();
+        $periods = WorkspacePeriod::issuable()->get();
         $period = $periods->firstWhere('id', request()->integer('period', (int) $periods->first()?->id));
 
         return [

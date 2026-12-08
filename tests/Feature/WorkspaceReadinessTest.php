@@ -5,9 +5,13 @@ namespace Tests\Feature;
 use App\Enums\AdminRole;
 use App\Filament\Pages\AssessmentReadiness;
 use App\Filament\Pages\BulkIssueReviewers;
+use App\Filament\Pages\CompletionProgress;
+use App\Filament\Pages\IssueReviewerAccounts;
+use App\Filament\Pages\ManageAssignments;
 use App\Filament\Pages\MapReviewers;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
+use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\ReviewerAccount;
 use App\Models\User;
@@ -144,6 +148,45 @@ class WorkspaceReadinessTest extends TestCase
         $this->get(route('reviewer.assignment', $first))->assertOk()->assertSee('Lanjut ke Penugasan Berikutnya')->assertSee(route('reviewer.assignment', $next));
         $this->get(route('reviewer.home', ['status' => 'completed']))->assertOk()->assertSee('1 dari 2 penugasan')->assertSee('1</strong> dari 2 selesai', false);
         $this->assertSame(2, AssessmentAssignment::count());
+    }
+
+    public function test_active_period_defaults_and_period_switch_clear_stale_mapping_choices(): void
+    {
+        $s = new AssessmentScenario;
+        $this->open($s);
+        $future = AssessmentPeriod::create([
+            'name' => 'Periode berikutnya', 'year' => now()->year,
+            'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(3),
+            'scope_employee_ids' => [$s->employee->id], 'scoring_policy_id' => $s->period->scoring_policy_id,
+        ]);
+        $future->instrumentRules()->createMany($s->period->instrumentRules()->get()->map(fn ($rule) => $rule->only(['position_id', 'reviewer_category_id', 'instrument_version_id']))->all());
+        app(PeriodLifecycle::class)->schedule($s->hr, $future->id);
+        $account = app(ReviewerCredentials::class)->issue($s->hr, $s->period->id, ['type' => 'external_unidentified', 'quantity' => 1], (string) Str::uuid())[0]['account'];
+        $participant = $s->period->participants()->firstOrFail();
+
+        $this->actingAs($s->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        foreach ([AssessmentReadiness::class, BulkIssueReviewers::class, CompletionProgress::class, ManageAssignments::class] as $page) {
+            Livewire::withQueryParams([])->test($page)->assertSet('data.period_id', $s->period->id);
+            Livewire::withQueryParams(['period' => $future->id])->test($page)->assertSet('data.period_id', $future->id);
+        }
+        $this->get(IssueReviewerAccounts::getUrl(panel: 'admin'))->assertOk()
+            ->assertSee('name="period_id" value="'.$s->period->id.'"', false);
+        $this->get(IssueReviewerAccounts::getUrl(['period' => 999999], panel: 'admin'))->assertOk()->assertSee('Pilih Periode yang Berlaku')
+            ->assertDontSee('name="period_id"', false);
+        $mapping = Livewire::withQueryParams([])->test(MapReviewers::class)->assertSet('data.period_id', $s->period->id)
+            ->fillForm(['category_id' => $s->category->id, 'reviewer_id' => $account->id, 'participant_ids' => [$participant->id]])
+            ->call('previewMapping')->assertHasNoErrors()->assertSet('previewPeriod', $s->period->id);
+        $mapping->set('data.period_id', $future->id)
+            ->assertSet('data.category_id', null)->assertSet('data.reviewer_id', null)
+            ->assertSet('data.participant_ids', [])->assertSet('preview', [])->assertSet('previewPeriod', null);
+        $this->assertDatabaseCount('assessment_assignments', 0);
+        Livewire::withQueryParams(['period' => 999999])->test(MapReviewers::class)->assertSet('data.period_id', null);
+        $monitor = User::factory()->create(['role' => AdminRole::Monitor, 'active' => true]);
+        $this->actingAs($monitor, 'web');
+        Livewire::withQueryParams([])->test(CompletionProgress::class)->assertSet('data.period_id', $s->period->id)
+            ->filterTable('unit', $participant->organizational_unit_id)
+            ->set('data.period_id', $future->id)->assertSet('tableFilters.unit.value', null);
     }
 
     private function open(AssessmentScenario $s): void

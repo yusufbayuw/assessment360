@@ -8,6 +8,7 @@ use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Services\Assessment\CompletionMonitoring;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
@@ -144,7 +145,7 @@ class CompletionProgress extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->latest('starts_at')->pluck('name', 'id')->all();
+        return WorkspacePeriod::operational()->pluck('name', 'id')->all();
     }
 
     private function selectedPeriod(): ?AssessmentPeriod

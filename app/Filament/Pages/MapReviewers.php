@@ -2,17 +2,18 @@
 
 namespace App\Filament\Pages;
 
-use App\Enums\PeriodStatus;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\AssignmentMapping;
+use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -57,8 +58,8 @@ class MapReviewers extends Page implements HasTable
     public function mount(): void
     {
         Gate::authorize('create', AssessmentAssignment::class);
-        $period = AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
-            ->where('ends_at', '>', now())->find(request()->integer('period'));
+        $requestedPeriod = request()->integer('period');
+        $period = $requestedPeriod ? WorkspacePeriod::issuable()->find($requestedPeriod) : WorkspacePeriod::issuable()->first();
         $reviewer = $period === null ? null : ReviewerAccount::where('assessment_period_id', $period->id)
             ->whereNull('revoked_at')->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->find(request()->integer('reviewer'));
         $participant = $period?->participants()->find(request()->integer('participant'));
@@ -88,8 +89,13 @@ class MapReviewers extends Page implements HasTable
     {
         return $schema->statePath('data')->columns(2)->components([
             Select::make('period_id')->label('Periode')->required()->searchable()->live()
-                ->options(fn (): array => AssessmentPeriod::query()->whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
-                    ->where('ends_at', '>', now())->pluck('name', 'id')->all()),
+                ->options(fn (): array => WorkspacePeriod::issuable()->pluck('name', 'id')->all())
+                ->afterStateUpdated(function (Set $set): void {
+                    foreach (['category_id', 'reviewer_id', 'reviewer_ids', 'participant_id', 'participant_ids', 'unit_id'] as $field) {
+                        $set($field, in_array($field, ['reviewer_ids', 'participant_ids'], true) ? [] : null);
+                    }
+                    $this->clearPreview();
+                }),
             Select::make('mode')->label('Cara Mapping')->required()->live()->options([
                 'reviewer' => 'Satu penilai ke beberapa pegawai',
                 'employee' => 'Satu pegawai ke beberapa penilai',
