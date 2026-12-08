@@ -11,6 +11,7 @@ use App\Models\Employee;
 use App\Models\ReviewerAccount;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -146,9 +147,66 @@ class ReviewerCredentials
         }, 3);
     }
 
+    public const array ACCESS_REASONS = [
+        'operational' => 'Kebutuhan operasional',
+        'mistake' => 'Koreksi pengaturan / pencabutan',
+        'technical' => 'Gangguan teknis',
+    ];
+
+    /**
+     * Keep existing credentials when changing expiry. A revoked account is
+     * restored only with a new password. Never return plaintext to Livewire.
+     */
+    public function changeAccess(User $actor, array $ids, string $mode, ?CarbonInterface $deadline, string $reason): int
+    {
+        Validator::make(['mode' => $mode, 'reason' => $reason], [
+            'mode' => ['required', 'in:extend,restore'],
+            'reason' => ['required', Rule::in(array_keys(self::ACCESS_REASONS))],
+        ])->validate();
+
+        return DB::transaction(function () use ($actor, $ids, $mode, $deadline, $reason): int {
+            $accounts = $this->batchSelection($actor, $ids, 'print');
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($accounts->first()->assessment_period_id);
+            $this->ensureIssuable($period);
+            $accounts = $this->batchSelection($actor, $ids, 'print', lock: true);
+            $this->require($accounts->first()->assessment_period_id === $period->id, 'Periode akun berubah.');
+            $newExpiry = $deadline?->toImmutable()->utc();
+            $effective = $newExpiry ?? $period->ends_at;
+            $this->require($effective > now() && $effective > $period->starts_at && $effective <= $period->ends_at,
+                'Batas akses harus setelah waktu mulai dan saat ini, serta tidak melebihi tenggat periode.');
+            foreach ($accounts as $account) {
+                Gate::forUser($actor)->authorize('update', $account);
+                $this->require(($account->revoked_at !== null) === ($mode === 'restore'),
+                    $mode === 'restore' ? 'Pilih hanya akun yang dicabut.' : 'Akun dicabut harus diaktifkan kembali, bukan diperpanjang.');
+                $oldExpiry = $account->expires_at?->min($period->ends_at) ?? $period->ends_at;
+                $this->require($mode === 'restore' || $effective >= $oldExpiry, 'Batas akses baru tidak boleh lebih awal daripada batas akses sebelumnya.');
+            }
+            foreach ($accounts as $account) {
+                $previous = $account->expires_at?->toIso8601String();
+                $account->forceFill(['expires_at' => $newExpiry]);
+                if ($mode === 'restore') {
+                    $password = $this->password();
+                    $account->forceFill(['revoked_at' => null, 'password' => $password, 'credential_version' => $account->credential_version + 1]);
+                    $account->save();
+                    app(ReviewerLetterSecrets::class)->store($account, $password);
+                    unset($password);
+                } else {
+                    $account->save();
+                }
+                AuditEntry::record($mode === 'restore' ? 'reviewer.access_restored' : 'reviewer.access_extended', $account, $actor, [
+                    'old_expiry' => $previous, 'new_expiry' => $newExpiry?->toIso8601String(),
+                    'reason_code' => $reason, 'credential_version' => $account->credential_version,
+                ]);
+            }
+
+            return $accounts->count();
+        }, 3);
+    }
+
     public function revoke(User $actor, ReviewerAccount $account): void
     {
         DB::transaction(function () use ($actor, $account): void {
+            AssessmentPeriod::lockForUpdate()->findOrFail($account->assessment_period_id);
             $account = ReviewerAccount::lockForUpdate()->findOrFail($account->id);
             Gate::forUser($actor)->authorize('update', $account);
             app(ReviewerLetterSecrets::class)->forget($account);

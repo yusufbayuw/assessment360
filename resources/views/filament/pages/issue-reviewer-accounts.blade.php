@@ -38,14 +38,20 @@
                         <x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\ReviewerAccountResource::getUrl()">Batal</x-filament::button>
                     </div>
                 @else
-                    <input type="hidden" name="format" value="pdf">
-                    <x-filament::callout color="warning" heading="Dokumen rahasia" description="Cetak ulang menyertakan kata sandi aktif jika salinan terenkripsi tersedia. Akun lama memerlukan reset terlebih dahulu. Unduhan dicatat pada log audit dan tidak mengubah kata sandi atau sesi." />
+                    <x-filament::callout color="warning" heading="Kredensial rahasia" description="Lihat, salin, atau unduh kata sandi aktif jika salinan terenkripsi tersedia. Akun lama memerlukan reset terlebih dahulu. Akses dicatat pada log audit; tidak mengubah kata sandi atau sesi." />
+                    @if($batch->count() === 1 && !($availableCredentials[$batch->first()->id] ?? false) && app(\App\Services\Assessment\ReviewerLetterSecrets::class)->eligible($batch->first()))
+                        <x-filament::button tag="a" color="warning" icon="heroicon-o-key" :href="\App\Filament\Pages\IssueReviewerAccounts::getUrl(['account' => $batch->first()->id])">Reset dan Unduh</x-filament::button>
+                    @endif
                     <label class="flex items-start gap-3">
                         <x-filament::input.checkbox name="confirmed" value="1" required />
                         <span class="text-sm">Saya berwenang mengunduh kredensial dan akan menyerahkan surat hanya kepada penerima yang bersangkutan.</span>
                     </label>
                     <div class="assessment-admin-actions">
-                        <x-filament::button type="submit" icon="heroicon-o-printer">Unduh Surat PDF</x-filament::button>
+                        @if($batch->count() === 1)
+                            <x-filament::button type="submit" name="format" value="view" icon="heroicon-o-eye">Lihat / Salin Kredensial</x-filament::button>
+                        @endif
+                        <x-filament::button type="submit" name="format" value="pdf" icon="heroicon-o-printer">Unduh Surat PDF</x-filament::button>
+                        <x-filament::button type="submit" name="format" value="xlsx" color="gray" icon="heroicon-o-arrow-down-tray">Unduh Excel Rahasia</x-filament::button>
                         <x-filament::button tag="a" color="gray" :href="\App\Filament\Resources\ReviewerAccountResource::getUrl()">Batal</x-filament::button>
                     </div>
                 @endif

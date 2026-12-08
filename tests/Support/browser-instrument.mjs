@@ -144,7 +144,7 @@ try {
     const expectedWorkflow = [
         '/admin/organizational-units', '/admin/positions', '/admin/employees', '/admin/reviewer-categories',
         '/admin/instrument-templates', '/admin/instrument-versions', '/admin/scoring-policies', '/admin/assessment-periods',
-        '/admin/issue-reviewer-accounts', '/admin/reviewer-accounts', '/admin/map-reviewers', '/admin/completion-progress',
+        '/admin/issue-reviewer-accounts', '/admin/reviewer-accounts', '/admin/map-reviewers', '/admin/manage-assignments', '/admin/completion-progress',
         '/admin/process-results', '/admin/aggregate-results', '/admin/unit-analytics', '/admin/development-plans',
         '/admin/report-files', '/admin/import-data',
     ];
@@ -253,6 +253,35 @@ try {
     assert.equal(printFile.suggestedFilename(), 'surat-penugasan-cetak-ulang-massal.pdf');
     assert.equal(await printFile.failure(), null);
     await printFile.delete();
+    const [reprintExcel] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Unduh Excel Rahasia', exact: true }).click(),
+    ]);
+    assert.equal(reprintExcel.suggestedFilename(), 'kredensial-penilai-cetak-ulang.xlsx');
+    assert.equal(await reprintExcel.failure(), null);
+    await reprintExcel.delete();
+
+    await open(base + '/admin/reviewer-accounts');
+    await accountRows.first().getByRole('link', { name: 'Kredensial', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'print');
+    await page.locator('input[name=confirmed]').check();
+    await page.getByRole('button', { name: 'Lihat / Salin Kredensial', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/admin/dokumen-penilai/massal');
+    await page.locator('#secret[type=password]').waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Tampilkan kata sandi', exact: true }).click();
+    await page.locator('#secret[type=text]').waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Sembunyikan kata sandi', exact: true }).click();
+    await page.locator('#secret[type=password]').waitFor({ state: 'visible' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Credential access page mobile overflow');
+    // Do not capture credential values in screenshot artifacts.
+    await page.getByRole('link', { name: 'Kembali ke unduhan rahasia', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await open(base + '/admin/manage-assignments');
+    await page.getByText('Daftar Penugasan', { exact: true }).waitFor({ state: 'visible' });
+    await page.screenshot({ path: path.join(screenshots, 'manage-assignments-desktop.png') });
+    console.log('PASS confirmed credential view mask toggle, Excel reprint and assignment management page');
 
     await open(base + '/admin/reviewer-accounts');
     await page.getByRole('link', { name: 'Ekspor Daftar Penilai' }).click();

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\PeriodStatus;
 use App\Models\ReviewerAccount;
 use Closure;
 use Illuminate\Http\Request;
@@ -32,7 +33,8 @@ class ReviewerSession
         if ($account === null) {
             return null;
         }
-        if ($account->credential_version === $request->session()->get(self::CREDENTIAL_VERSION) && $account->usable()) {
+        if ($account->credential_version === $request->session()->get(self::CREDENTIAL_VERSION) && $account->usable()
+            && in_array($account->period->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true)) {
             return $account;
         }
 

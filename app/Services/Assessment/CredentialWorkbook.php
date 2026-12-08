@@ -6,28 +6,34 @@ use App\Models\ApplicationSetting;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use XMLWriter;
 
-/** Bounded, memory-only XLSX for newly issued or rotated credentials. */
+/** Bounded, memory-only XLSX for confidential credential delivery. */
 class CredentialWorkbook
 {
-    public function render(#[\SensitiveParameter] array $entries): string
+    public function render(#[\SensitiveParameter] array $entries, bool $reprint = false): string
     {
         if (count($entries) < 1 || count($entries) > 100) {
             throw new \InvalidArgumentException('Maksimal 100 akun per dokumen.');
         }
 
         $settings = ApplicationSetting::current();
-        $rows = [['Nama Pengguna', 'Kata Sandi Baru', 'Penerima', 'Periode', 'Batas Akses', 'URL Portal']];
+        $rows = [['Nama Pengguna', $reprint ? 'Kata Sandi Aktif' : 'Kata Sandi Baru', 'Penerima', 'Periode', 'Batas Akses', 'URL Portal']];
+        if ($reprint) {
+            $rows[0][] = 'Status Kredensial';
+        }
         foreach ($entries as $entry) {
             $account = $entry['account']->loadMissing(['recipient.employee', 'period']);
             $period = $account->period;
             $rows[] = [
                 $account->username,
-                $entry['password'],
+                $entry['password'] ?? '',
                 $account->recipient?->displayName() ?? 'Penilai',
                 $period->name,
                 ($account->expires_at?->min($period->ends_at) ?? $period->ends_at)->timezone($settings->timezone)->format('d/m/Y H:i T'),
                 rtrim(config('app.url'), '/').'/',
             ];
+            if ($reprint) {
+                $rows[array_key_last($rows)][] = $entry['password'] !== null ? 'Tersedia' : ($entry['credential_note'] ?? 'Tidak tersedia');
+            }
         }
 
         $xml = new XMLWriter;
@@ -46,7 +52,7 @@ class CredentialWorkbook
         $xml->endElement();
         $xml->endElement();
         $xml->startElement('cols');
-        foreach ([20, 32, 32, 32, 28, 48] as $index => $width) {
+        foreach (($reprint ? [20, 32, 32, 32, 28, 48, 64] : [20, 32, 32, 32, 28, 48]) as $index => $width) {
             $xml->startElement('col');
             $xml->writeAttribute('min', (string) ($index + 1));
             $xml->writeAttribute('max', (string) ($index + 1));

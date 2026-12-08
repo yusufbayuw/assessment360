@@ -2,8 +2,12 @@
 
 namespace App\Services\Assessment;
 
+use App\Enums\AssignmentStatus;
 use App\Enums\PeriodStatus;
+use App\Models\AggregateResult;
+use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
+use App\Models\AssessmentResponse;
 use App\Models\AuditEntry;
 use App\Models\InstrumentBuilderDraft;
 use App\Models\InstrumentVersion;
@@ -90,6 +94,34 @@ class PeriodLifecycle
                 'old_deadline' => $oldDeadline->toIso8601String(),
                 'new_deadline' => $deadline->toIso8601String(),
                 'reason_code' => $reason,
+            ]);
+
+            return $period;
+        }, 3);
+    }
+
+    public function returnToDraft(User $actor, int $periodId, string $reason): AssessmentPeriod
+    {
+        return DB::transaction(function () use ($actor, $periodId, $reason): AssessmentPeriod {
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
+            Gate::forUser($actor)->authorize('transition', $period);
+            $this->require(array_key_exists($reason, self::DEADLINE_REASONS), 'Alasan perubahan diperlukan.');
+            $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $period->ends_at > now(),
+                'Hanya periode terjadwal atau dibuka yang belum berakhir dapat dikembalikan ke draf.');
+            $assignments = AssessmentAssignment::where('assessment_period_id', $period->id);
+            $this->require(! (clone $assignments)->where(function ($query): void {
+                $query->where('status', '!=', AssignmentStatus::Pending->value)->orWhere('revision', '!=', 0)->orWhereHas('draft');
+            })->exists() && ! AssessmentResponse::where('assessment_period_id', $period->id)->exists()
+                && ! AggregateResult::where('assessment_period_id', $period->id)->exists(),
+                'Tidak dapat kembali ke draf: penilaian telah dimulai atau hasil telah tersedia.');
+            // Period lock serializes all mapping and submission writes. Only
+            // untouched pending assignments and their participant snapshots go.
+            $removed = $assignments->delete();
+            $participants = $period->participants()->delete();
+            $period->forceFill(['frozen_scoring_policy' => null])->save();
+            $this->transition($period, PeriodStatus::Draft, $actor);
+            AuditEntry::record('period.returned_to_draft', $period, $actor, [
+                'reason_code' => $reason, 'pending_assignments_removed' => $removed, 'participant_snapshots_removed' => $participants,
             ]);
 
             return $period;

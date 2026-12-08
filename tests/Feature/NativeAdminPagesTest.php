@@ -8,6 +8,7 @@ use App\Enums\PeriodStatus;
 use App\Filament\Pages\CompletionProgress;
 use App\Filament\Pages\ImportData;
 use App\Filament\Pages\IssueReviewerAccounts;
+use App\Filament\Pages\ManageAssignments;
 use App\Filament\Pages\MapReviewers;
 use App\Filament\Pages\ProcessResults;
 use App\Filament\Pages\ReportFiles;
@@ -159,6 +160,7 @@ class NativeAdminPagesTest extends TestCase
             ImportData::class => $operators,
             IssueReviewerAccounts::class => $operators,
             MapReviewers::class => $operators,
+            ManageAssignments::class => $operators,
             ProcessResults::class => $operators,
             ReportFiles::class => $all,
             RolePermissions::class => [$admin],
@@ -225,6 +227,7 @@ class NativeAdminPagesTest extends TestCase
             IssueReviewerAccounts::class => $operators,
             ReviewerAccountResource::class => $operators,
             MapReviewers::class => $operators,
+            ManageAssignments::class => $operators,
             CompletionProgress::class => [$admin, $hr, $monitor],
             ProcessResults::class => $operators,
             AggregateResultResource::class => $results,
@@ -254,7 +257,7 @@ class NativeAdminPagesTest extends TestCase
         $response = $this->actingAs($user, 'web')->get('/admin')->assertOk();
         $visible = $this->sidebarPaths($response->getContent(), $paths);
         if ($masterOnly) {
-            foreach ([InstrumentVersionResource::class, AssessmentPeriodResource::class, IssueReviewerAccounts::class, ReviewerAccountResource::class, MapReviewers::class, CompletionProgress::class, ProcessResults::class, AggregateResultResource::class, Settings::class, UserResource::class] as $page) {
+            foreach ([InstrumentVersionResource::class, AssessmentPeriodResource::class, IssueReviewerAccounts::class, ReviewerAccountResource::class, MapReviewers::class, ManageAssignments::class, CompletionProgress::class, ProcessResults::class, AggregateResultResource::class, Settings::class, UserResource::class] as $page) {
                 $this->assertNotContains($paths[$page], $visible);
             }
             $this->assertContains($paths[OrganizationalUnitResource::class], $visible);
@@ -305,8 +308,7 @@ class NativeAdminPagesTest extends TestCase
             ->assertSee('Penerima Sintetis Rahasia')->assertDontSee($entry['password']);
         $this->actingAs($admin, 'web')->get($url)->assertOk()
             ->assertSee($entry['account']->username)->assertSee('Penerima Sintetis Rahasia')->assertDontSee($entry['password']);
-        $this->get(route('admin.letters.print', $entry['account']))->assertOk()
-            ->assertDownload('surat-penugasan-cetak-ulang.pdf');
+        $this->get(route('admin.letters.print', $entry['account']))->assertRedirect(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$entry['account']->id]]));
 
         foreach ([AdminRole::Analyst, AdminRole::Monitor] as $role) {
             $restricted = User::factory()->create(['role' => $role, 'active' => true]);

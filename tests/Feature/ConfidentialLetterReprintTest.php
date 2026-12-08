@@ -78,7 +78,7 @@ class ConfidentialLetterReprintTest extends TestCase
         $this->actingAs($s->hr)->get(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$account->id]], panel: 'admin'))
             ->assertOk()->assertSee('Salinan kredensial tersedia')->assertDontSee($entry['password']);
         $this->postJson(route('admin.letters.batch'), $this->printData($account, false))->assertUnprocessable();
-        $this->get(route('admin.letters.print', $account))->assertOk();
+        $this->get(route('admin.letters.print', $account))->assertRedirect(IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$account->id]]));
         $this->assertFalse(str_contains($capture->html, $entry['password']));
         $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
         foreach ([$s->hr, $admin] as $actor) {

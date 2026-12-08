@@ -368,7 +368,7 @@ store password-containing documents.
 
 Securely stream confidential documents.
 
-The legacy GET reprint omits passwords. Panel reprints use a confirmed CSRF-protected POST, audited per account. Legacy hash-only accounts require reset to enable credential reprinting. Revocation deletes the encrypted copy and retention purges expired copies.
+Legacy GET reprint links redirect to the confirmed CSRF-protected POST workflow. Authorized operators can view/copy masked credentials or download PDF/XLSX, with disclosure audited per account. Legacy hash-only accounts require reset to enable credential reprinting. Revocation deletes the encrypted copy and retention purges expired copies.
 
 # 13. REVIEWER PORTAL
 
