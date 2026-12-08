@@ -50,9 +50,8 @@ class ReviewerAccountResource extends Resource
             ->columns([
                 TextColumn::make('username')->label('Nama Pengguna')->searchable()->sortable(),
                 TextColumn::make('period.name')->label('Periode')->searchable()->sortable(),
-                TextColumn::make('assignments_count')->label('Penugasan')->sortable(),
-                TextColumn::make('remaining_count')->label('Belum Selesai')->sortable()
-                    ->color(fn (int $state): string => $state > 0 ? 'warning' : 'gray'),
+                TextColumn::make('assignments_count')->label('Penugasan')->sortable()
+                    ->description(fn (ReviewerAccount $record): ?string => $record->assignments_count > 0 ? $record->remaining_count.' belum selesai' : null),
                 TextColumn::make('recipient_display')->label('Penerima')
                     ->visible(fn (): bool => Auth::guard('web')->user()?->hasPermission('recipients') ?? false)
                     ->state(fn (ReviewerAccount $record): ?string => Auth::guard('web')->user()->hasPermission('recipients') ? $record->recipient?->displayName() : null)

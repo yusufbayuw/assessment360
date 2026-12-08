@@ -334,7 +334,7 @@ try {
     await open(base + '/admin/completion-progress?period=' + fixture.portalPeriod);
     await page.getByRole('link', { name: 'Daftar Penilai Belum Selesai', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/reviewer-accounts' && url.searchParams.get('filters[completion][value]') === 'incomplete');
-    await page.getByRole('row').filter({ hasText: fixture.portalAccount.username }).waitFor();
+    await page.getByRole('row').filter({ hasText: fixture.portalAccount.username }).getByText('1 belum selesai', { exact: true }).waitFor();
     assert.equal(await page.locator('table tbody tr').filter({ has: page.locator('input[type=checkbox]') }).count(), 1);
     await page.screenshot({ path: path.join(screenshots, 'reviewer-follow-up.png'), animations: 'disabled' });
     console.log('PASS role workspace, internal bulk issuance preview/repeat, readiness and scoped follow-up');
@@ -361,6 +361,12 @@ try {
         await page.locator('dd').filter({ hasText: /^77,50 \/ 100$/ }).waitFor();
         await page.getByText('Profil Dimensi', { exact: true }).waitFor();
         await page.getByText('Hasil per Kategori', { exact: true }).waitFor();
+        await page.waitForFunction(() => {
+            const element = document.querySelector('[data-chart-type="radar"]');
+            const chart = element && window.Alpine?.$data(element)?.getChart?.();
+            return chart && chart.scales.x?.options.display === false && chart.scales.y?.options.display === false
+                && chart.scales.r?.min === 0 && chart.scales.r?.max === 100;
+        });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Individual report overflow');
         await page.screenshot({ path: path.join(screenshots, 'individual-summary-' + width + '.png'), animations: 'disabled' });
         await open(base + '/admin/unit-analytics?period=' + fixture.reportPeriod);
