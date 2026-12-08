@@ -32,7 +32,6 @@ use App\Filament\Resources\UserResource;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentAssignment;
 use App\Models\AssessmentPeriod;
-use App\Models\ReviewerAccount;
 use App\Models\User;
 use App\Services\Assessment\CompletionMonitoring;
 use App\Services\Assessment\ReviewerCredentials;
@@ -85,9 +84,13 @@ class NativeAdminPagesTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         $period = AssessmentPeriod::where('status', PeriodStatus::Open->value)->firstOrFail();
-        $reviewer = ReviewerAccount::where('assessment_period_id', $period->id)->firstOrFail();
-        $participant = $period->participants()->firstOrFail();
-        $category = array_key_first($period->frozen_scoring_policy['categories']);
+        $assignment = AssessmentAssignment::where('assessment_period_id', $period->id)
+            ->where('status', AssignmentStatus::Pending->value)
+            ->whereHas('reviewerAccount', fn ($query) => $query->whereNull('revoked_at')->whereNull('expires_at'))
+            ->whereHas('participant')->firstOrFail();
+        $reviewer = $assignment->reviewerAccount;
+        $participant = $assignment->participant;
+        $category = $assignment->reviewer_category_id;
         $count = AssessmentAssignment::count();
         $page = Livewire::test(MapReviewers::class)
             ->fillForm([
@@ -125,15 +128,18 @@ class NativeAdminPagesTest extends TestCase
 
         $period = AssessmentPeriod::where('status', PeriodStatus::Open->value)->firstOrFail();
         $summary = app(CompletionMonitoring::class)->summary($monitor, $period);
-        $this->assertSame(32, $summary['assignments']);
-        $this->assertSame(16, $summary['complete']);
-        $this->assertSame(16, array_sum(array_column($summary['units'], 'complete')));
-        $this->assertSame(16, array_sum(array_column($summary['categories'], 'complete')));
-
-        $completed = AssessmentAssignment::where('assessment_period_id', $period->id)->where('status', AssignmentStatus::Completed->value)->get();
-        $pending = AssessmentAssignment::where('assessment_period_id', $period->id)->where('status', AssignmentStatus::Pending->value)->get();
+        $assignments = AssessmentAssignment::where('assessment_period_id', $period->id)->get();
+        $completed = $assignments->where('status', AssignmentStatus::Completed)->values();
+        $pending = $assignments->where('status', AssignmentStatus::Pending)->values();
+        $this->assertGreaterThan(0, $completed->count());
+        $this->assertGreaterThan(0, $pending->count());
+        $this->assertSame($assignments->count(), $summary['assignments']);
+        $this->assertSame($completed->count(), $summary['complete']);
+        $this->assertSame($completed->count(), array_sum(array_column($summary['units'], 'complete')));
+        $this->assertSame($completed->count(), array_sum(array_column($summary['categories'], 'complete')));
         Livewire::test(CompletionProgress::class)
             ->set('data.period_id', $period->id)
+            ->set('tableRecordsPerPage', 100)
             ->filterTable('progress', 'completed')
             ->assertCanSeeTableRecords($completed)
             ->assertCanNotSeeTableRecords($pending)

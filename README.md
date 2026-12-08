@@ -17,7 +17,33 @@ Keep the existing application key when connecting to an existing database with e
 
 ## Synthetic demo
 
-Run `php artisan db:seed --class=AssessmentDemoSeeder` on a local or test database. The demo includes an open period, a published period, drafts, completed assignments, and a development plan. To try reviewer sign-in, use a local SDM account to reset an open demo reviewer and download its confidential letter.
+Run `php artisan db:seed --class=AssessmentDemoSeeder` on a **separate, fresh local demo database**. The existing seeder now creates 6 units, 8 hierarchical positions, 36 synthetic employees, 7 reviewer categories, 3 instrument templates (4 versions, including an editable version), 5 scoring templates and 8 periods. All seven question types are represented.
+
+In an interactive local terminal, enter a demo-only password (12-72 bytes) at the hidden prompt. For automated local/test setup, supply `ASSESSMENT_DEMO_PASSWORD` as a process environment variable without putting it in source control. Without a password or interactive terminal, random passwords are generated and a local administrator must set the demo accounts' passwords before using them.
+
+| Role | Login at `/admin` |
+|---|---|
+| Super Admin | `demo-admin@example.test` |
+| SDM | `demo-workflow@example.test` |
+| Pemantau | `demo-monitor@example.test` |
+| Analis | `demo-analyst@example.test` |
+
+Use the password you chose for the first seed. To test the separate reviewer portal at `/`, log in as SDM or Super Admin, open **Daftar Akun Penilai**, select **DEMO · Pengisian Berjalan**, then open **Kredensial → Lihat/Salin** for an active account. No reviewer passwords are fixed or printed by the seeder.
+
+| Period | UAT scenario |
+|---|---|
+| DEMO · Persiapan Lengkap | Draft readiness, scheduling, duplicate period |
+| DEMO · Persiapan Belum Lengkap | Missing scoring configuration |
+| DEMO · Terjadwal | Pending assignments, return to draft before responses |
+| DEMO · Pengisian Berjalan | Internal bulk issuance (remaining employees), seven categories, hierarchy and self mapping, participant overrides, draft/pending/completed assignments, expired/revoked/legacy accounts, credential ZIP/reprint, monitoring and corrections |
+| DEMO · Siap Diolah | Closed period ready for result processing |
+| DEMO · Tinjau Publikasi | Finalized, waiting for approval |
+| DEMO · Hasil Terbit | Published results with all five result statuses, individual and unit reports, development plans |
+| DEMO · Riwayat Terarsip | Comparable historical results and archived period |
+
+A sample document template and four development plan statuses are included. SDM and Analis also have synthetic failed/expired export records for retry. Create real PDFs/XLSX through Ekspor dan Unduhan; the seeder does not create fake ready files or running jobs. The Processing period state is transient and deliberately not seeded. Import/mapping previews, document downloads, and permission failures are interactive exercises using the seeded data, not pre-executed operations.
+
+The seeder is disabled outside `local`/`testing`. Rerunning a completed dataset leaves all data and passwords unchanged. If the older demo dataset or demo login already exists, the seeder refuses to overwrite it; use a new dedicated demo database. Do not run destructive migration/reset commands against a real database. The default `DatabaseSeeder` remains empty for production.
 
 ## Verification and deployment
 
