@@ -205,9 +205,11 @@ try {
     await open(base + '/admin/issue-reviewer-accounts');
     const issueForm = page.locator('form').filter({ has: page.locator('select[id="form.type"]') });
     await issueForm.locator('select[id="form.type"]').selectOption('internal');
-    await page.getByText('Pegawai Penerima (untuk internal)', { exact: true }).waitFor();
+    const employeeLabel = issueForm.locator('.fi-fo-field-label-content').filter({ hasText: 'Pegawai Penerima (untuk internal)' });
+    await employeeLabel.waitFor({ state: 'visible' });
     await issueForm.locator('select[id="form.type"]').selectOption('external_named');
     await page.locator('[id="form.recipient_name"]').waitFor();
+    await employeeLabel.waitFor({ state: 'hidden' });
     await issueForm.locator('select[id="form.type"]').selectOption('external_unidentified');
     await issueForm.locator('[id="form.quantity"]').waitFor();
     const issueTip = issueForm.locator('svg[x-tooltip*="Penerima internal atau eksternal bernama selalu satu akun"]');
