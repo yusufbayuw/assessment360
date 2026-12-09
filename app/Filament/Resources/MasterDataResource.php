@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Support\ReadOnlyPresentation;
 use App\Models\MasterRecord;
 use App\Services\Assessment\MasterDataDeletion;
 use Filament\Actions\Action;
@@ -45,7 +46,7 @@ abstract class MasterDataResource extends Resource
                     ->authorize('delete')->visible(fn (MasterRecord $record): bool => Gate::allows('delete', $record))
                     ->requiresConfirmation()->modalHeading('Periksa penghapusan permanen')
                     ->modalDescription('Penghapusan hanya dapat dilakukan jika data nonaktif dan tidak digunakan oleh relasi lain. Histori dan audit tidak dihapus.')
-                    ->modalContent(fn (MasterRecord $record) => view('filament.master-delete-blockers', ['blockers' => app(MasterDataDeletion::class)->blockers($record)]))
+                    ->schema(fn (MasterRecord $record): array => ReadOnlyPresentation::deletion(app(MasterDataDeletion::class)->blockers($record)))
                     ->modalSubmitAction(fn (Action $action, MasterRecord $record) => app(MasterDataDeletion::class)->blockers($record) === [] ? $action->label('Hapus Permanen') : false)
                     ->action(function (MasterRecord $record): void {
                         app(MasterDataDeletion::class)->delete(Auth::guard('web')->user(), $record);

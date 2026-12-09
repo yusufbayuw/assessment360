@@ -63,3 +63,11 @@ The individual summary emphasizes the aggregate score, moves existing charts dir
 Application-defined administration fields, nested builder fields, action forms, and table filters use native Filament short helper text and an information-icon tooltip. The explanations distinguish master defaults, per-participant overrides, frozen snapshots, operational actions, and read-only filters. Keep these explanations alongside their actual field definitions and review them whenever domain rules change. Existing dynamic validation hints and privacy warnings remain authoritative.
 
 Custom forms use the shared field-guidance Blade component: a visible short hint and a hover title / keyboard- and touch-expandable detail. Reviewer question guidance is based on the rendered answer type and permitted choices, not hidden weights, reverse-scoring rules or raw option scores. Guidance has no effect on validation, authorization, scoring, database schema or workflow transitions.
+
+## Native Filament consolidation
+
+The administration workspace uses the official Dashboard page, page-local native filters, Stat schema components, and native actions. Existing query-string period links remain supported; dashboard filters are not persisted in a shared session. Read-only summaries and confirmation dialogs use native infolist entries, sections and callouts. Their data sources, access rules and frozen snapshots are unchanged.
+
+Individual and mass reviewer issuance use native form schemas and searchable inputs. A validated form dispatches only the non-credential request parameters to a normal CSRF-protected HTTP POST at the existing credential endpoint. No generated password or confidential document enters Livewire state or download serialization. The controller continues to enforce authorization, validation, transactions, request idempotency and confidential response headers. The reviewer's standalone credential-view CSP and masking remain unchanged.
+
+The instrument builder retains its specialist two-pane JSON tree and revision checks. Standard empty states, notices, collapsible help and actions use Filament; the actual reviewer simulation remains shared with the portal. This intentionally avoids replacing the existing editor with nested repeaters or introducing a second editor.

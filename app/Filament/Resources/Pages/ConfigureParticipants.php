@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Pages;
 use App\Enums\PeriodStatus;
 use App\Filament\Resources\AssessmentPeriodResource;
 use App\Filament\Support\CategoryPolicyFields;
+use App\Filament\Support\ReadOnlyPresentation;
 use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\OrganizationalUnit;
@@ -21,6 +22,7 @@ use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -76,9 +78,16 @@ class ConfigureParticipants extends Page implements HasTable
 
         $draft = $period->status === PeriodStatus::Draft;
 
-        return ['period' => $period, 'draft' => $draft,
-            'readiness' => $draft ? app(PeriodLifecycle::class)->configurationReadiness($this->actor(), $period) : null,
-        ];
+        return ['period' => $period, 'draft' => $draft];
+    }
+
+    public function readinessSummary(Schema $schema): Schema
+    {
+        return $schema->components(function (): array {
+            $period = $this->period();
+
+            return $period->status === PeriodStatus::Draft ? ReadOnlyPresentation::readiness(app(PeriodLifecycle::class)->configurationReadiness($this->actor(), $period)) : [];
+        });
     }
 
     protected function getHeaderActions(): array
@@ -163,7 +172,7 @@ class ConfigureParticipants extends Page implements HasTable
             ])->recordActions([
                 Action::make('frozen')->label('Lihat konfigurasi beku')
                     ->modalHeading('Konfigurasi penilaian yang dibekukan')
-                    ->modalContent(fn (PeriodEmployee $record) => view('filament.participant-configuration', ['configuration' => $record->scoringConfiguration($period)]))
+                    ->schema(fn (PeriodEmployee $record): array => ReadOnlyPresentation::frozenConfiguration($record->scoringConfiguration($period)))
                     ->modalSubmitAction(false),
             ])->paginated([10, 25, 50, 100])->defaultPaginationPageOption(25);
     }

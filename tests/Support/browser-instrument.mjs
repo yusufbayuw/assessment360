@@ -183,10 +183,9 @@ try {
             await page.screenshot({ path: path.join(screenshots, 'spacing-' + name + '-' + width + '.png') });
         }
         await open(base + '/admin/issue-reviewer-accounts');
-        const picker = page.locator('.assessment-period-picker');
+        const picker = page.getByText('Periode Penilaian', { exact: true }).filter({ visible: true }).first();
         await picker.waitFor({ state: 'visible' });
-        const pickerGap = await picker.evaluate(element => parseFloat(getComputedStyle(element).gap));
-        assert.ok(pickerGap >= 12, 'Period picker gap');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Issuance form overflow');
         await page.screenshot({ path: path.join(screenshots, 'spacing-issuance-' + width + '.png') });
         if (width === 390) {
             for (const route of ['/admin/employees', '/admin/assessment-periods', '/admin/reviewer-accounts']) {
@@ -204,19 +203,27 @@ try {
     // All credentials produced here are disposable synthetic fixtures.
     // Never capture the downloaded credential contents in screenshots or logs.
     await open(base + '/admin/issue-reviewer-accounts');
-    const issueForm = page.locator('form[method=post]').filter({ has: page.locator('input[name=request_id]') });
-    const issueDetail = issueForm.locator('#issue-quantity-help details');
-    await issueDetail.locator('summary').click();
-    await issueDetail.locator('.assessment-field-detail-text').waitFor();
-    assert.match(await issueDetail.locator('.assessment-field-detail-text').innerText(), /1–100 akun sekaligus/);
-    await issueDetail.locator('summary').click();
-    await issueForm.locator('select[name=type]').selectOption('external_unidentified');
-    await issueForm.locator('input[name=quantity]').fill('2');
-    await issueForm.locator('select[name=format]').selectOption('xlsx');
-    const [issuedFile] = await Promise.all([
+    const issueForm = page.locator('form').filter({ has: page.locator('select[id="form.type"]') });
+    await issueForm.locator('select[id="form.type"]').selectOption('internal');
+    const employeeLabel = issueForm.locator('.fi-fo-field-label-content').filter({ hasText: 'Pegawai Penerima (untuk internal)' });
+    await employeeLabel.waitFor({ state: 'visible' });
+    await issueForm.locator('select[id="form.type"]').selectOption('external_named');
+    await page.locator('[id="form.recipient_name"]').waitFor();
+    await employeeLabel.waitFor({ state: 'hidden' });
+    await issueForm.locator('select[id="form.type"]').selectOption('external_unidentified');
+    await issueForm.locator('[id="form.quantity"]').waitFor();
+    const issueTip = issueForm.locator('svg[x-tooltip*="Penerima internal atau eksternal bernama selalu satu akun"]');
+    await issueTip.hover();
+    await page.getByRole('tooltip').filter({ hasText: 'maksimal 1.000 penugasan' }).waitFor();
+    await issueForm.locator('[id="form.quantity"]').fill('2');
+    await issueForm.locator('select[id="form.format"]').selectOption('xlsx');
+    const [issuedFile, issuedPost] = await Promise.all([
         page.waitForEvent('download'),
+        page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/admin/dokumen-penilai/terbitkan'),
         issueForm.locator('button[type=submit]').click(),
     ]);
+    assert.equal(new URLSearchParams(issuedPost.postData()).get('quantity'), '2');
+    assert.equal(new URLSearchParams(issuedPost.postData()).get('format'), 'xlsx');
     assert.equal(issuedFile.suggestedFilename(), 'surat-penugasan-rahasia.xlsx');
     assert.equal(await issuedFile.failure(), null);
     await issuedFile.delete();
@@ -233,13 +240,13 @@ try {
     await page.getByRole('button', { name: 'Aksi Massal' }).click();
     await page.getByText('Reset Kata Sandi Massal', { exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'reset');
-    const batch = page.locator('form[method=post]').filter({ has: page.locator('input[name=operation]') });
+    const batch = page.locator('.assessment-admin-form').filter({ has: page.locator('[id="confirmationForm.confirmed"]') });
     await batch.waitFor();
-    assert.equal(await batch.locator('input[name="account_ids[]"]').count(), 2);
+    await batch.getByText(/2 akun dipilih/).waitFor();
     assert.ok(!(await batch.innerText()).includes(fixture.portalAccount.username));
     await page.screenshot({ path: path.join(screenshots, 'credential-batch-confirmation.png') });
-    await batch.locator('select[name=format]').selectOption('xlsx');
-    await batch.locator('input[name=confirmed]').check();
+    await batch.locator('select[id="confirmationForm.format"]').selectOption('xlsx');
+    await batch.locator('input[id="confirmationForm.confirmed"]').check();
     const [resetFile] = await Promise.all([
         page.waitForEvent('download'),
         batch.getByRole('button', { name: 'Reset dan Unduh' }).click(),
@@ -255,7 +262,7 @@ try {
     await page.getByText('Cetak Ulang Surat Massal', { exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'print');
     await page.screenshot({ path: path.join(screenshots, 'credential-batch-print.png') });
-    await page.locator('input[name=confirmed]').check();
+    await page.locator('input[id="confirmationForm.confirmed"]').check();
     const [printFile] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('button', { name: 'Unduh Surat PDF' }).click(),
@@ -282,7 +289,7 @@ try {
     await open(base + '/admin/reviewer-accounts');
     await accountRows.first().getByRole('link', { name: 'Kredensial', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'print');
-    await page.locator('input[name=confirmed]').check();
+    await page.locator('input[id="confirmationForm.confirmed"]').check();
     await page.getByRole('button', { name: 'Lihat / Salin Kredensial', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/dokumen-penilai/massal');
     await page.locator('#secret[type=password]').waitFor({ state: 'visible' });
@@ -320,12 +327,12 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(base + '/admin/bulk-issue-reviewers?period=' + fixture.portalPeriod);
     await button('Pratinjau Penerima').click();
-    const bulkForm = page.locator('form[method=post]').filter({ has: page.locator('input[name="employee_ids[]"]') });
+    const bulkForm = page.locator('form').filter({ has: page.locator('[id="confirmationForm.confirmed"]') });
     await bulkForm.waitFor();
-    assert.equal(await bulkForm.locator('input[name="employee_ids[]"]').count(), 1);
+    await page.getByText(/1 akun baru/).first().waitFor();
     await page.screenshot({ path: path.join(screenshots, 'bulk-internal-preview.png') });
-    await bulkForm.locator('select[name=format]').selectOption('xlsx');
-    await bulkForm.locator('input[name=confirmed]').check();
+    await bulkForm.locator('select[id="confirmationForm.format"]').selectOption('xlsx');
+    await bulkForm.locator('input[id="confirmationForm.confirmed"]').check();
     const [bulkFile] = await Promise.all([
         page.waitForEvent('download'),
         bulkForm.getByRole('button', { name: 'Terbitkan dan Unduh', exact: true }).click(),
@@ -353,7 +360,7 @@ try {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
         await open(base + '/admin/process-results');
         await page.getByRole('row').filter({ hasText: 'QA Tinjau Publikasi' }).getByRole('button', { name: 'Setujui Publikasi', exact: true }).click();
-        await page.getByText('Ada hasil tanpa skor valid', { exact: true }).waitFor({ state: 'visible' });
+        await page.locator('.fi-callout-heading').filter({ hasText: 'Ada hasil tanpa skor valid' }).waitFor({ state: 'visible' });
         await page.getByText('hasil pegawai telah difinalisasi', { exact: false }).filter({ visible: true }).first().waitFor();
         await page.getByRole('button', { name: 'Publikasikan', exact: true }).waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Publication review mobile overflow');
@@ -368,7 +375,9 @@ try {
         await page.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor();
         await page.getByText('Dimensi tertinggi', { exact: true }).waitFor();
         await page.getByText('Dimensi terendah', { exact: true }).waitFor();
-        await page.locator('dd').filter({ hasText: /^77,50 \/ 100$/ }).waitFor();
+        const aggregateScore = page.locator('.fi-wi-stats-overview-stat-value').filter({ hasText: '77,50 / 100' });
+        await aggregateScore.waitFor({ state: 'visible' });
+        assert.equal((await aggregateScore.innerText()).trim(), '77,50 / 100');
         await page.getByText('Profil Dimensi', { exact: true }).waitFor();
         await page.getByText('Hasil per Kategori', { exact: true }).waitFor();
         await page.waitForFunction(() => {
@@ -571,7 +580,7 @@ try {
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(fixture.participantUrl);
-    await page.getByText('Perbaiki konfigurasi terlebih dahulu', { exact: true }).waitFor();
+    await page.locator('.fi-callout-heading').filter({ hasText: 'Perbaiki konfigurasi terlebih dahulu' }).waitFor();
     await page.screenshot({ path: path.join(screenshots, 'configuration-readiness-blocked.png'), animations: 'disabled' });
     const copiedRow = page.getByRole('row').filter({ hasText: 'QA Peserta Salin Template' });
     const manualRow = page.getByRole('row').filter({ hasText: 'QA Peserta Manual' });
@@ -618,7 +627,7 @@ try {
     await weights.first().waitFor({ state: 'hidden' });
 
     await open(fixture.participantUrl);
-    await page.getByText('Konfigurasi siap dijadwalkan', { exact: true }).waitFor();
+    await page.locator('.fi-callout-heading').filter({ hasText: 'Konfigurasi siap dijadwalkan' }).waitFor();
     await page.screenshot({ path: path.join(screenshots, 'configuration-readiness-ready.png'), animations: 'disabled' });
     await copiedRow.getByRole('button', { name: 'Atur', exact: true }).click();
     await weights.nth(1).waitFor({ state: 'visible' });

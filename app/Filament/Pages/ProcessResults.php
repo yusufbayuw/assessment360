@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\PeriodStatus;
+use App\Filament\Support\ReadOnlyPresentation;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
@@ -66,10 +67,7 @@ class ProcessResults extends Page implements HasTable
                 }),
             Action::make('publish')->label('Setujui Publikasi')->requiresConfirmation()
                 ->modalDescription('Hasil yang dipublikasikan akan menjadi snapshot tetap. Tinjau ringkasan sebelum menyetujui.')
-                ->modalContent(fn (AssessmentPeriod $record) => view('filament.publication-summary', [
-                    'period' => $record,
-                    'summary' => app(ResultPublication::class)->publicationSummary(Auth::guard('web')->user(), $record->id),
-                ]))
+                ->schema(fn (AssessmentPeriod $record): array => ReadOnlyPresentation::publication($record, app(ResultPublication::class)->publicationSummary(Auth::guard('web')->user(), $record->id)))
                 ->modalSubmitActionLabel('Publikasikan')
                 ->modalSubmitAction(fn (Action $action, AssessmentPeriod $record): Action => $action->disabled($record->publish_not_before?->isFuture() ?? false))
                 ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Finalized)

@@ -2,7 +2,7 @@
     {{ $this->form }}
 
     @if($period)
-        @include('filament.result-summary')
+        {{ $this->reportSummary }}
         @livewire(\App\Filament\Widgets\PublishedUnitChart::class, ['periodId' => $period->id], key('published-units-'.$period->id))
     @endif
 

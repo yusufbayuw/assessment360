@@ -71,7 +71,7 @@ class SimpleOperationsTest extends TestCase
         $s->period->instrumentRules()->create(['position_id' => $s->employee->position_id, 'reviewer_category_id' => $s->category->id, 'instrument_version_id' => $s->version->id]);
         $this->assertTrue($lifecycle->configurationReadiness($s->hr, $s->period->fresh())['ready']);
         $component = Livewire::test(ManageAssessmentPeriods::class)->mountAction(TestAction::make('schedule')->table($s->period->fresh()));
-        $this->assertStringContainsString('Konfigurasi siap dijadwalkan', $component->instance()->getMountedAction()->getModalContent()->render());
+        $this->assertStringContainsString('Konfigurasi siap dijadwalkan', $component->instance()->getSchema($component->instance()->getMountedActionSchemaName())->toHtml());
         $this->assertNull($s->version->fresh()->frozen_at);
         $this->assertSame(PeriodStatus::Draft, $s->period->fresh()->status);
         $this->assertSame(0, $s->period->participants()->count());
