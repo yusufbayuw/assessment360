@@ -360,7 +360,7 @@ try {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
         await open(base + '/admin/process-results');
         await page.getByRole('row').filter({ hasText: 'QA Tinjau Publikasi' }).getByRole('button', { name: 'Setujui Publikasi', exact: true }).click();
-        await page.getByText('Ada hasil tanpa skor valid', { exact: true }).waitFor({ state: 'visible' });
+        await page.locator('.fi-callout-heading').filter({ hasText: 'Ada hasil tanpa skor valid' }).waitFor({ state: 'visible' });
         await page.getByText('hasil pegawai telah difinalisasi', { exact: false }).filter({ visible: true }).first().waitFor();
         await page.getByRole('button', { name: 'Publikasikan', exact: true }).waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Publication review mobile overflow');
@@ -578,7 +578,7 @@ try {
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(fixture.participantUrl);
-    await page.getByText('Perbaiki konfigurasi terlebih dahulu', { exact: true }).waitFor();
+    await page.locator('.fi-callout-heading').filter({ hasText: 'Perbaiki konfigurasi terlebih dahulu' }).waitFor();
     await page.screenshot({ path: path.join(screenshots, 'configuration-readiness-blocked.png'), animations: 'disabled' });
     const copiedRow = page.getByRole('row').filter({ hasText: 'QA Peserta Salin Template' });
     const manualRow = page.getByRole('row').filter({ hasText: 'QA Peserta Manual' });
@@ -625,7 +625,7 @@ try {
     await weights.first().waitFor({ state: 'hidden' });
 
     await open(fixture.participantUrl);
-    await page.getByText('Konfigurasi siap dijadwalkan', { exact: true }).waitFor();
+    await page.locator('.fi-callout-heading').filter({ hasText: 'Konfigurasi siap dijadwalkan' }).waitFor();
     await page.screenshot({ path: path.join(screenshots, 'configuration-readiness-ready.png'), animations: 'disabled' });
     await copiedRow.getByRole('button', { name: 'Atur', exact: true }).click();
     await weights.nth(1).waitFor({ state: 'visible' });
