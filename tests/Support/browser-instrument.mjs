@@ -203,18 +203,18 @@ try {
     // All credentials produced here are disposable synthetic fixtures.
     // Never capture the downloaded credential contents in screenshots or logs.
     await open(base + '/admin/issue-reviewer-accounts');
-    const issueForm = page.locator('form').filter({ has: page.locator('[id="data.quantity"]') });
-    await issueForm.locator('select[id="data.type"]').selectOption('internal');
+    const issueForm = page.locator('form').filter({ has: page.locator('[id="form.quantity"]') });
+    await issueForm.locator('select[id="form.type"]').selectOption('internal');
     await page.getByText('Pegawai Penerima (untuk internal)', { exact: true }).waitFor();
-    await issueForm.locator('select[id="data.type"]').selectOption('external_named');
-    await page.locator('[id="data.recipient_name"]').waitFor();
-    await issueForm.locator('select[id="data.type"]').selectOption('external_unidentified');
-    await issueForm.locator('[id="data.quantity"]').waitFor();
+    await issueForm.locator('select[id="form.type"]').selectOption('external_named');
+    await page.locator('[id="form.recipient_name"]').waitFor();
+    await issueForm.locator('select[id="form.type"]').selectOption('external_unidentified');
+    await issueForm.locator('[id="form.quantity"]').waitFor();
     const issueTip = issueForm.locator('svg[x-tooltip*="Penerima internal atau eksternal bernama selalu satu akun"]');
     await issueTip.hover();
     await page.getByRole('tooltip').filter({ hasText: 'maksimal 1.000 penugasan' }).waitFor();
-    await issueForm.locator('[id="data.quantity"]').fill('2');
-    await issueForm.locator('select[id="data.format"]').selectOption('xlsx');
+    await issueForm.locator('[id="form.quantity"]').fill('2');
+    await issueForm.locator('select[id="form.format"]').selectOption('xlsx');
     const [issuedFile, issuedPost] = await Promise.all([
         page.waitForEvent('download'),
         page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/admin/dokumen-penilai/terbitkan'),
@@ -238,13 +238,13 @@ try {
     await page.getByRole('button', { name: 'Aksi Massal' }).click();
     await page.getByText('Reset Kata Sandi Massal', { exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'reset');
-    const batch = page.locator('.assessment-admin-form').filter({ has: page.locator('[id="data.confirmed"]') });
+    const batch = page.locator('.assessment-admin-form').filter({ has: page.locator('[id="confirmationForm.confirmed"]') });
     await batch.waitFor();
     await batch.getByText(/2 akun dipilih/).waitFor();
     assert.ok(!(await batch.innerText()).includes(fixture.portalAccount.username));
     await page.screenshot({ path: path.join(screenshots, 'credential-batch-confirmation.png') });
-    await batch.locator('select[id="data.format"]').selectOption('xlsx');
-    await batch.locator('input[id="data.confirmed"]').check();
+    await batch.locator('select[id="confirmationForm.format"]').selectOption('xlsx');
+    await batch.locator('input[id="confirmationForm.confirmed"]').check();
     const [resetFile] = await Promise.all([
         page.waitForEvent('download'),
         batch.getByRole('button', { name: 'Reset dan Unduh' }).click(),
@@ -260,7 +260,7 @@ try {
     await page.getByText('Cetak Ulang Surat Massal', { exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'print');
     await page.screenshot({ path: path.join(screenshots, 'credential-batch-print.png') });
-    await page.locator('input[id="data.confirmed"]').check();
+    await page.locator('input[id="confirmationForm.confirmed"]').check();
     const [printFile] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('button', { name: 'Unduh Surat PDF' }).click(),
@@ -287,7 +287,7 @@ try {
     await open(base + '/admin/reviewer-accounts');
     await accountRows.first().getByRole('link', { name: 'Kredensial', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/issue-reviewer-accounts' && url.searchParams.get('operation') === 'print');
-    await page.locator('input[id="data.confirmed"]').check();
+    await page.locator('input[id="confirmationForm.confirmed"]').check();
     await page.getByRole('button', { name: 'Lihat / Salin Kredensial', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/dokumen-penilai/massal');
     await page.locator('#secret[type=password]').waitFor({ state: 'visible' });
@@ -325,12 +325,12 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(base + '/admin/bulk-issue-reviewers?period=' + fixture.portalPeriod);
     await button('Pratinjau Penerima').click();
-    const bulkForm = page.locator('form').filter({ has: page.locator('[id="confirmation.confirmed"]') });
+    const bulkForm = page.locator('form').filter({ has: page.locator('[id="confirmationForm.confirmed"]') });
     await bulkForm.waitFor();
     await page.getByText(/1 akun baru/).first().waitFor();
     await page.screenshot({ path: path.join(screenshots, 'bulk-internal-preview.png') });
-    await bulkForm.locator('select[id="confirmation.format"]').selectOption('xlsx');
-    await bulkForm.locator('input[id="confirmation.confirmed"]').check();
+    await bulkForm.locator('select[id="confirmationForm.format"]').selectOption('xlsx');
+    await bulkForm.locator('input[id="confirmationForm.confirmed"]').check();
     const [bulkFile] = await Promise.all([
         page.waitForEvent('download'),
         bulkForm.getByRole('button', { name: 'Terbitkan dan Unduh', exact: true }).click(),
