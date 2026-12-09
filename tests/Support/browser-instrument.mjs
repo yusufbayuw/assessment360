@@ -375,7 +375,9 @@ try {
         await page.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor();
         await page.getByText('Dimensi tertinggi', { exact: true }).waitFor();
         await page.getByText('Dimensi terendah', { exact: true }).waitFor();
-        await page.locator('.fi-wi-stats-overview-stat-value').filter({ hasText: /^77,50 \/ 100$/ }).waitFor();
+        const aggregateScore = page.locator('.fi-wi-stats-overview-stat-value').filter({ hasText: '77,50 / 100' });
+        await aggregateScore.waitFor({ state: 'visible' });
+        assert.equal((await aggregateScore.innerText()).trim(), '77,50 / 100');
         await page.getByText('Profil Dimensi', { exact: true }).waitFor();
         await page.getByText('Hasil per Kategori', { exact: true }).waitFor();
         await page.waitForFunction(() => {
