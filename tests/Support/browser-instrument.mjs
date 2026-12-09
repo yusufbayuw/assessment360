@@ -203,7 +203,7 @@ try {
     // All credentials produced here are disposable synthetic fixtures.
     // Never capture the downloaded credential contents in screenshots or logs.
     await open(base + '/admin/issue-reviewer-accounts');
-    const issueForm = page.locator('form').filter({ has: page.locator('[id="form.quantity"]') });
+    const issueForm = page.locator('form').filter({ has: page.locator('select[id="form.type"]') });
     await issueForm.locator('select[id="form.type"]').selectOption('internal');
     await page.getByText('Pegawai Penerima (untuk internal)', { exact: true }).waitFor();
     await issueForm.locator('select[id="form.type"]').selectOption('external_named');
