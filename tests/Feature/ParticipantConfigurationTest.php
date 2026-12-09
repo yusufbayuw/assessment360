@@ -212,8 +212,14 @@ class ParticipantConfigurationTest extends TestCase
 
         $this->actingAs($scenario->hr, 'web');
         $url = IssueReviewerAccounts::getUrl(['period' => $period->id], panel: 'admin');
-        $this->get($url)->assertOk()->assertSee('Layanan Khusus QA')
-            ->assertSee('data-categories="'.$other->id.'"', false);
+        $this->get($url)->assertOk()->assertSee('Kategori Penilai');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $component = Livewire::withQueryParams(['period' => $period->id])->test(IssueReviewerAccounts::class);
+        $category = $component->instance()->getSchema('form')->getComponentByStatePath('category_id');
+        $this->assertSame('Layanan Khusus QA', $category->getOptions()[$other->id]);
+        $component->set('data.category_id', $other->id);
+        $targets = $component->instance()->getSchema('form')->getComponentByStatePath('participant_ids');
+        $this->assertSame([$b->id], array_keys($targets->getSearchResults('')));
         $payload = [
             'period_id' => $period->id, 'type' => 'external_unidentified', 'quantity' => 1,
             'category_id' => $other->id, 'request_id' => (string) Str::uuid(),
