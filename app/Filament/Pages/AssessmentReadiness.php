@@ -13,6 +13,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -100,12 +101,31 @@ class AssessmentReadiness extends Page implements HasTable
             ])->searchable()->paginated([10, 25, 50, 100])->defaultPaginationPageOption(25)->emptyStateHeading('Tidak ada kelompok pada pilihan ini');
     }
 
-    protected function getViewData(): array
+    public function statistics(Schema $schema): Schema
+    {
+        return $schema->columns(['default' => 1, 'sm' => 2, 'xl' => 4])->components(function (): array {
+            $summary = app(AssignmentReadiness::class)->summary($this->rows());
+            $active = $this->activePeriod();
+
+            return [
+                Stat::make($active ? 'Pegawai kurang penilai' : 'Pegawai di bawah minimum', number_format($summary['people'], 0, ',', '.')),
+                Stat::make($active ? 'Tambahan minimal' : 'Kekurangan pengiriman', number_format($summary['missing'], 0, ',', '.')),
+                Stat::make('Kelompok menunggu', number_format($summary['waiting'], 0, ',', '.')),
+                Stat::make('Minimum pengiriman tercapai', number_format($summary['complete'], 0, ',', '.')),
+            ];
+        });
+    }
+
+    private function activePeriod(): bool
     {
         $period = $this->selectedPeriod();
-        $active = $period && in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $period->ends_at > now();
 
-        return ['summary' => app(AssignmentReadiness::class)->summary($this->rows()), 'active' => $active];
+        return $period && in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $period->ends_at > now();
+    }
+
+    protected function getViewData(): array
+    {
+        return ['active' => $this->activePeriod()];
     }
 
     private function refreshRows(): void

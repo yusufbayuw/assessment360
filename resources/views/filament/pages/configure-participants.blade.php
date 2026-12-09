@@ -11,7 +11,7 @@
     </x-filament::section>
     @if($draft)
         <x-filament::section heading="Kesiapan Konfigurasi" compact>
-            @include('filament.configuration-readiness')
+            {{ $this->readinessSummary }}
         </x-filament::section>
     @endif
     {{ $this->table }}

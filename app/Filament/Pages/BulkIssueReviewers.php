@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\PeriodStatus;
+use App\Filament\Support\CredentialFields;
 use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\OrganizationalUnit;
@@ -10,6 +11,7 @@ use App\Models\Position;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\WorkspacePeriod;
 use Filament\Forms\Components\Select;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -28,6 +30,8 @@ class BulkIssueReviewers extends Page
     protected string $view = 'filament.pages.bulk-issue-reviewers';
 
     public ?array $data = [];
+
+    public ?array $confirmation = [];
 
     #[Locked]
     public array $preview = [];
@@ -111,6 +115,42 @@ class BulkIssueReviewers extends Page
             ->get(['id', 'full_name', 'employee_number'])->toArray();
         $this->previewPeriod = $period->id;
         $this->requestId = (string) Str::uuid();
+        $this->confirmationForm->fill(['format' => 'pdf', 'confirmed' => false]);
+    }
+
+    public function confirmationForm(Schema $schema): Schema
+    {
+        return $schema->statePath('confirmation')->components([
+            CredentialFields::expiry(),
+            CredentialFields::format(),
+            CredentialFields::confirmation('Saya menyetujui penerbitan akun baru dan akan menjaga kerahasiaan dokumen.',
+                'Centang untuk menerbitkan akun pada pratinjau.', 'Sistem memeriksa ulang penerima saat konfirmasi. Akun lama tidak direset dan penugasan tidak dibuat otomatis. Unduh dokumen dan simpan secara rahasia.'),
+        ])->columns(2);
+    }
+
+    public function previewSummary(Schema $schema): Schema
+    {
+        Gate::authorize('create', ReviewerAccount::class);
+
+        return $schema->components([
+            TextEntry::make('recipients')->label('Calon penerima')->state(fn (): array => array_map(fn (array $person): string => $person['full_name'].' · '.$person['employee_number'], $this->preview))
+                ->listWithLineBreaks()->bulleted(),
+        ]);
+    }
+
+    public function confirmIssuance(): void
+    {
+        Gate::authorize('create', ReviewerAccount::class);
+        abort_if($this->previewPeriod === null || $this->preview === [], 422);
+        $data = $this->confirmationForm->getState();
+        $this->dispatch('assessment-credential-post', target: 'credential-bulk-post', parameters: [
+            'period_id' => $this->previewPeriod,
+            'employee_ids' => array_column($this->preview, 'id'),
+            'request_id' => $this->requestId,
+            'expires_at' => CredentialFields::localExpiry($data['expires_at'] ?? null),
+            'format' => $data['format'],
+            'confirmed' => 1,
+        ]);
     }
 
     private function clearPreview(): void
@@ -119,6 +159,7 @@ class BulkIssueReviewers extends Page
         $this->previewPeriod = null;
         $this->existingCount = 0;
         $this->requestId = '';
+        $this->confirmation = [];
     }
 
     private function periods(): array

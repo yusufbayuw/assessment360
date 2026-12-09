@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\PeriodStatus;
 use App\Enums\ResultStatus;
+use App\Filament\Support\ReadOnlyPresentation;
 use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\PublishedAnalytics;
@@ -94,7 +95,16 @@ class UnitAnalytics extends Page implements HasTable
 
         $period = $this->selectedPeriod();
 
-        return ['period' => $period, 'summary' => $period ? app(ReportCatalog::class)->summary(Auth::guard('web')->user(), 'period', ['period_id' => $period->id]) : null];
+        return ['period' => $period];
+    }
+
+    public function reportSummary(Schema $schema): Schema
+    {
+        return $schema->components(function (): array {
+            $period = $this->selectedPeriod();
+
+            return $period ? ReadOnlyPresentation::summary(app(ReportCatalog::class)->summary(Auth::guard('web')->user(), 'period', ['period_id' => $period->id])) : [];
+        });
     }
 
     protected function getHeaderActions(): array

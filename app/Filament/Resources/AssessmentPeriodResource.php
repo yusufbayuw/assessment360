@@ -6,6 +6,7 @@ use App\Enums\PeriodStatus;
 use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Resources\Pages\ConfigureParticipants;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
+use App\Filament\Support\ReadOnlyPresentation;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
@@ -192,10 +193,7 @@ class AssessmentPeriodResource extends Resource
                     }),
                 Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
                     ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan. Periksa kesiapan sebelum melanjutkan.')
-                    ->modalContent(fn (AssessmentPeriod $record) => view('filament.configuration-readiness', [
-                        'readiness' => app(PeriodLifecycle::class)->configurationReadiness(Auth::guard('web')->user(), $record),
-                        'period' => $record,
-                    ]))
+                    ->schema(fn (AssessmentPeriod $record): array => ReadOnlyPresentation::readiness(app(PeriodLifecycle::class)->configurationReadiness(Auth::guard('web')->user(), $record)))
                     ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
                     ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
                 Action::make('returnToDraft')->label('Kembalikan ke Draf')->color('warning')->icon('heroicon-o-arrow-uturn-left')

@@ -4,10 +4,12 @@ namespace App\Filament\Resources\Pages;
 
 use App\Filament\Pages\ReportFiles;
 use App\Filament\Resources\AggregateResultResource;
+use App\Filament\Support\ReadOnlyPresentation;
 use App\Services\Assessment\PublishedAnalytics;
 use App\Services\Assessment\ReportCatalog;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 
 class ViewAggregateResult extends ViewRecord
@@ -24,9 +26,21 @@ class ViewAggregateResult extends ViewRecord
         return [
             'result' => $record,
             'report' => $record->report,
-            'summary' => app(ReportCatalog::class)->summary(Auth::guard('web')->user(), 'individual', ['result_id' => $record->id]),
-            'history' => app(PublishedAnalytics::class)->historical(Auth::guard('web')->user(), $record),
         ];
+    }
+
+    public function reportSummary(Schema $schema): Schema
+    {
+        $this->authorizeAccess();
+
+        return $schema->components(fn (): array => ReadOnlyPresentation::summary(app(ReportCatalog::class)->summary(Auth::guard('web')->user(), 'individual', ['result_id' => $this->getRecord()->id])));
+    }
+
+    public function reportDetails(Schema $schema): Schema
+    {
+        $this->authorizeAccess();
+
+        return $schema->components(fn (): array => ReadOnlyPresentation::report($this->getRecord()->report, app(PublishedAnalytics::class)->historical(Auth::guard('web')->user(), $this->getRecord())));
     }
 
     protected function getHeaderActions(): array

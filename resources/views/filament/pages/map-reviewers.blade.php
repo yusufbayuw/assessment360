@@ -20,7 +20,7 @@
                 <p class="mt-2 text-sm">Masih ada {{ $selfSummary['remaining'] }} penugasan. Konfirmasi batch ini, lalu buat pratinjau ulang.</p>
             @endif
             @if($preview === [])
-                <p class="mt-2">Tidak ada penugasan diri baru yang dapat dibuat.</p>
+                <x-filament::empty-state heading="Tidak ada penugasan diri baru yang dapat dibuat." icon="heroicon-o-user-group" compact :contained="false" />
             @endif
         </x-filament::section>
     @endif

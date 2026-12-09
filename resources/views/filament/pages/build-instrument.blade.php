@@ -14,15 +14,15 @@
                 <div class="assessment-builder-notices">
                     @if ($stale)
                         <div class="assessment-builder-actions">
-                            <p role="alert">Muat ulang agar tidak menimpa perubahan sesi lain.</p>
+                            <x-filament::callout color="warning" heading="Draf berubah di sesi lain" description="Muat ulang agar tidak menimpa perubahan sesi lain." />
                             <x-filament::button color="gray" wire:click="reloadDraft">Muat Ulang Draf</x-filament::button>
                         </div>
                     @endif
                     @foreach (array_slice($readinessErrors, 0, 5) as $error)
-                        <p role="alert">{{ $error }}</p>
+                        <x-filament::callout color="warning" :heading="$error" />
                     @endforeach
-                    @error('revision')<p role="alert">{{ $message }}</p>@enderror
-                    @error('definition')<p role="alert">{{ $message }}</p>@enderror
+                    @error('revision')<x-filament::callout color="warning" :heading="$message" />@enderror
+                    @error('definition')<x-filament::callout color="danger" :heading="$message" />@enderror
                 </div>
             </div>
         </x-filament::section>
@@ -41,10 +41,9 @@
         @if (! $draft->instrument_version_id && $this->builderState['dimensions'] === [])
             <x-filament::section heading="Mulai dari Excel (opsional)" description="Gunakan templat untuk membuat beberapa bagian sekaligus. Ganti baris contoh sebelum mengimpor. Impor tidak menimpa instrumen yang sudah ada.">
                 <div class="assessment-builder-section-body">
-                    <details class="assessment-builder-help">
-                            <summary>Petunjuk mengisi Excel</summary>
+                    <x-filament::section heading="Petunjuk mengisi Excel" collapsible collapsed compact class="assessment-builder-help">
                             <p>Satu baris untuk satu pertanyaan. Gunakan nama dimensi dan indikator yang sama untuk mengelompokkan pertanyaan. Kosongkan seluruh bobot dalam kelompok untuk mode otomatis, atau isi semuanya dengan total 100%. Teks/tidak aktif berbobot nol. Opsi: Label=skor|Label=skor; Likert kosong memakai skala 1–5. Gunakan Ya/Tidak pada kolom pilihan biner. Jenis jawaban: likert, numeric, single_choice, multiple_choice, short_text, long_text, yes_no.</p>
-                    </details>
+                    </x-filament::section>
                     <div class="assessment-builder-actions">
                         <x-filament::button color="gray" tag="a" :href="route('admin.import-template', 'instruments')">Unduh Templat Excel</x-filament::button>
                         <x-filament::button color="gray" wire:click="mountAction('importInstrument')" wire:loading.attr="disabled">Impor Excel</x-filament::button>
@@ -54,8 +53,7 @@
                         <div class="assessment-builder-stack">
                             <p class="font-medium">Pratinjau: {{ $importCounts['dimensions'] }} dimensi, {{ $importCounts['indicators'] }} indikator, {{ $importCounts['questions'] }} pertanyaan</p>
                             @foreach ($this->importState['dimensions'] as $importDimension)
-                                <details class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                                    <summary class="cursor-pointer font-medium">{{ $importDimension['label'] }} ({{ $importDimension['weight'] }}%)</summary>
+                                <x-filament::section :heading="$importDimension['label'].' ('.$importDimension['weight'].'%)'" collapsible collapsed compact>
                                     @foreach ($importDimension['indicators'] as $importIndicator)
                                         <p class="mt-2 text-sm font-medium">{{ $importIndicator['label'] }} ({{ $importIndicator['weight'] }}%)</p>
                                         <ul class="ml-4 list-disc text-sm">
@@ -64,7 +62,7 @@
                                             @endforeach
                                         </ul>
                                     @endforeach
-                                </details>
+                                </x-filament::section>
                             @endforeach
                             <div class="assessment-builder-actions">
                                 <x-filament::button wire:click="mountAction('confirmImport')" wire:loading.attr="disabled">Konfirmasi Impor</x-filament::button>
@@ -100,7 +98,7 @@
                             @endif
                         </div>
                     @empty
-                        <p class="assessment-builder-empty">Belum ada dimensi. Mulai dengan aspek seperti Integritas atau Pelayanan.</p>
+                        <x-filament::empty-state heading="Belum ada dimensi" description="Mulai dengan aspek seperti Integritas atau Pelayanan." icon="heroicon-o-rectangle-stack" compact :contained="false" />
                     @endforelse
                     @include('filament.pages.instrument-builder-weights', ['level' => 'dimension', 'd' => 0, 'i' => 0, 'mode' => $this->builderState['mode'], 'items' => $this->builderState['dimensions']])
                 </div>
@@ -109,7 +107,7 @@
             <div class="assessment-builder-workspace" data-testid="builder-workspace">
                 @if ($dimension === null)
                     <x-filament::section heading="Susun dimensi penilaian" description="Dimensi adalah aspek utama yang dinilai. Tambahkan dimensi, lalu indikator, kemudian pertanyaan.">
-                        <p class="assessment-builder-empty">Pilih atau tambahkan dimensi di panel Struktur Instrumen untuk melanjutkan.</p>
+                        <x-filament::empty-state heading="Pilih atau tambahkan dimensi" description="Gunakan panel Struktur Instrumen untuk melanjutkan." icon="heroicon-o-rectangle-stack" compact :contained="false" />
                     </x-filament::section>
                 @elseif ($indicator === null)
                     <x-filament::section :heading="$dimension['label']" description="Dimensi / Daftar indikator">
@@ -119,14 +117,14 @@
                             @forelse ($dimension['indicators'] as $i => $item)
                                 <div wire:key="detail-indicator-{{ $dimension['code'] }}-{{ $item['code'] }}" class="assessment-builder-item">
                                     <div class="assessment-builder-meta">
-                                        <button type="button" class="font-medium text-left underline" wire:click="selectIndicator({{ $this->selectedDimension }}, {{ $i }})" wire:loading.attr="disabled">{{ $item['label'] }}</button>
+                                        <x-filament::link tag="button" type="button" wire:click="selectIndicator({{ $this->selectedDimension }}, {{ $i }})" wire:loading.attr="disabled">{{ $item['label'] }}</x-filament::link>
                                         <x-filament::badge color="gray">{{ count($item['questions']) }} pertanyaan</x-filament::badge>
                                         <span class="text-sm">{{ $item['weight'] }}%</span>
                                     </div>
                                     @include('filament.pages.instrument-builder-controls', ['level' => 'indicator', 'd' => $this->selectedDimension, 'i' => 0, 'index' => $i, 'size' => count($dimension['indicators'])])
                                 </div>
                             @empty
-                                <p class="assessment-builder-empty">Belum ada indikator. Indikator adalah komponen kompetensi dalam dimensi ini.</p>
+                                <x-filament::empty-state heading="Belum ada indikator" description="Indikator adalah komponen kompetensi dalam dimensi ini." icon="heroicon-o-list-bullet" compact :contained="false" />
                             @endforelse
                             @include('filament.pages.instrument-builder-weights', ['level' => 'indicator', 'd' => $this->selectedDimension, 'i' => 0, 'mode' => $dimension['mode'], 'items' => $dimension['indicators']])
                         </div>
@@ -149,7 +147,7 @@
                                     @include('filament.pages.instrument-builder-controls', ['level' => 'question', 'd' => $this->selectedDimension, 'i' => $this->selectedIndicator, 'index' => $q, 'size' => count($indicator['questions'])])
                                 </div>
                             @empty
-                                <p class="assessment-builder-empty">Belum ada pertanyaan. Tambahkan pernyataan atau pertanyaan yang dapat dinilai.</p>
+                                <x-filament::empty-state heading="Belum ada pertanyaan" description="Tambahkan pernyataan atau pertanyaan yang dapat dinilai." icon="heroicon-o-question-mark-circle" compact :contained="false" />
                             @endforelse
                             @include('filament.pages.instrument-builder-weights', ['level' => 'question', 'd' => $this->selectedDimension, 'i' => $this->selectedIndicator, 'mode' => $indicator['mode'], 'items' => $indicator['questions']])
                         </div>

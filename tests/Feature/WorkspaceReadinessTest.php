@@ -9,6 +9,7 @@ use App\Filament\Pages\CompletionProgress;
 use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Pages\ManageAssignments;
 use App\Filament\Pages\MapReviewers;
+use App\Filament\Pages\WorkspaceDashboard;
 use App\Filament\Resources\Pages\ListReviewerAccounts;
 use App\Filament\Resources\ReviewerAccountResource;
 use App\Models\ApplicationSetting;
@@ -58,6 +59,12 @@ class WorkspaceReadinessTest extends TestCase
             ->call('previewRecipients')->assertHasNoErrors()->assertSet('existingCount', 1);
         $ids = array_column($component->get('preview'), 'id');
         $this->assertEqualsCanonicalizing([$people[0]->id, $people[1]->id], $ids);
+        $component->call('confirmIssuance')->assertHasErrors(['confirmation.confirmed'])->assertNotDispatched('assessment-credential-post');
+        $component->fillForm(['format' => 'xlsx', 'confirmed' => true], 'confirmationForm')
+            ->call('confirmIssuance')->assertHasNoErrors()
+            ->assertDispatched('assessment-credential-post', fn ($name, $params) => $params['target'] === 'credential-bulk-post'
+                && $params['parameters']['employee_ids'] === $ids && ! array_key_exists('password', $params['parameters']));
+        $this->assertDatabaseCount('reviewer_accounts', 1);
         $data = ['period_id' => $s->period->id, 'employee_ids' => $ids, 'request_id' => $component->get('requestId'), 'format' => 'xlsx', 'confirmed' => 1];
         $this->postJson(route('admin.letters.issue-internal-many'), array_replace($data, ['confirmed' => 0]))->assertUnprocessable();
         $this->postJson(route('admin.letters.issue-internal-many'), array_replace($data, ['employee_ids' => [$people[0]->id, $people[2]->id]]))->assertUnprocessable();
@@ -179,10 +186,12 @@ class WorkspaceReadinessTest extends TestCase
             Livewire::withQueryParams([])->test($page)->assertSet('data.period_id', $s->period->id);
             Livewire::withQueryParams(['period' => $future->id])->test($page)->assertSet('data.period_id', $future->id);
         }
-        $this->get(IssueReviewerAccounts::getUrl(panel: 'admin'))->assertOk()
-            ->assertSee('name="period_id" value="'.$s->period->id.'"', false);
-        $this->get(IssueReviewerAccounts::getUrl(['period' => 999999], panel: 'admin'))->assertOk()->assertSee('Pilih Periode yang Berlaku')
-            ->assertDontSee('name="period_id"', false);
+        Livewire::withQueryParams([])->test(IssueReviewerAccounts::class)->assertSet('data.period_id', $s->period->id);
+        Livewire::withQueryParams(['period' => 999999])->test(IssueReviewerAccounts::class)->assertSet('data.period_id', null)
+            ->assertSee('Pilih Periode yang Berlaku');
+        Livewire::withQueryParams(['period' => $future->id])->test(WorkspaceDashboard::class)
+            ->assertSet('filters.period_id', $future->id)->assertSee('Ruang Kerja SDM')
+            ->set('filters.period_id', $s->period->id)->assertSee('Periksa kekurangan penilai');
         $mapping = Livewire::withQueryParams([])->test(MapReviewers::class)->assertSet('data.period_id', $s->period->id)
             ->fillForm(['category_id' => $s->category->id, 'reviewer_id' => $account->id, 'participant_ids' => [$participant->id]])
             ->call('previewMapping')->assertHasNoErrors()->assertSet('previewPeriod', $s->period->id);

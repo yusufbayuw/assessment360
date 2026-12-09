@@ -17,6 +17,7 @@ use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ScoringEngine;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\Support\AssessmentScenario;
 use Tests\TestCase;
 
@@ -55,6 +57,33 @@ class ReviewerWorkflowTest extends TestCase
         }
     }
 
+    public function test_native_issuance_prepares_only_parameters_and_posts_credentials_directly(): void
+    {
+        $s = $this->openScenario();
+        $this->actingAs($s->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $participant = $s->period->participants()->firstOrFail();
+        $component = Livewire::withQueryParams(['period' => $s->period->id])->test(IssueReviewerAccounts::class)
+            ->assertSet('data.period_id', $s->period->id)
+            ->fillForm(['type' => 'external_unidentified', 'quantity' => 2, 'format' => 'xlsx',
+                'category_id' => $s->category->id, 'participant_ids' => [$participant->id]])
+            ->call('prepareIssue')->assertHasNoErrors()->assertNotDispatched('assessment-credential-post')
+            ->assertSee('Pratinjau Penugasan untuk Setiap Akun Baru');
+        $this->assertDatabaseCount('reviewer_accounts', 0);
+        $component->set('data.quantity', 3)->assertSet('preview', null)
+            ->call('prepareIssue')->assertHasNoErrors()->assertNotDispatched('assessment-credential-post')
+            ->call('prepareIssue')->assertHasNoErrors()
+            ->assertDispatched('assessment-credential-post', fn ($name, $params) => $params['target'] === 'credential-issue-post'
+                && $params['parameters']['quantity'] === 3 && $params['parameters']['format'] === 'xlsx'
+                && ! array_key_exists('password', $params['parameters']));
+        $this->assertDatabaseCount('reviewer_accounts', 0);
+        $this->post(route('admin.letters.issue'), $component->get('preview'))->assertOk()->assertDownload('surat-penugasan-rahasia.xlsx');
+        $this->assertDatabaseCount('reviewer_accounts', 3);
+        $this->assertDatabaseCount('assessment_assignments', 3);
+        $this->postJson(route('admin.letters.issue'), $component->get('preview'))->assertUnprocessable();
+        $this->assertDatabaseCount('reviewer_accounts', 3);
+    }
+
     public function test_native_admin_pages_and_confidential_pdf_are_authorized(): void
     {
         $scenario = $this->openScenario();
@@ -63,9 +92,9 @@ class ReviewerWorkflowTest extends TestCase
         $this->actingAs($analyst)->post(route('admin.letters.issue'), $request)->assertForbidden();
 
         $this->actingAs($scenario->hr)->get(IssueReviewerAccounts::getUrl(panel: 'admin'))->assertOk()->assertSee('Terbitkan dan Unduh')
-            ->assertSee('Isi 1 untuk internal atau eksternal bernama.')
+            ->assertSee('Isi 1–100 untuk penerima tanpa nama.')
             ->assertSee('Perpanjangan periode tidak otomatis memperpanjang batas khusus ini.')
-            ->assertSee('aria-describedby="issue-quantity-help"', false);
+            ->assertSee('credential-issue-post')->assertSee('wire:submit="prepareIssue"', false);
         $this->get(ReviewerAccountResource::getUrl(panel: 'admin'))->assertOk();
         $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk();
 

@@ -66,7 +66,7 @@ class AggregateResultsTest extends TestCase
             $this->actingAs($operator, 'web');
             Filament::setCurrentPanel(Filament::getPanel('admin'));
             $component = Livewire::test(ProcessResults::class)->mountAction(TestAction::make('publish')->table($scenario->period->fresh()));
-            $content = $component->instance()->getMountedAction()->getModalContent()->render();
+            $content = $component->instance()->getSchema($component->instance()->getMountedActionSchemaName())->toHtml();
             $this->assertStringContainsString('hasil pegawai telah difinalisasi', $content);
             $this->assertStringContainsString('Valid', $content);
             $this->assertStringNotContainsString('75,00', $content);
@@ -204,7 +204,7 @@ class AggregateResultsTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $component = Livewire::test(ProcessResults::class)->mountAction(TestAction::make('publish')->table($period));
         $action = $component->instance()->getMountedAction();
-        $this->assertStringContainsString('Waktu publikasi belum tiba', $action->getModalContent()->render());
+        $this->assertStringContainsString('Waktu publikasi belum tiba', $component->instance()->getSchema($component->instance()->getMountedActionSchemaName())->toHtml());
         $this->assertTrue($action->getModalSubmitAction()->isDisabled());
         try {
             app(ResultPublication::class)->publish($scenario->hr, $period->id);
