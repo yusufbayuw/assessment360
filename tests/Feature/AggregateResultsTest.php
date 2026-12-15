@@ -10,12 +10,14 @@ use App\Filament\Pages\ProcessResults;
 use App\Filament\Pages\ReportFiles;
 use App\Filament\Pages\UnitAnalytics;
 use App\Filament\Resources\AggregateResultResource;
+use App\Filament\Resources\Pages\ListAggregateResults;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
 use App\Models\ReviewerCategory;
 use App\Models\User;
 use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\CompletionMonitoring;
+use App\Services\Assessment\HrAggregateExport;
 use App\Services\Assessment\InstrumentDefinition;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\PublishedAnalytics;
@@ -24,6 +26,7 @@ use App\Services\Assessment\ReportDelivery;
 use App\Services\Assessment\ResultPublication;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerSubmissions;
+use App\Services\Assessment\Workbook;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -34,6 +37,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\AssessmentScenario;
 use Tests\TestCase;
 
@@ -215,6 +220,111 @@ class AggregateResultsTest extends TestCase
         $this->travelTo($period->publish_not_before);
         Livewire::test(ProcessResults::class)->callAction(TestAction::make('publish')->table($period->fresh()))->assertHasNoActionErrors();
         $this->assertSame(PeriodStatus::Published, $period->fresh()->status);
+    }
+
+    public function test_hr_export_releases_only_published_overall_with_verified_privacy_floor(): void
+    {
+        $scenario = new AssessmentScenario;
+        $service = app(HrAggregateExport::class);
+        $this->open($scenario);
+        $this->responses($scenario, $scenario->category->id, [3, 4, 5]);
+        $result = $this->process($scenario);
+        $this->assertFalse(HrAggregateExport::allowed($scenario->hr, $scenario->period->fresh()));
+        try {
+            $service->download($scenario->hr, $scenario->period->id);
+            $this->fail('Unpublished result exported.');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+        app(ResultPublication::class)->publish($scenario->hr, $scenario->period->id);
+        $this->actingAs($scenario->hr, 'web');
+        $file = $service->download($scenario->hr, $scenario->period->id);
+        $this->assertStringContainsString('no-store', $file->headers->get('Cache-Control'));
+        $path = $file->getFile()->getPathname();
+        try {
+            $rows = app(Workbook::class)->read($path, HrAggregateExport::HEADERS);
+            $this->assertCount(1, $rows);
+            $row = $rows[0];
+            $this->assertSame('a360-hr-v1', $row['schema_version']);
+            $this->assertSame((string) $scenario->period->id, $row['source_period_id']);
+            $this->assertSame((string) $result->id, $row['source_result_id']);
+            $this->assertSame($scenario->employee->employee_number, $row['employee_number']);
+            $this->assertSame('valid', $row['status']);
+            $this->assertSame('75.00', $row['score_100']);
+            $this->assertSame($result->comparability_key, $row['comparability_key']);
+            $this->assertStringNotContainsString('Teks privat', json_encode($rows));
+            $this->assertSame(['row', ...HrAggregateExport::HEADERS], array_keys($row));
+        } finally {
+            unlink($path);
+        }
+        $this->assertDatabaseHas('audit_entries', ['event' => 'results.hr_aggregate_exported', 'subject_id' => $scenario->period->id]);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListAggregateResults::class)
+            ->callAction('export_hr_aggregate', data: ['period_id' => $scenario->period->id, 'confirmed' => true])->assertHasNoActionErrors();
+        $analyst = User::factory()->create(['role' => AdminRole::Analyst, 'active' => true]);
+        $this->assertFalse(HrAggregateExport::allowed($analyst, $scenario->period->fresh()));
+        try {
+            $service->download($analyst, $scenario->period->id);
+            $this->fail('Analyst export accepted.');
+        } catch (HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+        }
+        ApplicationSetting::create(['enabled_modules' => ['monitoring']]);
+        $this->assertFalse(HrAggregateExport::allowed($scenario->hr, $scenario->period->fresh()));
+    }
+
+    public function test_hr_export_withholds_even_valid_local_scores_with_low_anonymity_floor(): void
+    {
+        $scenario = new AssessmentScenario;
+        $scenario->period->scoringPolicy()->firstOrFail()->update(['categories' => [['reviewer_category_id' => $scenario->category->id, 'weight' => 100, 'minimum' => 1, 'anonymous' => true]]]);
+        $this->open($scenario);
+        $this->responses($scenario, $scenario->category->id, [5]);
+        $result = $this->process($scenario);
+        $this->assertSame('valid', $result->report['overall']['status']);
+        $this->assertEquals(100, $result->report['overall']['score']);
+        app(ResultPublication::class)->publish($scenario->hr, $scenario->period->id);
+        $file = app(HrAggregateExport::class)->download($scenario->hr, $scenario->period->id);
+        $path = $file->getFile()->getPathname();
+        try {
+            $rows = app(Workbook::class)->read($path, HrAggregateExport::HEADERS);
+            $this->assertSame('withheld', $rows[0]['status']);
+            $this->assertSame('', $rows[0]['score_100']);
+            $this->assertSame('', $rows[0]['comparability_key']);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    #[DataProvider('hrExportPrivacyCases')]
+    public function test_hr_export_never_releases_nonanonymous_or_unavailable_scores(int $minimum, bool $anonymous, array $values, string $expected): void
+    {
+        $scenario = new AssessmentScenario;
+        $scenario->period->scoringPolicy()->firstOrFail()->update(['categories' => [['reviewer_category_id' => $scenario->category->id, 'weight' => 100, 'minimum' => $minimum, 'anonymous' => $anonymous]]]);
+        $this->open($scenario);
+        $this->responses($scenario, $scenario->category->id, $values);
+        $result = $this->process($scenario);
+        app(ResultPublication::class)->publish($scenario->hr, $scenario->period->id);
+        $file = app(HrAggregateExport::class)->download($scenario->hr, $scenario->period->id);
+        $path = $file->getFile()->getPathname();
+        try {
+            $rows = app(Workbook::class)->read($path, HrAggregateExport::HEADERS);
+            $this->assertSame($expected, $rows[0]['status']);
+            $this->assertSame('', $rows[0]['score_100']);
+            $this->assertSame('', $rows[0]['comparability_key']);
+            $this->assertSame($expected === 'withheld' ? 'valid' : $expected, $result->report['overall']['status']);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public static function hrExportPrivacyCases(): array
+    {
+        return [
+            'single nonanonymous' => [1, false, [5], 'withheld'],
+            'two anonymous' => [2, true, [3, 5], 'withheld'],
+            'source suppressed' => [3, true, [3, 5], 'suppressed'],
+            'not applicable' => [3, true, array_fill(0, 3, InstrumentDefinition::NOT_APPLICABLE), 'not_applicable'],
+        ];
     }
 
     private function open(AssessmentScenario $scenario): void
