@@ -116,6 +116,6 @@ final class HrAggregateExport
             throw ValidationException::withMessages(['period_id' => 'Skor atau kunci perbandingan snapshot tidak valid.']);
         }
 
-        return ['valid', number_format((float) $score,2,'.',''), $result->comparability_key];
+        return ['valid', number_format((float) $score, 2, '.', ''), $result->comparability_key];
     }
 }
