@@ -721,6 +721,8 @@ try {
         assert.equal(await numeric.inputValue(), '');
         assert.equal(await slider.getAttribute('name'), null);
         assert.equal(await progress.innerText(), '0');
+        const dimensionProgress = reviewer.locator('[data-dimension-progress]').first();
+        assert.match(await dimensionProgress.textContent(), /^0\/\d+ wajib$/);
         assert.equal(await form.locator('[data-number-status]').innerText(), 'Belum dijawab');
 
         const assignmentUrl = reviewer.url();
@@ -736,6 +738,9 @@ try {
                 const answer = element.elements.namedItem('answers[q_long]');
                 answer.value = value;
                 answer.dispatchEvent(new Event('input', { bubbles: true }));
+                if (window.dispatchEvent(new Event('beforeunload', { cancelable: true }))) {
+                    throw new Error('Pending edits must protect against leaving the form');
+                }
                 element.requestSubmit(element.querySelector('button[type=submit]'));
             }, unsavedAnswer),
         ]);
@@ -773,6 +778,8 @@ try {
         }, payload => payload.answers.q_numeric === '0');
         assert.equal(await numeric.inputValue(), '0');
         assert.equal(await progress.innerText(), '2');
+        assert.match(await dimensionProgress.textContent(), /^[1-9]\d*\/\d+ wajib$/);
+        assert.ok(await reviewer.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 'Saved answers should not trigger a leave warning');
 
         const priorRevision = await revision.inputValue();
         await numeric.fill('101');
@@ -832,6 +839,14 @@ try {
         await reviewer.getByText('72.5', { exact: true }).waitFor({ state: 'visible' });
         await reviewer.getByText('Rendah, Tinggi', { exact: true }).waitFor({ state: 'visible' });
         await reviewer.getByText('QA singkat', { exact: true }).waitFor({ state: 'visible' });
+        const editSection = reviewer.getByRole('link', { name: /^Ubah bagian / }).first();
+        assert.match(await editSection.getAttribute('href'), /#dimensi-/);
+        await editSection.click();
+        await form.waitFor({ state: 'visible' });
+        assert.match(reviewer.url(), /#dimensi-/);
+        assert.equal(await numeric.inputValue(), '72.5');
+        await reviewer.getByRole('button', { name: 'Tinjau Jawaban' }).click();
+        await reviewer.getByRole('heading', { name: 'Tinjau Jawaban' }).waitFor({ state: 'visible' });
         await reviewer.locator('input[name=confirm]').check();
         await reviewer.getByRole('button', { name: 'Kirim Penilaian' }).click();
         await reviewer.getByRole('heading', { name: 'Penilaian Terkirim' }).waitFor({ state: 'visible' });

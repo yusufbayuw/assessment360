@@ -30,7 +30,18 @@
                 <nav aria-labelledby="dimension-heading">
                 <ul>
                     @foreach($dimensions as $dimension)
-                        <li><a href="#dimensi-{{ $dimension['code'] }}">{{ $dimension['label'] }} @svg('heroicon-o-chevron-right', 'portal-icon')</a></li>
+                        @php
+                            $dimensionQuestions = \App\Services\Assessment\InstrumentDefinition::questions([$dimension]);
+                            $dimensionRequired = array_filter($dimensionQuestions, fn (array $question) => $question['required']);
+                            $tracked = $dimensionRequired ?: $dimensionQuestions;
+                            $dimensionAnswered = count(array_intersect_key($answers, $tracked));
+                        @endphp
+                        <li>
+                            <a href="#dimensi-{{ $dimension['code'] }}">
+                                <span class="dimension-link-label">{{ $dimension['label'] }}</span>
+                                <span class="dimension-progress" data-dimension-progress data-required-only="{{ $dimensionRequired ? 'true' : 'false' }}">{{ $dimensionAnswered }}/{{ count($tracked) }} {{ $dimensionRequired ? 'wajib' : 'opsional' }}</span>
+                            </a>
+                        </li>
                     @endforeach
                 </ul>
                 </nav>

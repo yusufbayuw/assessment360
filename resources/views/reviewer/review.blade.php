@@ -14,7 +14,10 @@
                 @endphp
                 @continue($questions === [])
                 <section class="portal-card review-card">
-                    <h2>{{ $dimension['label'] }}</h2>
+                    <header class="review-card-heading">
+                        <h2>{{ $dimension['label'] }}</h2>
+                        <a class="review-edit" href="{{ route('reviewer.assignment', $assignment) }}#dimensi-{{ $dimension['code'] }}" aria-label="Ubah bagian {{ $dimension['label'] }}">Ubah bagian @svg('heroicon-o-pencil-square', 'portal-icon')</a>
+                    </header>
                     <dl>
                         @foreach($questions as $code => $question)
                             @continue(!$question['required'] && !array_key_exists($code, $answers))

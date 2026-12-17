@@ -45,6 +45,17 @@ if (form) {
     let inFlight = false;
     let dirty = false;
     let conflicted = false;
+    let unsaved = false;
+    const warnBeforeLeaving = event => {
+        if (!unsaved) return;
+        event.preventDefault();
+        event.returnValue = true;
+    };
+    const markUnsaved = value => {
+        unsaved = value;
+        if (value) window.addEventListener('beforeunload', warnBeforeLeaving);
+        else window.removeEventListener('beforeunload', warnBeforeLeaving);
+    };
 
     const collect = () => {
         const answers = Object.create(null);
@@ -72,6 +83,14 @@ if (form) {
         const requiredCount = requiredQuestions.filter(question => completed.has(question.dataset.questionCode)).length;
         requiredAnswered.textContent = requiredCount;
         if (requiredProgress) requiredProgress.value = requiredCount;
+        for (const progress of guide?.querySelectorAll('[data-dimension-progress]') ?? []) {
+            const section = document.getElementById(progress.closest('a').hash.slice(1));
+            if (!section) continue;
+            const requiredOnly = progress.dataset.requiredOnly === 'true';
+            const tracked = [...section.querySelectorAll(requiredOnly ? '[data-question][data-required="true"]' : '[data-question]')];
+            const count = tracked.filter(question => completed.has(question.dataset.questionCode)).length;
+            progress.textContent = count + '/' + tracked.length + (requiredOnly ? ' wajib' : ' opsional');
+        }
         return completed;
     };
 
@@ -112,7 +131,8 @@ if (form) {
             if (response.ok) {
                 const data = await response.json();
                 revision.value = data.revision;
-                setSaveStatus('Draf tersimpan');
+                if (!dirty) markUnsaved(false);
+                setSaveStatus(dirty ? 'Perubahan belum tersimpan…' : 'Draf tersimpan');
             } else if ([401, 403, 409, 419, 423].includes(response.status)) {
                 conflicted = true;
                 setSaveStatus('Draf tidak tersimpan karena sesi, periode, atau jawaban berubah. Muat ulang halaman.', 'error');
@@ -150,6 +170,8 @@ if (form) {
         }
 
         dirty = true;
+        markUnsaved(true);
+        setSaveStatus('Perubahan belum tersimpan…');
         window.clearTimeout(timer);
         timer = window.setTimeout(save, 650);
     });
@@ -161,6 +183,11 @@ if (form) {
 
     form.addEventListener('submit', (event) => {
         window.clearTimeout(timer);
-        if (inFlight || conflicted) event.preventDefault();
+        if (inFlight || conflicted) {
+            event.preventDefault();
+            return;
+        }
+        // The normal POST includes every current answer, including pending edits.
+        markUnsaved(false);
     });
 }
