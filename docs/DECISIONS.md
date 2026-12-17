@@ -55,3 +55,7 @@ During integration review, version allocation and draft-existence checks use loc
 ## Reviewer username prefix
 
 The global reviewer username prefix is configured by Super Administrators (1–7 ASCII alphanumeric characters, default RV). Each issuance uses one prefix snapshot and eight CSPRNG characters; credential reset never renames an account. Login validates the full compatible format independently of the current prefix. Settings audit records the old and new prefix. The additive migration retains existing usernames; rollback is blocked if a non-RV prefix or account exists.
+
+## Optional organization branding
+
+New installations use the application name with no organization name. The existing non-null string field stores an empty string for unconfigured branding; portal subtitles omit it and document headings fall back to the application name. Existing persisted branding is not reset automatically because the old default is indistinguishable from a deliberately configured organization. Administrators can clear or replace branding in Settings without altering historical records or reviewer credentials.

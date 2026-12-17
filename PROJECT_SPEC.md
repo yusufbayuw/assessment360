@@ -10,7 +10,7 @@ Do not stop at planning. Implement the application incrementally.
 
 Repository: assessment360
 Application: 360 Degree Employee Assessment System
-Initial organization: Yayasan Taruna Bakti
+Organization: optional, empty by default
 
 Build a reusable white-label employee assessment system
 for schools, universities, foundations, and organizations.
@@ -665,7 +665,7 @@ Example organizational units:
 - SMP
 - SMA
 - Universitas
-- Kantor Yayasan
+- Kantor Pusat
 
 Include employees, positions, reviewers,
 instruments, assignments, draft responses,

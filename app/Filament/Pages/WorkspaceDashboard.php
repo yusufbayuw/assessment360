@@ -103,7 +103,7 @@ class WorkspaceDashboard extends Dashboard
                 $components[] = EmptyState::make('Belum ada pekerjaan untuk modul yang diaktifkan.')->icon('heroicon-o-clipboard-document-list');
             }
 
-            return [Section::make($workspace['title'])->description($workspace['settings']->organization_name)
+            return [Section::make($workspace['title'])->description($workspace['settings']->organization_name ?: null)
                 ->icon('heroicon-o-clipboard-document-check')->schema($components)];
         });
     }

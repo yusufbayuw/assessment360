@@ -155,14 +155,14 @@ class AssessmentDemoSeeder extends Seeder
 
     private function organization(): array
     {
-        $office = OrganizationalUnit::create(['code' => 'DEMO-OFFICE', 'name' => 'Kantor Yayasan (Demo)', 'type' => 'Kantor']);
+        $office = OrganizationalUnit::create(['code' => 'DEMO-OFFICE', 'name' => 'Kantor Pusat (Demo)', 'type' => 'Kantor']);
         $units = [$office];
         foreach (['TK', 'SD', 'SMP', 'SMA', 'Universitas'] as $index => $name) {
             $units[] = OrganizationalUnit::create(['code' => 'DEMO-U'.($index + 1), 'name' => $name.' (Demo)', 'type' => 'Pendidikan', 'parent_id' => $office->id]);
         }
         $positions = [];
         foreach ([
-            'LEADER' => ['Pimpinan Yayasan', 'Pimpinan', null],
+            'LEADER' => ['Pimpinan Organisasi', 'Pimpinan', null],
             'HEAD' => ['Kepala Unit', 'Pimpinan', 'LEADER'],
             'COORD' => ['Koordinator', 'Koordinator', 'HEAD'],
             'TEACHER' => ['Pengajar', 'Pendidik', 'COORD'],

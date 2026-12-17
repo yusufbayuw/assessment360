@@ -1,6 +1,6 @@
 # Assessment360
 
-Assessment360 is a white-label employee assessment application. The initial organization is Yayasan Taruna Bakti. Filament serves the Indonesian administration panel at `/admin`, and the separate reviewer portal is at `/`.
+Assessment360 is a white-label employee assessment application. Organization branding is optional and empty by default. Existing configured branding is preserved; administrators can clear the organization name in Settings. To return an upgraded installation to neutral branding, review and clear the organization name, logo, favicon, address, letterhead, signatory, and any organization-specific instructions or templates as appropriate. Set the reviewer username prefix for new accounts if needed; existing usernames and historical documents are not rewritten. Filament serves the Indonesian administration panel at `/admin`, and the separate reviewer portal is at `/`.
 
 ## Local setup
 

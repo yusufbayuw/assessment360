@@ -27,7 +27,7 @@
             @if($logo)
                 <img class="logo" src="{{ $logo }}" alt="">
             @endif
-            <div class="organization">{{ $settings->letterhead ?: $letter['organization'] }}</div>
+            <div class="organization">{{ $settings->letterhead ?: ($letter['organization'] ?: $letter['application']) }}</div>
             @if($settings->organization_address)
                 <div>{{ $settings->organization_address }}</div>
             @endif

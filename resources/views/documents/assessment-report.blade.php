@@ -24,7 +24,7 @@
     </style>
 </head>
 <body>
-    <strong>{{ $settings->organization_name }}</strong>
+    <strong>{{ $settings->organization_name ?: $settings->application_name }}</strong>
     <h1>{{ $title }}</h1>
     <p>Dokumen internal · {{ now($settings->timezone)->format('d/m/Y H:i T') }}</p>
     @if(!empty($summary))
