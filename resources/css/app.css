@@ -173,6 +173,8 @@
 .form-guide ul { display: grid; gap: .2rem; margin: 0; padding: 0; list-style: none; }
 .form-guide a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .65rem .45rem; border-radius: .5rem; min-height: 2.6rem; color: var(--action); text-decoration: none; font-size: .88rem; font-weight: 650; }
 .form-guide a:hover, .form-guide a:focus-visible { background: var(--tint); }
+.form-guide .dimension-link-label { min-width: 0; overflow-wrap: anywhere; }
+.form-guide .dimension-progress { flex: none; color: var(--muted); font-size: .73rem; font-variant-numeric: tabular-nums; font-weight: 600; }
 .assessment-form { display: grid; gap: .9rem; min-width: 0; }
 .answer-progress { display: grid; gap: .6rem; padding: .93rem 1.1rem; }
 .answer-progress > div { display: flex; justify-content: space-between; gap: .65rem; font-size: .87rem; }
@@ -203,6 +205,8 @@
 .review-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, .44fr); gap: 1.3rem; align-items: start; }
 .review-groups { display: grid; gap: .8rem; }
 .review-card { padding: 1.2rem 1.35rem; }
+.review-card-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; }
+.review-edit { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; color: var(--action); font-size: .85rem; font-weight: 650; }
 .review-card dl { margin: .45rem 0 0; }
 .review-card dl > div { padding: .72rem 0; }
 .review-card dl > div + div { border-top: 1px solid var(--line); }

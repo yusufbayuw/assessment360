@@ -140,15 +140,18 @@ class ReviewerWorkflowTest extends TestCase
         $this->get('/admin')->assertRedirect('/admin/login');
         $this->get(route('reviewer.assignment', $foreign))->assertNotFound();
         $this->postJson(route('reviewer.autosave', $foreign), ['revision' => 0, 'answers' => ['helps' => 5]])->assertNotFound();
-        $this->get(route('reviewer.assignment', $mine))->assertOk()->assertSee('Membantu tim menyelesaikan tugas');
+        $this->get(route('reviewer.assignment', $mine))->assertOk()->assertSee('Membantu tim menyelesaikan tugas')
+            ->assertSee('data-dimension-progress', false)->assertSee('0/1 wajib');
         $this->postJson(route('reviewer.autosave', $mine), ['revision' => 0, 'answers' => ['helps' => 4, 'comment' => 'Catatan uji privat']])
             ->assertOk()->assertJsonPath('revision', 1);
-        $this->get(route('reviewer.assignment', $mine))->assertOk()->assertSee('Catatan uji privat');
+        $this->get(route('reviewer.assignment', $mine))->assertOk()->assertSee('Catatan uji privat')->assertSee('1/1 wajib');
 
         $this->postJson(route('reviewer.autosave', $mine), ['revision' => 0, 'answers' => ['helps' => 1]])->assertConflict();
         $this->post(route('reviewer.submit', $mine), ['revision' => 1, 'confirm' => 1])->assertConflict();
         $this->post(route('reviewer.prepare-review', $mine), ['revision' => 1, 'answers' => ['helps' => 4, 'comment' => 'Catatan uji privat']])->assertRedirect(route('reviewer.review', $mine));
-        $this->get(route('reviewer.review', $mine))->assertOk()->assertSee('Catatan uji privat');
+        $this->get(route('reviewer.review', $mine))->assertOk()->assertSee('Catatan uji privat')
+            ->assertSee(route('reviewer.assignment', $mine).'#dimensi-teamwork', false)
+            ->assertSee('Ubah bagian Kerja Sama');
         $this->post(route('reviewer.submit', $mine), ['revision' => 2, 'confirm' => 1])->assertRedirect(route('reviewer.assignment', $mine));
         $this->post(route('reviewer.submit', $mine), ['revision' => 2, 'confirm' => 1])->assertConflict();
         $this->get(route('reviewer.assignment', $mine))->assertOk()->assertSee('Penilaian Terkirim')->assertDontSee('Catatan uji privat');
