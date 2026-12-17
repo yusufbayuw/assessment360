@@ -23,7 +23,7 @@ class ApplicationSetting extends Model
 
     protected $attributes = [
         'id' => 1,
-        'organization_name' => 'Yayasan Taruna Bakti',
+        'organization_name' => '',
         'application_name' => 'Assessment360',
         'timezone' => 'Asia/Jakarta',
         'locale' => 'id',

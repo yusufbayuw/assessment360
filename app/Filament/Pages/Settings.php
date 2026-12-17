@@ -52,8 +52,8 @@ class Settings extends Page
         return $schema->model(ApplicationSetting::current())->statePath('data')->components([
             Section::make('Identitas')->columns(2)->schema([
                 TextInput::make('organization_name')
-                    ->helperText('Nama organisasi yang tampil pada aplikasi dan dokumen.')
-                    ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Digunakan untuk branding portal/panel dan dokumen yang dibuat. Tidak mengubah nama unit atau identitas peserta pada snapshot.')->label('Nama Organisasi')->required()->maxLength(255),
+                    ->helperText('Opsional. Kosongkan untuk menggunakan identitas aplikasi saja.')
+                    ->hintIcon('heroicon-o-information-circle', 'Opsional, maksimal 255 karakter. Tidak mengubah nama unit atau identitas peserta pada snapshot.')->label('Nama Organisasi')->maxLength(255),
                 TextInput::make('application_name')
                     ->helperText('Nama produk yang tampil pada antarmuka.')
                     ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Mengubah judul dan branding aplikasi, bukan URL, database atau akses pengguna.')->label('Nama Aplikasi')->required()->maxLength(255),
@@ -80,7 +80,7 @@ class Settings extends Page
                     ->hintIcon('heroicon-o-information-circle', 'Maksimal 1.000 karakter. Dicantumkan pada surat penugasan yang dihasilkan apabila diisi. Tidak mengubah data lokasi unit.')->label('Alamat')->maxLength(1000),
                 Textarea::make('letterhead')
                     ->helperText('Opsional, isi teks kop surat.')
-                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 1.000 karakter. Menggantikan nama organisasi pada bagian kop surat; jika kosong nama organisasi digunakan. Berlaku pada PDF yang dibuat setelah pengaturan disimpan.')->label('Kop Surat')->maxLength(1000),
+                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 1.000 karakter. Menggantikan nama organisasi pada bagian kop surat; jika kedua pengaturan kosong, nama aplikasi digunakan. Berlaku pada PDF yang dibuat setelah pengaturan disimpan.')->label('Kop Surat')->maxLength(1000),
                 Textarea::make('instructions')
                     ->helperText('Petunjuk umum pengisian bagi penilai.')
                     ->hintIcon('heroicon-o-information-circle', 'Opsional, maksimal 4.000 karakter. Ditampilkan di portal sebagai arahan umum. Bukan pengganti aturan wajib, tenggat atau instrumen. Hindari memasukkan informasi pribadi dan kredensial.')->label('Petunjuk Penilaian')->maxLength(4000),
@@ -125,6 +125,7 @@ class Settings extends Page
     {
         Gate::authorize('update', ApplicationSetting::current());
         $data = $this->form->getState();
+        $data['organization_name'] = trim((string) ($data['organization_name'] ?? ''));
         $data['reviewer_username_prefix'] = ReviewerUsername::normalizePrefix($data['reviewer_username_prefix']);
         DB::transaction(function () use ($data): void {
             $record = ApplicationSetting::query()->lockForUpdate()->find(1) ?? new ApplicationSetting;

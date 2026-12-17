@@ -34,23 +34,23 @@ class ReviewerUsernameSettingsTest extends TestCase
         $component = Livewire::test(Settings::class)
             ->assertSee('Akun Penilai')
             ->assertSee('RV-K7M4X9AB')
-            ->fillForm(['reviewer_username_prefix' => 'ytb360'])
-            ->assertSee('YTB360-K7M4X9AB')
+            ->fillForm(['reviewer_username_prefix' => 'org360'])
+            ->assertSee('ORG360-K7M4X9AB')
             ->call('save')
             ->assertHasNoFormErrors();
 
-        $this->assertSame('YTB360', ApplicationSetting::current()->reviewer_username_prefix);
+        $this->assertSame('ORG360', ApplicationSetting::current()->reviewer_username_prefix);
         $audit = AuditEntry::where('event', 'settings.updated')->latest('id')->firstOrFail();
         $this->assertSame($admin->id, $audit->actor_id);
         $this->assertSame([
             'reviewer_username_prefix_before' => 'RV',
-            'reviewer_username_prefix_after' => 'YTB360',
+            'reviewer_username_prefix_after' => 'ORG360',
         ], $audit->context);
 
         foreach (['', 'TOOLONG8', 'RV-X', 'A B', 'Å', '<RV>'] as $invalid) {
             $component->fillForm(['reviewer_username_prefix' => $invalid])
                 ->call('save')->assertHasFormErrors(['reviewer_username_prefix']);
-            $this->assertSame('YTB360', ApplicationSetting::current()->reviewer_username_prefix);
+            $this->assertSame('ORG360', ApplicationSetting::current()->reviewer_username_prefix);
         }
 
         $component->fillForm(['reviewer_username_prefix' => 'A123456'])->call('save')->assertHasNoFormErrors();
@@ -73,11 +73,11 @@ class ReviewerUsernameSettingsTest extends TestCase
         $legacy = $issue(1)[0];
         $this->assertMatchesRegularExpression('/^RV-[A-HJ-NP-Z2-9]{8}$/', $legacy['account']->username);
 
-        ApplicationSetting::updateOrCreate(['id' => 1], ['reviewer_username_prefix' => 'YTB']);
-        $this->actingAs($s->hr, 'web')->get(IssueReviewerAccounts::getUrl(panel: 'admin'))->assertOk()->assertSee('YTB-XXXXXXXX');
+        ApplicationSetting::updateOrCreate(['id' => 1], ['reviewer_username_prefix' => 'ORG']);
+        $this->actingAs($s->hr, 'web')->get(IssueReviewerAccounts::getUrl(panel: 'admin'))->assertOk()->assertSee('ORG-XXXXXXXX');
         $new = $issue(2);
         foreach ($new as $entry) {
-            $this->assertMatchesRegularExpression('/^YTB-[A-HJ-NP-Z2-9]{8}$/', $entry['account']->username);
+            $this->assertMatchesRegularExpression('/^ORG-[A-HJ-NP-Z2-9]{8}$/', $entry['account']->username);
             $this->assertTrue(Hash::check($entry['password'], $entry['account']->fresh()->password));
         }
         $this->assertNotSame($new[0]['account']->username, $new[1]['account']->username);

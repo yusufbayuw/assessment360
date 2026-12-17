@@ -73,7 +73,7 @@ class AdministrationTest extends TestCase
         $user = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
         $this->get('/admin/login')->assertOk()->assertSee('Gunakan email pengguna administrasi.')
             ->assertSee('Gunakan hanya pada perangkat pribadi tepercaya.');
-        $this->actingAs($user)->get('/admin/settings')->assertOk()->assertSee('Yayasan Taruna Bakti')
+        $this->actingAs($user)->get('/admin/settings')->assertOk()->assertSee('Nama Organisasi')
             ->assertSee('Jumlah hari sebelum draf lama dibersihkan.')
             ->assertSee('1–365 hari')->assertSee('Masa berlaku unduhan ekspor dalam jam.');
     }

@@ -22,7 +22,7 @@
                 @else
                     <span class="brand-mark" aria-hidden="true">@svg('heroicon-o-clipboard-document-check', 'portal-icon')</span>
                 @endif
-                <span>{{ $settings->application_name }}<small>{{ $settings->organization_name }}</small></span>
+                <span>{{ $settings->application_name }}@if(filled($settings->organization_name))<small>{{ $settings->organization_name }}</small>@endif</span>
             </a>
             @auth('reviewer')
                 <form method="post" action="{{ route('reviewer.logout') }}">
@@ -44,7 +44,7 @@
         @yield('content')
     </main>
     <footer class="portal-wrap portal-footer">
-        <span>{{ $settings->organization_name }}</span>
+        <span>{{ $settings->organization_name ?: $settings->application_name }}</span>
         <span>@svg('heroicon-o-lock-closed', 'portal-icon') Portal penilaian internal</span>
     </footer>
 </body>

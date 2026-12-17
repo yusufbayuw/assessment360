@@ -45,6 +45,7 @@ class ConfidentialLetterReprintTest extends TestCase
         $letters = app(AssignmentLetters::class);
         $this->assertFalse(ApplicationSetting::current()->letter_show_assessed_employees);
         $letters->render([$entry], $template);
+        $this->assertStringContainsString('<div class="organization">Assessment360</div>', $capture->html);
         $this->assertStringContainsString('Kredensial Akses', $capture->html);
         $this->assertStringContainsString('Daftar pegawai yang dinilai tersedia', $capture->html);
         $this->assertFalse(str_contains($capture->html, $name));
