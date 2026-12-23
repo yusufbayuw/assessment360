@@ -774,6 +774,29 @@ try {
         assert.equal(await numeric.inputValue(), '0');
         assert.equal(await progress.innerText(), '2');
 
+        // A failed autosave must never present the previous saved state as current.
+        await reviewer.route(assignmentUrl + '/draf', route => route.abort('failed'), { times: 1 });
+        const pending = await form.evaluate(element => {
+            const answer = element.elements.namedItem('answers[q_long]');
+            answer.value = 'QA pemulihan draf';
+            answer.dispatchEvent(new Event('input', { bubbles: true }));
+            return {
+                message: element.querySelector('[data-save-status]').textContent,
+                mobileMessage: element.querySelector('[data-mobile-save-status]').textContent,
+                guarded: !window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+            };
+        });
+        assert.equal(pending.message, 'Perubahan belum tersimpan…');
+        assert.equal(pending.mobileMessage, pending.message);
+        assert.ok(pending.guarded, 'Pending changes must warn before leaving');
+        await status.filter({ hasText: 'Koneksi terganggu. Draf belum tersimpan.' }).waitFor();
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-draft-recovery.png') });
+        assert.ok(await reviewer.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 'Failed save must retain leave protection');
+        await expectSaved(() => form.locator('[data-save-retry]').click(),
+            payload => payload.answers.q_long === 'QA pemulihan draf');
+        assert.ok(await reviewer.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 'Saved draft must not block leaving');
+        console.log('PASS immediate unsaved feedback, failed autosave and explicit retry with leave protection');
+
         const priorRevision = await revision.inputValue();
         await numeric.fill('101');
         await form.locator('[data-number-error]').waitFor({ state: 'visible' });
