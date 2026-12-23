@@ -92,7 +92,7 @@ $scenario->category->update(['name' => 'QA Rekan Kerja']);
 $secondCategory = ReviewerCategory::factory()->create(['name' => 'QA Penerima Layanan']);
 ReviewerCategory::factory()->create(['name' => 'QA Penilaian Diri', 'is_self' => true, 'default_weight' => 10]);
 ReviewerCategory::factory()->create(['name' => 'QA Rekan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1]);
-ReviewerCategory::factory()->create(['name' => 'QA Atasan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1, 'anonymous' => false]);
+ReviewerCategory::factory()->create(['name' => 'QA Atasan Konfigurabel', 'default_weight' => 45, 'default_minimum' => 1, 'anonymous' => false, 'relationship_policy' => ['type' => 'direct_supervisor', 'cross_unit' => true, 'target' => 1, 'maximum' => 1]]);
 $scenario->period->scoringPolicy->update([
     'name' => 'QA Template Pembobotan',
     'categories' => [

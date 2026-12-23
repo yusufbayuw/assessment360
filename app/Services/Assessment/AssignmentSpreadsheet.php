@@ -14,6 +14,8 @@ class AssignmentSpreadsheet
 {
     public const array HEADERS = ['nama_pengguna', 'nomor_pegawai', 'kode_kategori'];
 
+    public const array OPTIONAL_HEADERS = ['alasan_pengecualian'];
+
     public function __construct(private AssignmentMapping $mapping) {}
 
     public function preview(User $actor, int $periodId, array $rows): array
@@ -45,7 +47,7 @@ class AssignmentSpreadsheet
                 throw ValidationException::withMessages(['file' => "Baris {$row['row']}: nama pengguna, nomor pegawai atau kategori tidak ditemukan dalam periode."]);
             }
 
-            return ['reviewer_account_id' => $reviewer, 'period_employee_id' => $participant->id, 'reviewer_category_id' => $category];
+            return ['reviewer_account_id' => $reviewer, 'period_employee_id' => $participant->id, 'reviewer_category_id' => $category, 'exception_reason' => $row['alasan_pengecualian'] ?? null];
         }, $rows);
     }
 }

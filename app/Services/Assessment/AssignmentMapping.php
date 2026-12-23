@@ -23,7 +23,7 @@ class AssignmentMapping
         Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
         $period = AssessmentPeriod::findOrFail($periodId);
 
-        return $this->prepare($period, $rows);
+        return $this->prepare($actor, $period, $rows);
     }
 
     /** Only the employee's own usable internal account may receive a self assignment. */
@@ -92,7 +92,7 @@ class AssignmentMapping
         }
 
         return [
-            'preview' => $rows === [] ? [] : $this->prepare($period, $rows),
+            'preview' => $rows === [] ? [] : $this->prepare($actor, $period, $rows),
             'missing' => $missing, 'inactive' => $inactive, 'already' => $already, 'remaining' => $remaining, 'not_configured' => $notConfigured,
         ];
     }
@@ -104,7 +104,7 @@ class AssignmentMapping
         return DB::transaction(function () use ($actor, $periodId, $rows): int {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             $this->lockReviewers($period, array_column($rows, 'reviewer_account_id'));
-            $plan = $this->prepare($period, $rows);
+            $plan = $this->prepare($actor, $period, $rows);
             $created = 0;
             foreach ($plan as $item) {
                 if ($item['existing']) {
@@ -112,6 +112,7 @@ class AssignmentMapping
                 }
                 $assignment = AssessmentAssignment::create($item['attributes']);
                 AuditEntry::record('assignment.created', $assignment, $actor, ['period_id' => $period->id]);
+                $this->auditException($actor, $assignment, $item);
                 $created++;
             }
 
@@ -139,8 +140,11 @@ class AssignmentMapping
             'revision' => ['required', 'integer', 'min:0'],
         ])->validate();
 
-        return DB::transaction(function () use ($actor, $assignmentId, $expectedRevision, $reason, $replacement): ?AssessmentAssignment {
-            $initial = AssessmentAssignment::findOrFail($assignmentId);
+        // Read the immutable period identity outside the transaction so MariaDB
+        // cannot establish a stale consistent-read snapshot before the period lock.
+        $initial = AssessmentAssignment::findOrFail($assignmentId);
+
+        return DB::transaction(function () use ($actor, $assignmentId, $expectedRevision, $reason, $replacement, $initial): ?AssessmentAssignment {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($initial->assessment_period_id);
             Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
             $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at,
@@ -162,9 +166,10 @@ class AssignmentMapping
             $assignment->delete(); // FK removes only the unsubmitted encrypted draft.
             $newAssignment = null;
             if ($replacement !== null) {
-                $plan = $this->prepare($period, [$replacement]);
+                $plan = $this->prepare($actor, $period, [$replacement]);
                 $this->require(! $plan[0]['existing'], 'Penugasan pengganti sudah ada. Hapus penugasan lama saja jika memang diperlukan.');
                 $newAssignment = AssessmentAssignment::create($plan[0]['attributes']);
+                $this->auditException($actor, $newAssignment, $plan[0]);
             }
             AuditEntry::record($replacement === null ? 'assignment.cancelled' : 'assignment.replaced', $assignment, $actor, [
                 'period_id' => $period->id, ...$before, 'reason_code' => $reason, 'draft_discarded' => $hadDraft,
@@ -183,7 +188,7 @@ class AssignmentMapping
         ReviewerAccount::where('assessment_period_id', $period->id)->whereKey($reviewers)->orderBy('id')->lockForUpdate()->get(['id']);
     }
 
-    private function prepare(AssessmentPeriod $period, array $rows): array
+    private function prepare(User $actor, AssessmentPeriod $period, array $rows): array
     {
         $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at, 'Periode belum siap atau sudah berakhir.');
         $rows = Validator::make(['rows' => $rows], [
@@ -191,6 +196,7 @@ class AssignmentMapping
             'rows.*.reviewer_account_id' => ['required', 'integer', 'min:1'],
             'rows.*.period_employee_id' => ['required', 'integer', 'min:1'],
             'rows.*.reviewer_category_id' => ['required', 'integer', 'min:1'],
+            'rows.*.exception_reason' => ['nullable', 'string', 'max:500'],
         ])->validate()['rows'];
         $reviewers = ReviewerAccount::where('assessment_period_id', $period->id)
             ->whereKey(array_column($rows, 'reviewer_account_id'))->with('recipient')->get()->each(fn (ReviewerAccount $account) => $account->setRelation('period', $period))->keyBy('id');
@@ -203,6 +209,14 @@ class AssignmentMapping
 
         $versionIds = $participants->flatMap(fn ($participant): array => array_filter(array_column($participant->scoringConfiguration($period)['categories'], 'instrument_version_id')))->unique()->values()->all();
         $versions = InstrumentVersion::whereKey($versionIds)->get()->keyBy('id');
+        $reviewerPeople = $period->participants()->whereIn('employee_id', $reviewers->map(fn (ReviewerAccount $account) => $account->recipient?->employee_id)->filter()->unique())->get()->keyBy('employee_id');
+        // Include all existing assignments, not just accounts in the submitted batch.
+        // Confirmation and corrections serialize on the existing period lock.
+        $counts = AssessmentAssignment::where('assessment_period_id', $period->id)
+            ->whereIn('period_employee_id', $participants->keys())
+            ->selectRaw('period_employee_id, reviewer_category_id, count(*) as total')
+            ->groupBy('period_employee_id', 'reviewer_category_id')->get()
+            ->mapWithKeys(fn ($count): array => [$count->period_employee_id.':'.$count->reviewer_category_id => (int) $count->total])->all();
         $plan = [];
         foreach ($rows as $row) {
             $reviewer = $reviewers->get($row['reviewer_account_id']);
@@ -219,7 +233,27 @@ class AssignmentMapping
             $key = $reviewer->id.':'.$participant->id;
             $previous = $existing->get($key)?->reviewer_category_id ?? $plan[$key]['attributes']['reviewer_category_id'] ?? null;
             $this->require($previous === null || (int) $previous === (int) $row['reviewer_category_id'], 'Pasangan penilai dan pegawai sudah menggunakan kategori lain.');
+            if (isset($plan[$key])) {
+                continue; // An identical pair in the batch must not consume quota twice.
+            }
+            $exceptionReason = null;
+            $policy = $category['relationship_policy'] ?? null;
+            if ($policy !== null && ! $existing->has($key)) {
+                $person = $reviewerPeople->get($reviewer->recipient?->employee_id);
+                if (! ReviewerRelationshipPolicy::matches($policy, $reviewer, $person, $participant)) {
+                    $reason = trim($row['exception_reason'] ?? '');
+                    $this->require($policy['allow_exception'] && $actor->hasPermission('system') && $reason !== '',
+                        'Hubungan penilai tidak sesuai kebijakan '.$category['name'].' untuk '.$participant->identity_snapshot['name'].'. Pilih penilai yang sesuai atau pengecualian Administrator Sistem yang diizinkan.');
+                    $exceptionReason = $reason;
+                }
+                $cohort = $participant->id.':'.$row['reviewer_category_id'];
+                $count = $counts[$cohort] ?? 0;
+                $this->require($policy['maximum'] === null || $count < $policy['maximum'],
+                    'Maksimum penugasan kategori '.$category['name'].' untuk '.$participant->identity_snapshot['name'].' telah tercapai.');
+                $counts[$cohort] = $count + 1;
+            }
             $plan[$key] = [
+                'exception_reason' => $exceptionReason,
                 'attributes' => [
                     'assessment_period_id' => $period->id,
                     'reviewer_account_id' => $reviewer->id,
@@ -236,6 +270,16 @@ class AssignmentMapping
         }
 
         return array_values($plan);
+    }
+
+    private function auditException(User $actor, AssessmentAssignment $assignment, array $item): void
+    {
+        if ($item['exception_reason'] !== null) {
+            AuditEntry::record('assignment.relationship_exception', $assignment, $actor, [
+                'period_id' => $assignment->assessment_period_id,
+                'reason' => $item['exception_reason'],
+            ]);
+        }
     }
 
     private function require(bool $condition, string $message): void

@@ -60,3 +60,8 @@ CI 47252047746 on commit 4b563db passed 55 tests on both SQLite (655 assertions)
 Selecting **Tinjau Jawaban** before autosave could discard valid edits when a required answer was missing. The reviewer portal now reloads those edits from the encrypted draft and shows which required answers are missing. The regression covers recovery, rejection of out-of-range values, and final submission after a successful review.
 
 Staging regressions reproduced redirects to `/merek/logo` when the browser sent no Referer and the previous session URL was the logo. Updated the reviewer redirects and removed session handling from the branding GETs. Added Chromium scenarios for invalid and successful reviewer login and for review before autosave. Chromium execution is pending in an approved runner, followed by independent browser results-privacy acceptance and MariaDB 11.4 verification.
+
+
+## DYN-01 — Reviewer relationship policy (review candidate)
+
+Native configuration in category defaults, templates and participant overrides; frozen structural matching; minimum/target/maximum; relationship exception with administrator authorization and audit; common validation for manual, bulk, import and correction; readiness displays target and maximum without changing scoring thresholds. Legacy imports and snapshots retain previous behavior. Exact-commit CI and review required before merge.

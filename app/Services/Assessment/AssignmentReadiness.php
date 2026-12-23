@@ -40,7 +40,7 @@ final class AssignmentReadiness
         $rows = collect();
         foreach ($period->participants()->lazyById(250) as $person) {
             foreach ($person->scoringConfiguration($period)['categories'] as $categoryId => $category) {
-                if ($category['weight'] <= 0) {
+                if ($category['weight'] <= 0 && ! isset($category['relationship_policy'])) {
                     continue;
                 }
                 $key = $person->id.':'.$categoryId;
@@ -49,7 +49,10 @@ final class AssignmentReadiness
                 $submitted = (int) ($count?->submitted ?? 0);
                 $assigned = (int) ($count?->assigned ?? 0);
                 $reachable = $active ? (int) ($count?->reachable ?? 0) : 0;
+                $target = $category['relationship_policy']['target'] ?? null;
                 $rows->put($key, [
+                    'target' => $target, 'maximum' => $category['relationship_policy']['maximum'] ?? null,
+                    'target_gap' => $target === null ? null : max(0, $target - $submitted - $reachable),
                     'participant_id' => $person->id, 'period_id' => $period->id, 'category_id' => (int) $categoryId,
                     'participant' => $person->identity_snapshot['name'], 'unit' => $person->identity_snapshot['unit'],
                     'category' => $category['name'], 'minimum' => $minimum, 'assigned' => $assigned,

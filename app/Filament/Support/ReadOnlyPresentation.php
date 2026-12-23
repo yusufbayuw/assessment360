@@ -6,6 +6,7 @@ use App\Enums\ResultStatus;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\CategoryPrivacy;
+use App\Services\Assessment\ReviewerRelationshipPolicy;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Grid;
@@ -104,9 +105,18 @@ final class ReadOnlyPresentation
         ];
         foreach (array_values($configuration['categories']) as $index => $category) {
             $prefix = 'frozen_'.$index.'_';
+            $policy = $category['relationship_policy'] ?? null;
+            $relationship = $category['is_self'] ? 'Penilaian diri' : ReviewerRelationshipPolicy::TYPES[$policy['type'] ?? 'manual'];
             $components[] = Section::make($category['name'])->compact()->key($prefix.'section')->columns(2)->schema([
                 TextEntry::make($prefix.'weight')->label('Bobot')->state($category['weight'].'%'),
                 TextEntry::make($prefix.'minimum')->label('Minimum penilai')->state((string) CategoryPrivacy::effectiveMinimum($category)),
+                TextEntry::make($prefix.'relationship')->label('Aturan hubungan')->state($relationship)->columnSpanFull(),
+                TextEntry::make($prefix.'target')->label('Target penilai')->state((string) ($category['is_self'] ? 1 : ($policy['target'] ?? 'Tidak ditetapkan'))),
+                TextEntry::make($prefix.'maximum')->label('Maksimum penugasan')->state((string) ($category['is_self'] ? 1 : ($policy['maximum'] ?? 'Tidak dibatasi'))),
+                ...($policy !== null && $policy['type'] !== 'manual' ? [
+                    TextEntry::make($prefix.'cross_unit')->label('Lintas unit')->state($policy['cross_unit'] ? 'Diizinkan' : 'Tidak diizinkan'),
+                    TextEntry::make($prefix.'exception')->label('Pengecualian')->state($policy['allow_exception'] ? 'Administrator Sistem dengan alasan' : 'Tidak diizinkan'),
+                ] : []),
                 TextEntry::make($prefix.'privacy')->label('Kerahasiaan')->state(CategoryPrivacy::label($category))->columnSpanFull(),
                 TextEntry::make($prefix.'version')->label('Versi instrumen')->state((string) ($category['instrument_version_id'] ?? 'Aturan historis per jabatan'))->columnSpanFull(),
             ]);

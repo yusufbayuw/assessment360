@@ -36,6 +36,7 @@ final class CategoryPolicyFields
             ->afterStateUpdated(function (mixed $state, Set $set): void {
                 $category = self::category($state);
                 if ($category !== null) {
+                    $set('relationship_policy', RelationshipPolicyFields::defaults($category->relationship_policy));
                     foreach ($category->policyDefaults() as $field => $value) {
                         $set($field, $value);
                     }
@@ -84,6 +85,7 @@ final class CategoryPolicyFields
                     ->hidden(fn (Get $get): bool => self::isSelf($get('reviewer_category_id')))
                     ->dehydratedWhenHidden()
                     ->dehydrateStateUsing(fn (Get $get, mixed $state): bool => ! self::isSelf($get('reviewer_category_id')) && (bool) $state),
+                ...RelationshipPolicyFields::fields(fn (Get $get): bool => self::isSelf($get('reviewer_category_id'))),
                 Text::make(fn (Get $get): string => self::notice($get))->columnSpanFull()
                     ->color(fn (Get $get): string => self::isSelf($get('reviewer_category_id')) ? 'gray'
                         : (! $get('anonymous') || (int) $get('minimum') < 3 ? 'warning' : 'gray')),

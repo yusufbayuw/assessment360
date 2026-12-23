@@ -26,6 +26,9 @@ class ScoringConfiguration
                 $row['minimum'] = max((int) $row['minimum'], (int) $oldThreshold);
             }
             unset($row['anonymity_threshold']);
+            // A copied legacy row must explicitly hydrate the native select.
+            // Never inherit a newer master relationship when editing old data.
+            $row['relationship_policy'] ??= ['type' => 'manual'];
 
             return $row;
         }, $rows);
@@ -39,6 +42,11 @@ class ScoringConfiguration
                 $row['minimum'] = $category['minimum'];
                 $row['anonymous'] = $category['anonymous'];
                 unset($row['anonymity_threshold']);
+            }
+
+            unset($row['relationship_policy']);
+            if (isset($category['relationship_policy'])) {
+                $row['relationship_policy'] = $category['relationship_policy'];
             }
 
             return $row;
@@ -55,6 +63,7 @@ class ScoringConfiguration
             'categories.*.minimum' => ['required', 'integer', 'between:1,1000'],
             'categories.*.anonymous' => ['sometimes', 'nullable', 'boolean'],
             'categories.*.anonymity_threshold' => ['sometimes', 'nullable', 'integer', 'between:1,1000'],
+            'categories.*.relationship_policy' => ['sometimes', 'nullable', 'array'],
             'categories.*.instrument_version_id' => ['nullable', 'integer', 'exists:instrument_versions,id'],
         ])->validate();
 
@@ -95,6 +104,10 @@ class ScoringConfiguration
                 'weight' => $weight,
                 'minimum' => $category->is_self ? 1 : $minimum,
             ];
+            $relationship = ReviewerRelationshipPolicy::normalize($item['relationship_policy'] ?? null, $snapshot[(string) $category->id]['minimum'], $category->is_self);
+            if ($relationship !== null) {
+                $snapshot[(string) $category->id]['relationship_policy'] = $relationship;
+            }
             // Keep the exact old snapshot shape for equivalent legacy data.
             if ($explicit || ($category->is_self && $weight > 0)) {
                 $snapshot[(string) $category->id]['anonymous'] = $anonymous;
