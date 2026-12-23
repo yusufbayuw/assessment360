@@ -191,12 +191,6 @@ class ReviewerCredentials
         }, 3);
     }
 
-    public const array ACCESS_REASONS = [
-        'operational' => 'Kebutuhan operasional',
-        'mistake' => 'Koreksi pengaturan / pencabutan',
-        'technical' => 'Gangguan teknis',
-    ];
-
     /**
      * Keep existing credentials when changing expiry. A revoked account is
      * restored only with a new password. Never return plaintext to Livewire.
@@ -205,7 +199,7 @@ class ReviewerCredentials
     {
         Validator::make(['mode' => $mode, 'reason' => $reason], [
             'mode' => ['required', 'in:extend,restore'],
-            'reason' => ['required', Rule::in(array_keys(self::ACCESS_REASONS))],
+            'reason' => ['required', 'string'],
         ])->validate();
 
         return DB::transaction(function () use ($actor, $ids, $mode, $deadline, $reason): int {
@@ -214,6 +208,7 @@ class ReviewerCredentials
             $this->ensureIssuable($period);
             $accounts = $this->batchSelection($actor, $ids, 'print', lock: true);
             $this->require($accounts->first()->assessment_period_id === $period->id, 'Periode akun berubah.');
+            $reasonLabel = AdministrativeMasterData::reasonLabel('access', $reason);
             $newExpiry = $deadline?->toImmutable()->utc();
             $effective = $newExpiry ?? $period->ends_at;
             $this->require($effective > now() && $effective > $period->starts_at && $effective <= $period->ends_at,
@@ -239,7 +234,7 @@ class ReviewerCredentials
                 }
                 AuditEntry::record($mode === 'restore' ? 'reviewer.access_restored' : 'reviewer.access_extended', $account, $actor, [
                     'old_expiry' => $previous, 'new_expiry' => $newExpiry?->toIso8601String(),
-                    'reason_code' => $reason, 'credential_version' => $account->credential_version,
+                    'reason_code' => $reason, 'reason_label' => $reasonLabel, 'credential_version' => $account->credential_version,
                 ]);
             }
 

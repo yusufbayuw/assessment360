@@ -13,7 +13,6 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AssignmentMapping
@@ -120,13 +119,6 @@ class AssignmentMapping
         }, 3);
     }
 
-    public const array CORRECTION_REASONS = [
-        'mistake' => 'Kesalahan mapping',
-        'replacement' => 'Penggantian penilai',
-        'scope' => 'Perubahan kebutuhan penugasan',
-        'technical' => 'Gangguan teknis',
-    ];
-
     /**
      * Replace with a NEW assignment ID; an open browser cannot submit answers
      * from the old instrument to the new assignment. Never read draft answers.
@@ -136,7 +128,7 @@ class AssignmentMapping
     {
         Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
         Validator::make(['reason' => $reason, 'revision' => $expectedRevision], [
-            'reason' => ['required', Rule::in(array_keys(self::CORRECTION_REASONS))],
+            'reason' => ['required', 'string'],
             'revision' => ['required', 'integer', 'min:0'],
         ])->validate();
 
@@ -147,6 +139,7 @@ class AssignmentMapping
         return DB::transaction(function () use ($actor, $assignmentId, $expectedRevision, $reason, $replacement, $initial): ?AssessmentAssignment {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($initial->assessment_period_id);
             Gate::forUser($actor)->authorize('create', AssessmentAssignment::class);
+            $reasonLabel = AdministrativeMasterData::reasonLabel('assignment', $reason);
             $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at,
                 'Koreksi hanya dapat dilakukan pada periode terjadwal atau dibuka yang belum berakhir.');
             $reviewerIds = [$initial->reviewer_account_id];
@@ -172,7 +165,7 @@ class AssignmentMapping
                 $this->auditException($actor, $newAssignment, $plan[0]);
             }
             AuditEntry::record($replacement === null ? 'assignment.cancelled' : 'assignment.replaced', $assignment, $actor, [
-                'period_id' => $period->id, ...$before, 'reason_code' => $reason, 'draft_discarded' => $hadDraft,
+                'period_id' => $period->id, ...$before, 'reason_code' => $reason, 'reason_label' => $reasonLabel, 'draft_discarded' => $hadDraft,
                 'replacement_id' => $newAssignment?->id,
             ]);
             if ($newAssignment !== null) {

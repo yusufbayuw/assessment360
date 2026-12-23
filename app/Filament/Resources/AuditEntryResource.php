@@ -26,6 +26,9 @@ class AuditEntryResource extends Resource
             TextColumn::make('actor.name')->label('Pelaksana')->placeholder('Sistem')->searchable()->sortable(),
             TextColumn::make('event')->label('Peristiwa')->searchable()->sortable()->wrap(),
             TextColumn::make('subject_type')->label('Jenis Data')->searchable(),
+            TextColumn::make('context.reason_label')->label('Alasan')->wrap()
+                ->state(fn (AuditEntry $record): ?string => $record->context['reason_label'] ?? $record->context['reason_code'] ?? null)
+                ->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('subject_id')->label('ID Data')->searchable(),
         ])->defaultSort('id', 'desc');
     }

@@ -1044,6 +1044,57 @@ try {
                 await open(base + '/admin/users', target);
                 await target.getByText('Analis Unit Terbatas QA', { exact: true }).scrollIntoViewIfNeeded();
                 await target.screenshot({ path: path.join(screenshots, 'dyn02-user-scope-mobile.png') });
+                await target.setViewportSize({ width: 1440, height: 1000 });
+                await open(base + '/admin/settings', target);
+                const masterHeading = target.getByText('Master Tindak Lanjut dan Alasan Administratif', { exact: true });
+                await masterHeading.click();
+                const codes = target.locator('input[id*="administrative_master_data.development."][id$=".code"]');
+                const labels = target.locator('input[id*="administrative_master_data.development."][id$=".label"]');
+                await codes.first().waitFor({ state: 'visible' });
+                assert.equal(await codes.count(), 3);
+                await masterHeading.scrollIntoViewIfNeeded();
+                await target.screenshot({ path: path.join(screenshots, 'dyn05-master-before-edit-desktop.png') });
+                await target.getByRole('button', { name: 'Tambah pilihan', exact: true }).first().click();
+                await codes.nth(3).waitFor({ state: 'visible' });
+                await codes.nth(3).fill('browser_mentoring');
+                await labels.nth(3).fill('Mentoring Browser QA');
+                await target.getByRole('button', { name: 'Simpan Pengaturan', exact: true }).click();
+                await target.getByText('Pengaturan disimpan', { exact: true }).waitFor();
+                await open(base + '/admin/settings', target);
+                await masterHeading.click();
+                await labels.nth(3).waitFor({ state: 'visible' });
+                assert.equal(await labels.nth(3).inputValue(), 'Mentoring Browser QA');
+                for (const width of [1440, 390]) {
+                    await target.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+                    await labels.nth(3).scrollIntoViewIfNeeded();
+                    assert.ok(await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Master data editor overflow');
+                    await target.screenshot({ path: path.join(screenshots, 'dyn05-master-' + width + '.png') });
+                }
+                console.log('PASS DYN-05 native master configuration add, save, reload on desktop/mobile');
+            }
+            if (role === 'hr') {
+                for (const width of [1440, 390]) {
+                    await target.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+                    await open(base + '/admin/development-plans', target);
+                    const plan = target.getByRole('row').filter({ hasText: 'QA Rencana Pengembangan' });
+                    await plan.getByText('QA Peserta Manual', { exact: true }).waitFor();
+                    await plan.getByText('Ubah', { exact: true }).click();
+                    const modal = target.locator('.fi-modal-window:visible').last();
+                    const type = modal.locator('select[id*=".activities."][id$=".type"]');
+                    await type.first().waitFor({ state: 'visible' });
+                    assert.equal(await type.first().inputValue(), width === 1440 ? 'training' : 'browser_mentoring');
+                    await modal.getByText('Penanggung Jawab (opsional)', { exact: true }).scrollIntoViewIfNeeded();
+                    assert.ok(await modal.evaluate(element => element.scrollWidth <= innerWidth + 2), 'Development plan mobile overflow');
+                    await target.screenshot({ path: path.join(screenshots, 'dyn05-development-' + width + '.png') });
+                    await type.first().scrollIntoViewIfNeeded();
+                    await target.screenshot({ path: path.join(screenshots, 'dyn05-development-type-' + width + '.png') });
+                    if (width === 1440) {
+                        await type.first().selectOption('browser_mentoring');
+                        await modal.getByRole('button', { name: 'Simpan', exact: true }).click();
+                        await modal.waitFor({ state: 'hidden' });
+                    }
+                }
+                console.log('PASS DYN-05 HR development plan owner and configured activity type edit/reload desktop/mobile');
             }
             await target.emulateMedia({ colorScheme: 'dark' });
             await open(base + '/admin', target);
