@@ -71,7 +71,7 @@ class AssessmentReadiness extends Page implements HasTable
         abort_unless(static::canAccess(), 403);
 
         return $table->stackedOnMobile()->heading('Kecukupan per peserta dan kategori')
-            ->description('Kategori berbobot saja. Terkirim belum tentu memenuhi syarat skor valid; mesin agregasi tetap memeriksa hasil sebelum publikasi.')
+            ->description('Kategori berbobot atau memiliki kebijakan hubungan. Target adalah sasaran perencanaan, maksimum membatasi penugasan; bukan syarat rilis skor. Terkirim belum tentu memenuhi syarat skor valid; mesin agregasi tetap memeriksa hasil sebelum publikasi.')
             ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection, int|string $page, int|string|null $recordsPerPage): LengthAwarePaginator {
                 $rows = $this->rows()->when(filled($this->data['status'] ?? null), fn (Collection $items): Collection => $items->where('status', $this->data['status']))
                     ->when(filled($search), fn (Collection $items): Collection => $items->filter(fn (array $row): bool => Str::contains(Str::lower($row['participant'].' '.$row['unit'].' '.$row['category']), Str::lower($search))))
@@ -89,6 +89,9 @@ class AssessmentReadiness extends Page implements HasTable
                 TextColumn::make('unit')->label('Unit')->wrap()->sortable(),
                 TextColumn::make('category')->label('Kategori')->wrap()->sortable(),
                 TextColumn::make('minimum')->label('Minimum')->sortable(),
+                TextColumn::make('target')->label('Target')->placeholder('—')->toggleable(),
+                TextColumn::make('maximum')->label('Maksimum')->placeholder('—')->toggleable(),
+                TextColumn::make('target_gap')->label('Kurang target')->placeholder('—')->toggleable(),
                 TextColumn::make('assigned')->label('Ditugaskan')->sortable(),
                 TextColumn::make('submitted')->label('Terkirim')->sortable(),
                 TextColumn::make('reachable')->label('Belum selesai, akun aktif')->sortable(),

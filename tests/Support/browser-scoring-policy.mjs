@@ -62,6 +62,15 @@ try {
     await items.nth(1).getByText('Tidak anonim: skor kelompok kecil', { exact: false }).waitFor();
     assert.equal(await items.nth(1).locator('input[id$=".weight"]').inputValue(), '45');
     assert.equal(await items.nth(1).locator('input[id$=".minimum"]').inputValue(), '1');
+    assert.equal(await items.nth(1).locator('select[id$=".relationship_policy.type"]').inputValue(), 'direct_supervisor');
+    assert.equal(await items.nth(1).locator('input[id$=".relationship_policy.maximum"]').inputValue(), '1');
+    await items.first().locator('select[id$=".relationship_policy.type"]').selectOption('same_position');
+    await items.first().getByText('Izinkan lintas unit', { exact: true }).waitFor({ state: 'visible' });
+    await items.first().locator('input[id$=".relationship_policy.target"]').fill('5');
+    await items.first().locator('input[id$=".relationship_policy.maximum"]').fill('6');
+    await items.first().locator('select[id$=".relationship_policy.type"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshots, 'reviewer-relationship-policy-desktop.png') });
+
     await modal.getByRole('button', { name: 'Tambah kategori penilai', exact: true }).click();
     await items.nth(2).waitFor({ state: 'visible' });
     await chooseCategory(items.nth(2), 'QA Penilaian Diri');
@@ -84,6 +93,8 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     await modal.getByText('Total bobot kategori harus 100.', { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(screenshots, 'scoring-policy-invalid-mobile.png') });
+    await items.first().locator('select[id$=".relationship_policy.type"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshots, 'reviewer-relationship-policy-mobile.png') });
     assert.ok(await modal.evaluate(element => element.scrollWidth <= innerWidth + 2), 'Mobile modal overflow');
     await items.first().locator('input[id$=".weight"]').fill('45');
     await items.first().locator('input[id$=".minimum"]').click();
@@ -91,6 +102,14 @@ try {
     await modal.locator('button[type=submit]').first().click();
     await modal.waitFor({ state: 'hidden' });
     await page.getByRole('row').filter({ hasText: 'QA Template Validasi Browser' }).waitFor({ state: 'visible' });
+    const createdPolicy = page.getByRole('row').filter({ hasText: 'QA Template Validasi Browser' });
+    await createdPolicy.getByRole('button', { name: /Ubah|Edit/i }).click();
+    await items.first().locator('select[id$=".relationship_policy.type"]').waitFor();
+    assert.equal(await items.first().locator('select[id$=".relationship_policy.type"]').inputValue(), 'same_position');
+    assert.equal(await items.first().locator('input[id$=".relationship_policy.target"]').inputValue(), '5');
+    assert.equal(await items.first().locator('input[id$=".relationship_policy.maximum"]').inputValue(), '6');
+    await modal.getByRole('button', { name: 'Batal', exact: true }).click();
+
     // A separate participant fixture is used so the existing full browser suite can still
     // verify the original unconfigured employee states. Reproduce fast submit in a modal.
     await page.setViewportSize({ width: 1440, height: 1000 });

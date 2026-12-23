@@ -77,7 +77,7 @@ class ImportData extends Page implements HasTable
                 ->hintIcon('heroicon-o-information-circle', 'Setiap jenis memiliki kolom dan validasi berbeda. Mengganti pilihan membatalkan pratinjau lama. Sistem memvalidasi isi sebelum konfirmasi; unggahan saja belum menyimpan data.')->label('Data yang Diimpor')->required()->options(static::types())->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview()),
             Select::make('period')
                 ->helperText('Pilih periode tujuan impor mapping.')
-                ->hintIcon('heroicon-o-information-circle', 'Hanya untuk impor penugasan. Periode harus terjadwal/terbuka dan belum berakhir. Akun, peserta, kategori dan instrumen harus cocok dengan periode; mapping existing yang identik tidak dibuat ulang.')->label('Periode')->required()->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview())->visible(fn (Get $get): bool => $get('kind') === 'assignments')
+                ->hintIcon('heroicon-o-information-circle', 'Hanya untuk impor penugasan. Periode harus terjadwal/terbuka dan belum berakhir. Akun, peserta, kategori, hubungan, kuota dan instrumen harus cocok dengan periode. Kolom alasan_pengecualian opsional hanya untuk Administrator Sistem jika kebijakan mengizinkan; mapping existing yang identik tidak dibuat ulang.')->label('Periode')->required()->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview())->visible(fn (Get $get): bool => $get('kind') === 'assignments')
                 ->options(fn (): array => AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
                     ->where('ends_at', '>', now())->pluck('name', 'id')->all()),
             FileUpload::make('file')
@@ -100,7 +100,7 @@ class ImportData extends Page implements HasTable
 
         $isAssignment = $kind === 'assignments';
         $periodId = $isAssignment ? (int) $data['period'] : null;
-        $rows = $workbook->read($file->getRealPath(), $isAssignment ? AssignmentSpreadsheet::HEADERS : $master->importHeaders($kind), $isAssignment ? [] : $master->optionalHeaders($kind));
+        $rows = $workbook->read($file->getRealPath(), $isAssignment ? [...AssignmentSpreadsheet::HEADERS, ...AssignmentSpreadsheet::OPTIONAL_HEADERS] : $master->importHeaders($kind), $isAssignment ? AssignmentSpreadsheet::OPTIONAL_HEADERS : $master->optionalHeaders($kind));
         $plan = $isAssignment ? $assignment->preview($actor, $periodId, $rows) : $master->preview($actor, $kind, $rows);
         $this->previewToken = (string) Str::uuid();
         Cache::put($this->key(), Crypt::encryptString(json_encode(['kind' => $kind, 'period' => $periodId, 'rows' => $rows], JSON_THROW_ON_ERROR)), now()->addMinutes(15));
@@ -108,7 +108,7 @@ class ImportData extends Page implements HasTable
         $this->previewKind = $kind;
         $this->previewRows = array_map(
             fn (array $item): array => $isAssignment ? [
-                $item['username'], $item['employee'], $item['category'], $item['existing'] ? 'Sudah Ada' : 'Baru',
+                $item['username'], $item['employee'], $item['category'], $item['existing'] ? 'Sudah Ada' : ($item['exception_reason'] !== null ? 'Pengecualian' : 'Baru'),
             ] : [
                 $item['key'], $item['label'], 'Baris '.$item['row'], $item['operation'],
             ],
@@ -156,7 +156,7 @@ class ImportData extends Page implements HasTable
                 TextColumn::make('detail')->label(fn (): string => $this->previewKind === 'assignments' ? 'Kategori' : 'Baris'),
                 TextColumn::make('operation')->label('Operasi')->badge()->color(fn (string $state): string => match ($state) {
                     'Buat', 'Baru' => 'success',
-                    'Perbarui' => 'warning',
+                    'Perbarui', 'Pengecualian' => 'warning',
                     default => 'gray',
                 }),
             ])

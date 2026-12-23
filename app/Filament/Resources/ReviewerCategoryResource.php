@@ -3,8 +3,10 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\Pages\ManageReviewerCategories;
+use App\Filament\Support\RelationshipPolicyFields;
 use App\Models\ReviewerCategory;
 use App\Services\Assessment\CategoryPrivacy;
+use App\Services\Assessment\ReviewerRelationshipPolicy;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Text;
@@ -36,6 +38,7 @@ class ReviewerCategoryResource extends MasterDataResource
                 ->afterStateUpdated(function (Set $set, mixed $state): void {
                     $set('default_minimum', $state ? 1 : CategoryPrivacy::DEFAULT_THRESHOLD);
                     $set('anonymous', ! $state);
+                    $set('relationship_policy', RelationshipPolicyFields::defaults(null));
                 }),
             TextInput::make('default_weight')
                 ->helperText('Bobot awal saat kategori ditambahkan ke template.')
@@ -54,6 +57,7 @@ class ReviewerCategoryResource extends MasterDataResource
                     : ((int) $get('default_minimum') === 1 ? 'Anonim dengan satu penilai: identitas tidak ditampilkan, tetapi skor berasal dari satu orang dan identitasnya dapat disimpulkan.'
                         : ((int) $get('default_minimum') === 2 ? 'Dua penilai meningkatkan risiko saling menyimpulkan skor.' : 'Minimum penilai juga menentukan batas rilis skor.'))))
                 ->color('warning')->columnSpanFull(),
+            ...RelationshipPolicyFields::fields(fn (Get $get): bool => (bool) $get('is_self')),
             Text::make('Default digunakan saat memilih kategori baru. Template dan peserta yang sudah disimpan tidak diubah.')->columnSpanFull(),
         ];
     }
@@ -66,6 +70,9 @@ class ReviewerCategoryResource extends MasterDataResource
             IconColumn::make('is_self')->label('Penilaian Diri')->boolean()->sortable(),
             TextColumn::make('default_weight')->label('Bobot default')->numeric(decimalPlaces: 2)->suffix('%')->sortable(),
             TextColumn::make('default_minimum')->label('Minimum')->sortable(),
+            TextColumn::make('relationship_policy.type')->label('Aturan hubungan')
+                ->formatStateUsing(fn (?string $state): string => ReviewerRelationshipPolicy::TYPES[$state ?? 'manual'])
+                ->placeholder(fn (ReviewerCategory $record): string => $record->is_self ? 'Diri sendiri' : 'Manual')->toggleable(),
             IconColumn::make('anonymous')->label('Anonim')->boolean()->sortable(),
         ];
     }

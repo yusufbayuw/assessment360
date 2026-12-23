@@ -7,9 +7,11 @@ use App\Models\AssessmentPeriod;
 use App\Models\PeriodEmployee;
 use App\Models\ReviewerAccount;
 use App\Services\Assessment\AssignmentMapping;
+use App\Services\Assessment\ReviewerRelationshipPolicy;
 use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
@@ -104,7 +106,7 @@ class MapReviewers extends Page implements HasTable
                     'reviewer' => 'Satu penilai ke beberapa pegawai',
                     'employee' => 'Satu pegawai ke beberapa penilai',
                     'unit' => 'Penilai ke seluruh peserta dalam satu unit',
-                    'hierarchy' => 'Pilih berdasarkan hierarki',
+                    'hierarchy' => 'Pilih berdasarkan hierarki atau kebijakan',
                     'self' => 'Penilaian diri otomatis',
                 ]),
             Select::make('category_id')
@@ -135,8 +137,12 @@ class MapReviewers extends Page implements HasTable
                     ->mapWithKeys(fn (PeriodEmployee $participant): array => [$participant->organizational_unit_id => $participant->identity_snapshot['unit']])->all()),
             Select::make('relationship')
                 ->helperText('Pilih hubungan hierarki yang akan dipetakan.')
-                ->hintIcon('heroicon-o-information-circle', 'Periode baru: Atasan dan Bawahan memakai hubungan jabatan induk langsung dalam unit yang sama; Rekan berarti satu unit. Snapshot lama dapat memakai relasi atasan langsung lama. Hanya akun internal yang cocok, bukan seluruh tingkatan hierarki.')->label('Hubungan Penilai terhadap Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'hierarchy')
-                ->required()->live()->options(['supervisor' => 'Jabatan atasan dalam unit', 'subordinate' => 'Jabatan bawahan dalam unit', 'peer' => 'Rekan dalam unit']),
+                ->hintIcon('heroicon-o-information-circle', 'Periode baru: Atasan dan Bawahan memakai hubungan jabatan induk langsung dalam unit yang sama; Rekan berarti satu unit. Snapshot lama dapat memakai relasi atasan langsung lama. Pilih Sesuai kebijakan kategori beku untuk mencari pasangan berdasarkan relasi yang dikonfigurasi. Penugasan tetap divalidasi pada konfirmasi.')->label('Hubungan Penilai terhadap Pegawai')->visible(fn (Get $get): bool => $get('mode') === 'hierarchy')
+                ->required()->live()->options(['supervisor' => 'Jabatan atasan dalam unit', 'subordinate' => 'Jabatan bawahan dalam unit', 'peer' => 'Rekan dalam unit', 'policy' => 'Sesuai kebijakan kategori beku']),
+            TextInput::make('exception_reason')->label('Alasan pengecualian hubungan (opsional)')
+                ->helperText('Hanya Administrator Sistem, jika kebijakan mengizinkan. Berlaku untuk pasangan yang tidak memenuhi hubungan; maksimum tetap berlaku.')
+                ->maxLength(500)->columnSpanFull()
+                ->visible(fn (Get $get): bool => Auth::guard('web')->user()?->hasPermission('system') && in_array($get('mode'), ['reviewer', 'employee', 'unit'], true)),
         ]);
     }
 
@@ -177,10 +183,15 @@ class MapReviewers extends Page implements HasTable
         foreach ($reviewers as $reviewer) {
             $recipientId = $reviewer->recipient?->employee_id;
             foreach ($participants as $participant) {
-                if ($data['mode'] === 'hierarchy' && ! $this->matchesHierarchy($data['relationship'], $recipientId, $people->get($recipientId), $participant)) {
+                $category = $participant->scoringConfiguration($period)['categories'][$data['category_id']] ?? null;
+                if ($data['mode'] === 'hierarchy' && $data['relationship'] === 'policy') {
+                    $policy = $category['relationship_policy'] ?? null;
+                    if ($policy === null || $policy['type'] === 'manual' || ! ReviewerRelationshipPolicy::matches($policy, $reviewer, $people->get($recipientId), $participant)) {
+                        continue;
+                    }
+                } elseif ($data['mode'] === 'hierarchy' && ! $this->matchesHierarchy($data['relationship'], $recipientId, $people->get($recipientId), $participant)) {
                     continue;
                 }
-                $category = $participant->scoringConfiguration($period)['categories'][$data['category_id']] ?? null;
                 if (in_array($data['mode'], ['unit', 'hierarchy'], true) && ($category === null || (($recipientId === $participant->employee_id) !== $category['is_self']))) {
                     continue;
                 }
@@ -188,6 +199,7 @@ class MapReviewers extends Page implements HasTable
                     'reviewer_account_id' => $reviewer->id,
                     'period_employee_id' => $participant->id,
                     'reviewer_category_id' => $data['category_id'],
+                    'exception_reason' => $data['exception_reason'] ?? null,
                 ];
                 if (count($rows) > 1000) {
                     throw ValidationException::withMessages(['data.mode' => 'Maksimal 1.000 pasangan per konfirmasi. Kurangi pilihan.']);
@@ -195,6 +207,9 @@ class MapReviewers extends Page implements HasTable
             }
         }
 
+        if ($rows === []) {
+            throw ValidationException::withMessages(['rows' => 'Tidak ada pasangan yang cocok. Periksa kategori, cakupan, dan aturan hubungan.']);
+        }
         $this->preview = $mapping->preview(Auth::guard('web')->user(), $periodId, $rows);
         $this->previewPeriod = $periodId;
         $this->resetTable();
@@ -204,7 +219,7 @@ class MapReviewers extends Page implements HasTable
     {
         Gate::authorize('create', AssessmentAssignment::class);
         abort_if($this->previewPeriod === null || $this->preview === [], 422);
-        $count = $mapping->confirm(Auth::guard('web')->user(), $this->previewPeriod, array_column($this->preview, 'attributes'));
+        $count = $mapping->confirm(Auth::guard('web')->user(), $this->previewPeriod, array_map(fn (array $item): array => [...$item['attributes'], 'exception_reason' => $item['exception_reason']], $this->preview));
         $this->clearPreview();
         $this->resetTable();
         Notification::make()->success()->title("{$count} penugasan ditambahkan")->send();
@@ -220,7 +235,7 @@ class MapReviewers extends Page implements HasTable
                 Gate::authorize('create', AssessmentAssignment::class);
                 $rows = collect($this->preview)->mapWithKeys(fn (array $row, int $index): array => [$index + 1 => [
                     'username' => $row['username'], 'employee' => $row['employee'], 'category' => $row['category'],
-                    'version' => $row['version'], 'status' => $row['existing'] ? 'Sudah Ada' : 'Baru',
+                    'version' => $row['version'], 'status' => $row['existing'] ? 'Sudah Ada' : ($row['exception_reason'] !== null ? 'Pengecualian' : 'Baru'),
                 ]])->when(filled($search), fn (Collection $items): Collection => $items->filter(fn (array $row): bool => Str::contains(Str::lower(implode(' ', $row)), Str::lower($search))))
                     ->when(in_array($sortColumn, ['username', 'employee', 'category', 'version', 'status'], true), fn (Collection $items): Collection => $items->sortBy($sortColumn, SORT_REGULAR, $sortDirection === 'desc'));
 
@@ -234,7 +249,9 @@ class MapReviewers extends Page implements HasTable
                 TextColumn::make('employee')->label('Pegawai')->sortable()->wrap(),
                 TextColumn::make('category')->label('Kategori')->sortable(),
                 TextColumn::make('version')->label('Versi')->sortable(),
-                TextColumn::make('status')->label('Status')->badge()->sortable()->color(fn (string $state): string => $state === 'Baru' ? 'success' : 'gray'),
+                TextColumn::make('status')->label('Status')->badge()->sortable()->color(fn (string $state): string => match ($state) {
+                    'Baru' => 'success', 'Pengecualian' => 'warning', default => 'gray'
+                }),
             ])
             ->headerActions([
                 Action::make('confirmMapping')->label('Konfirmasi Mapping')->icon('heroicon-o-check-circle')

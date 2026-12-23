@@ -14,6 +14,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
@@ -140,6 +141,9 @@ class ManageAssignments extends Page implements HasTable
 
                                     return collect($participant?->scoringConfiguration($record->period)['categories'] ?? [])->map(fn (array $category): string => $category['name'])->all();
                                 }),
+                            TextInput::make('exception_reason')->label('Alasan pengecualian hubungan (opsional)')
+                                ->helperText('Hanya Administrator Sistem jika kebijakan mengizinkan. Maksimum tetap berlaku.')
+                                ->maxLength(500)->visible(fn (): bool => Auth::guard('web')->user()?->hasPermission('system') ?? false),
                             ...$this->correctionFields(),
                         ])->modalDescription('Penugasan lama diganti dengan ID baru. Draf lama dibuang; penilai harus mengisi ulang. Penilaian terkirim tidak dapat diubah.')
                         ->action(fn (AssessmentAssignment $record, array $data) => $this->correct($record, $data, true)),
@@ -178,7 +182,7 @@ class ManageAssignments extends Page implements HasTable
         Gate::authorize('create', AssessmentAssignment::class);
         app(AssignmentMapping::class)->correct(
             Auth::guard('web')->user(), $record->id, (int) $data['revision'], $data['reason'],
-            $replace ? array_intersect_key($data, array_flip(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id'])) : null,
+            $replace ? array_intersect_key($data, array_flip(['reviewer_account_id', 'period_employee_id', 'reviewer_category_id', 'exception_reason'])) : null,
         );
         $this->resetTable();
         Notification::make()->success()->title($replace ? 'Penugasan diperbarui' : 'Penugasan dibatalkan')->send();

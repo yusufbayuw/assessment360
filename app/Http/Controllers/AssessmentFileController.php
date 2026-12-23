@@ -32,7 +32,7 @@ class AssessmentFileController
         };
         Gate::forUser($request->user('web'))->authorize('create', $model);
         $headers = match ($kind) {
-            'assignments' => AssignmentSpreadsheet::HEADERS,
+            'assignments' => [...AssignmentSpreadsheet::HEADERS, ...AssignmentSpreadsheet::OPTIONAL_HEADERS],
             'instruments' => InstrumentSpreadsheet::HEADERS,
             default => $master->headers($kind),
         };
