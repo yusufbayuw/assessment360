@@ -17,6 +17,7 @@ use App\Models\OrganizationalUnit;
 use App\Models\Position;
 use App\Models\ReviewerCategory;
 use App\Services\Assessment\AdministrativeMasterData;
+use App\Services\Assessment\EmployeePortalPolicy;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ResultInterpretationPolicy;
 use Carbon\CarbonImmutable;
@@ -30,6 +31,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -112,6 +114,18 @@ class AssessmentPeriodResource extends Resource
                     TextInput::make('unit_minimum')->label('Minimum peserta rekap unit')->integer()->minValue(ResultInterpretationPolicy::MINIMUM_UNIT_SIZE)->maxValue(10000)->default(ResultInterpretationPolicy::MINIMUM_UNIT_SIZE)->required()
                         ->helperText('Minimal 3. Semua skor unit harus tersedia dan sebanding. Tidak melonggarkan kerahasiaan.'),
                 ]),
+            Section::make('Portal Pegawai dan Konfirmasi Hasil')->description('Opsional. Pegawai hanya dapat mengakses hasil sendiri setelah publikasi. Kebijakan dibekukan saat periode dijadwalkan.')
+                ->statePath('employee_portal_policy')->collapsible()->collapsed()->columnSpanFull()->schema([
+                    Toggle::make('enabled')->label('Aktifkan portal pegawai')->default(false)->live(),
+                    Select::make('confirmation')->label('Konfirmasi penerimaan')->options(EmployeePortalPolicy::MODES)->default('none')->required()->live()
+                        ->visible(fn ($get): bool => (bool) $get('enabled'))
+                        ->helperText('Konfirmasi menyatakan penerimaan hasil, bukan persetujuan skor. Tidak menahan publikasi.'),
+                    Toggle::make('allow_response')->label('Izinkan tanggapan dan permintaan klarifikasi')->default(false)
+                        ->visible(fn ($get): bool => $get('enabled') && $get('confirmation') !== 'none'),
+                    TextInput::make('deadline_days')->label('Tenggat konfirmasi (hari sejak publikasi)')->integer()->minValue(1)->maxValue(365)
+                        ->visible(fn ($get): bool => $get('enabled') && $get('confirmation') !== 'none')
+                        ->helperText('Kosong berarti tanpa tenggat. Setelah tenggat, hasil tetap dapat dibaca.'),
+                ]),
             Repeater::make('rules')
                 ->hintIcon('heroicon-o-information-circle', 'Maksimal 300 aturan unik berdasarkan pasangan jabatan dan kategori aktif. Digunakan ketika kategori pada konfigurasi peserta tidak menetapkan versi instrumen sendiri. Kategori berbobot positif wajib memiliki instrumen yang valid saat penjadwalan.')->label('Instrumen Default per Jabatan dan Kategori (opsional)')->helperText('Gunakan aturan ini jika versi instrumen belum dipilih pada template pembobotan atau konfigurasi peserta. Tidak perlu mengulang aturan yang sudah tercakup.')->defaultItems(0)->maxItems(300)->columns(3)->schema([
                     Select::make('position_id')
@@ -166,6 +180,10 @@ class AssessmentPeriodResource extends Resource
             }
 
             $beforeInterpretation = $period->result_interpretation_policy;
+            $beforePortal = $period->employee_portal_policy;
+            if (array_key_exists('employee_portal_policy', $data)) {
+                $data['employee_portal_policy'] = EmployeePortalPolicy::normalize($data['employee_portal_policy']);
+            }
             if (array_key_exists('result_interpretation_policy', $data)) {
                 $data['result_interpretation_policy'] = ResultInterpretationPolicy::normalize($data['result_interpretation_policy']);
             }
@@ -174,6 +192,12 @@ class AssessmentPeriodResource extends Resource
                 AuditEntry::record('period.interpretation_policy_changed', $period, $actor, [
                     'before' => json_encode($beforeInterpretation, JSON_THROW_ON_ERROR),
                     'after' => json_encode($period->result_interpretation_policy, JSON_THROW_ON_ERROR),
+                ]);
+            }
+            if ($beforePortal != $period->employee_portal_policy) {
+                AuditEntry::record('period.employee_portal_policy_changed', $period, $actor, [
+                    'before' => json_encode($beforePortal, JSON_THROW_ON_ERROR),
+                    'after' => json_encode($period->employee_portal_policy, JSON_THROW_ON_ERROR),
                 ]);
             }
             if ($beforePolicy !== $period->publication_policy) {
@@ -194,6 +218,7 @@ class AssessmentPeriodResource extends Resource
         return $table->stackedOnMobile()->columns([
             TextColumn::make('name')->label('Periode')->searchable()->sortable(),
             TextColumn::make('year')->label('Tahun')->sortable(),
+            TextColumn::make('employee_portal')->label('Portal Pegawai')->state(fn (AssessmentPeriod $record): string => $record->employee_portal_policy === null ? 'Nonaktif' : 'Aktif')->badge()->color(fn (string $state): string => $state === 'Aktif' ? 'success' : 'gray')->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('starts_at')->label('Mulai')->dateTime('d M Y H:i', timezone: $timezone)->sortable()->wrap(),
             TextColumn::make('ends_at')->label('Tenggat')->dateTime('d M Y H:i', timezone: $timezone)->sortable()->wrap(),
             TextColumn::make('status')->label('Status')->badge()->sortable()->formatStateUsing(fn (PeriodStatus $state): string => $state->label())
@@ -210,15 +235,22 @@ class AssessmentPeriodResource extends Resource
                 ->authorize('view')
                 ->url(fn (AssessmentPeriod $record): string => self::getUrl('participants', ['period' => $record->id])),
             ActionGroup::make([
-                EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray(), 'result_interpretation_policy' => ResultInterpretationPolicy::settings($record->result_interpretation_policy)])
+                EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray(), 'result_interpretation_policy' => ResultInterpretationPolicy::settings($record->result_interpretation_policy), 'employee_portal_policy' => $record->employee_portal_policy ?? EmployeePortalPolicy::DEFAULTS])
                     ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
                 Action::make('viewInterpretation')->label('Lihat Kebijakan Interpretasi')->icon('heroicon-o-eye')
                     ->authorize('view')->visible(fn (AssessmentPeriod $record): bool => $record->status !== PeriodStatus::Draft && $record->result_interpretation_policy !== null)
                     ->schema(fn (AssessmentPeriod $record): array => ReadOnlyPresentation::interpretationPolicy($record))
                     ->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
+                Action::make('viewEmployeePortal')->label('Lihat Kebijakan Portal Pegawai')->icon('heroicon-o-eye')
+                    ->authorize('view')->visible(fn (AssessmentPeriod $record): bool => $record->status !== PeriodStatus::Draft && $record->employee_portal_policy !== null)
+                    ->schema(fn (AssessmentPeriod $record): array => [
+                        TextEntry::make('mode')->label('Konfirmasi')->state(EmployeePortalPolicy::MODES[$record->employee_portal_policy['confirmation']]),
+                        TextEntry::make('allow_response')->label('Tanggapan dan klarifikasi')->state($record->employee_portal_policy['allow_response'] ? 'Diizinkan' : 'Tidak diizinkan'),
+                        TextEntry::make('deadline')->label('Tenggat')->state($record->employee_portal_policy['deadline_days'] === null ? 'Tanpa tenggat' : $record->employee_portal_policy['deadline_days'].' hari sejak publikasi'),
+                    ])->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
                 Action::make('duplicate')->label('Duplikasi Periode')->icon('heroicon-o-document-duplicate')
                     ->authorize(fn (): bool => Gate::allows('create', AssessmentPeriod::class))
-                    ->modalDescription('Salin cakupan aktif, referensi templat pembobotan, aturan instrumen, dan konfigurasi peserta yang masih sesuai. Tinjau kembali konfigurasi sebelum menjadwalkan. Akun, penugasan, hasil, dan jadwal publikasi lama tidak disalin. Kebijakan persetujuan kembali ke maker-checker. Kebijakan interpretasi disalin untuk ditinjau.')
+                    ->modalDescription('Salin cakupan aktif, referensi templat pembobotan, aturan instrumen, dan konfigurasi peserta yang masih sesuai. Tinjau kembali konfigurasi sebelum menjadwalkan. Akun, penugasan, hasil, dan jadwal publikasi lama tidak disalin. Kebijakan persetujuan kembali ke maker-checker. Kebijakan interpretasi dan portal pegawai disalin untuk ditinjau.')
                     ->fillForm(fn (AssessmentPeriod $record): array => ['name' => mb_substr($record->name, 0, 235).' (Salinan)'])
                     ->schema([
                         TextInput::make('name')

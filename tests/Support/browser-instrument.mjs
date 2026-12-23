@@ -154,7 +154,7 @@ try {
         '/admin/organizational-units', '/admin/positions', '/admin/employees', '/admin/reviewer-categories',
         '/admin/instrument-templates', '/admin/instrument-versions', '/admin/scoring-policies', '/admin/assessment-periods',
         '/admin/issue-reviewer-accounts', '/admin/reviewer-accounts', '/admin/map-reviewers', '/admin/manage-assignments', '/admin/completion-progress',
-        '/admin/process-results', '/admin/aggregate-results', '/admin/unit-analytics', '/admin/development-plans',
+        '/admin/process-results', '/admin/employee-acknowledgements', '/admin/aggregate-results', '/admin/unit-analytics', '/admin/development-plans',
         '/admin/report-files', '/admin/import-data',
     ];
     const systemPaths = ['/admin/settings', '/admin/role-permissions', '/admin/users', '/admin/document-templates', '/admin/audit-entries'];
@@ -1154,6 +1154,83 @@ try {
         console.log('PASS DYN-02 scoped analyst sidebar, result without export permission, desktop/mobile and forbidden routes');
     } finally {
         await scoped.close();
+    }
+    // DYN-06: provision via native SDM actions, then use actual employee login and CSRF forms.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await open(base + '/admin/employee-acknowledgements');
+    const employeeRow = page.getByRole('row').filter({ hasText: fixture.employeePortal.username });
+    await employeeRow.getByText('Aksi pegawai', { exact: true }).click();
+    await employeeRow.getByText('Buat / Reset Akun', { exact: true }).click();
+    const provision = page.locator('.fi-modal-window:visible').last();
+    const temporaryFields = page.locator('input[type=password]:visible');
+    await temporaryFields.first().waitFor();
+    assert.equal(await temporaryFields.count(), 2);
+    await temporaryFields.nth(0).fill(process.env.BROWSER_QA_PASSWORD);
+    await temporaryFields.nth(1).fill(process.env.BROWSER_QA_PASSWORD);
+    await provision.getByRole('button', { name: 'Simpan akun', exact: true }).click();
+    await provision.waitFor({ state: 'hidden' });
+    await employeeRow.getByText('Kata sandi sementara', { exact: true }).waitFor();
+    const employee = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    employee.on('pageerror', error => errors.push(error.message));
+    employee.on('response', response => { if (response.status() >= 500) errors.push('HTTP ' + response.status() + ' ' + new URL(response.url()).pathname); });
+    try {
+        const login = await employee.goto(base + '/pegawai');
+        assert.equal(login.status(), 200);
+        await employee.getByLabel('Nomor pegawai').fill(fixture.employeePortal.username);
+        await employee.getByLabel('Kata sandi', { exact: true }).fill(process.env.BROWSER_QA_PASSWORD);
+        await employee.getByRole('button', { name: 'Masuk', exact: true }).click();
+        await employee.getByRole('heading', { name: 'Buat kata sandi pribadi' }).waitFor();
+        assert.equal((await employee.goto(base + '/pegawai/hasil/' + fixture.employeePortal.result)).status(), 403);
+        await employee.goto(base + '/pegawai');
+        const personalPassword = process.env.BROWSER_QA_PASSWORD + '-employee';
+        await employee.getByLabel('Kata sandi baru', { exact: true }).fill(personalPassword);
+        await employee.getByLabel('Ulangi kata sandi baru', { exact: true }).fill(personalPassword);
+        await employee.getByRole('button', { name: 'Simpan kata sandi' }).click();
+        await employee.getByRole('heading', { name: 'Hasil Saya' }).waitFor();
+        assert.equal((await employee.goto(base + '/pegawai/hasil/' + fixture.employeePortal.otherResult)).status(), 404);
+        const resultPage = await employee.goto(base + '/pegawai/hasil/' + fixture.employeePortal.result);
+        assert.equal(resultPage.status(), 200);
+        assert.match(resultPage.headers()['cache-control'], /no-store/);
+        await employee.getByRole('heading', { name: 'Skor agregat' }).waitFor();
+        assert.equal(await employee.getByText('Rekan Sejawat', { exact: true }).count(), 0);
+        for (const width of [1440, 390]) {
+            await employee.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+            assert.ok(await employee.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Employee result overflow at ' + width);
+            await employee.screenshot({ path: path.join(screenshots, 'dyn06-employee-result-' + width + '.png'), fullPage: true });
+        }
+        await employee.getByLabel('Saya telah menerima dan membaca hasil penilaian ini.').check();
+        await employee.getByLabel('Tanggapan (opsional, maksimal 2.000 karakter)').fill('Mohon klarifikasi sintetis terkait hasil.');
+        await employee.getByLabel('Saya meminta klarifikasi SDM atas tanggapan ini.').check();
+        await employee.getByRole('button', { name: 'Kirim konfirmasi' }).click();
+        await employee.getByText('Menunggu klarifikasi', { exact: false }).waitFor();
+        await open(base + '/admin/employee-acknowledgements');
+        await employeeRow.getByText('Menunggu klarifikasi', { exact: true }).waitFor();
+        for (const width of [1440, 390]) {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+            await open(base + '/admin/employee-acknowledgements');
+            if (width === 390) await page.waitForFunction(() => {
+                const sidebar = document.querySelector('.fi-sidebar');
+                return !sidebar || !sidebar.getClientRects().length || sidebar.getBoundingClientRect().right <= 1;
+            });
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Employee monitoring overflow at ' + width);
+            await page.screenshot({ path: path.join(screenshots, 'dyn06-sdm-monitoring-' + width + '.png'), fullPage: true });
+        }
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await employeeRow.getByText('Aksi pegawai', { exact: true }).click();
+        await employeeRow.getByText('Selesaikan Klarifikasi', { exact: true }).click();
+        const resolution = page.locator('.fi-modal-window:visible').last();
+        await resolution.locator('textarea:visible').fill('Klarifikasi sintetis selesai.');
+        await resolution.getByRole('button', { name: 'Simpan klarifikasi', exact: true }).click();
+        await resolution.waitFor({ state: 'hidden' });
+        await employee.reload();
+        await employee.getByText('Klarifikasi sintetis selesai.', { exact: true }).waitFor();
+        await employee.screenshot({ path: path.join(screenshots, 'dyn06-employee-clarification-mobile.png'), fullPage: true });
+        await employee.getByRole('button', { name: 'Keluar' }).click();
+        await employee.getByRole('heading', { name: 'Masuk untuk melihat hasil' }).waitFor();
+        assert.equal((await employee.goto(base + '/pegawai/hasil/' + fixture.employeePortal.result)).status(), 403);
+        console.log('PASS DYN-06 native SDM provisioning, isolated employee login, own result and confirmation/clarification on desktop/mobile');
+    } finally {
+        await employee.close();
     }
     assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
 } catch (error) {

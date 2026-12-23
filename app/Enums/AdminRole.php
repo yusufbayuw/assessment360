@@ -16,6 +16,7 @@ enum AdminRole: string
         'monitoring' => 'Pantau pengisian dan kecukupan', 'results' => 'Lihat hasil agregat',
         'results.export' => 'Ekspor hasil agregat', 'results.process' => 'Proses hasil',
         'publication' => 'Setujui publikasi hasil', 'development' => 'Kelola tindak lanjut',
+        'employee_portal.manage' => 'Kelola akun dan konfirmasi hasil pegawai',
         'system' => 'Kelola pengguna dan pengaturan', 'audit' => 'Lihat log audit',
     ];
 
@@ -41,7 +42,7 @@ enum AdminRole: string
         $roles = match ($permission) {
             'master.read' => self::cases(),
             'master.write', 'configuration', 'reviewers', 'assignments', 'development', 'results.process', 'publication' => [self::SuperAdministrator, self::HumanResources],
-            'recipients' => [self::SuperAdministrator, self::HumanResources],
+            'recipients', 'employee_portal.manage' => [self::SuperAdministrator, self::HumanResources],
             'monitoring' => [self::SuperAdministrator, self::HumanResources, self::Monitor],
             'results', 'results.export' => [self::SuperAdministrator, self::HumanResources, self::Analyst],
             'system', 'audit' => [self::SuperAdministrator],

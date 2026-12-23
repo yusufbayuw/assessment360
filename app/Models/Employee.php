@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Employee extends MasterRecord
 {
@@ -21,6 +22,11 @@ class Employee extends MasterRecord
             $employee->validateActiveReference('organizational_unit_id', OrganizationalUnit::class);
             $employee->validateActiveReference('position_id', Position::class);
         });
+    }
+
+    public function portalAccount(): HasOne
+    {
+        return $this->hasOne(EmployeePortalAccount::class);
     }
 
     public function organizationalUnit(): BelongsTo

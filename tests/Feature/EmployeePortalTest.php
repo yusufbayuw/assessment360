@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\AdminRole;
+use App\Enums\PeriodStatus;
+use App\Enums\ResultStatus;
+use App\Filament\Pages\EmployeeAcknowledgements;
+use App\Filament\Resources\Pages\ManageAssessmentPeriods;
+use App\Models\AggregateResult;
+use App\Models\ApplicationSetting;
+use App\Models\Employee;
+use App\Models\EmployeePortalAccount;
+use App\Models\EmployeeResultAcknowledgement;
+use App\Models\User;
+use App\Services\Assessment\AssignmentMapping;
+use App\Services\Assessment\EmployeePortal;
+use App\Services\Assessment\EmployeePortalPolicy;
+use App\Services\Assessment\PeriodLifecycle;
+use App\Services\Assessment\ResultPublication;
+use App\Services\Assessment\ReviewerCredentials;
+use App\Services\Assessment\ReviewerSubmissions;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\Support\AssessmentScenario;
+use Tests\TestCase;
+
+class EmployeePortalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const array POLICY = ['enabled' => true, 'confirmation' => 'required', 'allow_response' => true, 'deadline_days' => 7];
+
+    private const string TEMPORARY = 'Synthetic-temporary-2026';
+
+    private const string PERSONAL = 'Synthetic-personal-2026';
+
+    public function test_default_off_native_policy_and_freeze(): void
+    {
+        $scenario = new AssessmentScenario;
+        $this->assertNull($scenario->period->employee_portal_policy);
+        $this->get('/pegawai')->assertNotFound();
+        $this->actingAs($scenario->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ManageAssessmentPeriods::class)->mountAction(TestAction::make('edit')->table($scenario->period))
+            ->fillForm(['employee_portal_policy' => self::POLICY])->callMountedAction()->assertHasNoActionErrors();
+        $scenario->period->refresh();
+        $this->assertSame(self::POLICY, $scenario->period->employee_portal_policy);
+        $this->assertDatabaseHas('audit_entries', ['event' => 'period.employee_portal_policy_changed', 'subject_id' => $scenario->period->id]);
+        $copy = app(PeriodLifecycle::class)->duplicate($scenario->hr, $scenario->period->id, [
+            'name' => 'Salinan Portal QA', 'starts_at' => now()->addHour(), 'ends_at' => now()->addDay(),
+        ])['period'];
+        $this->assertSame(self::POLICY, $copy->employee_portal_policy);
+        app(PeriodLifecycle::class)->schedule($scenario->hr, $scenario->period->id);
+        $this->assertSame(PeriodStatus::Scheduled, $scenario->period->fresh()->status);
+        $this->get('/pegawai')->assertNotFound();
+        $this->expectException(ValidationException::class);
+        $scenario->period->fresh()->update(['employee_portal_policy' => null]);
+    }
+
+    public function test_own_published_result_acknowledgement_and_clarification_workflow(): void
+    {
+        [$scenario, $result, $other] = $this->published(self::POLICY);
+        $checksum = $result->checksum;
+        $report = $result->report;
+        $portal = app(EmployeePortal::class);
+        $this->get('/pegawai')->assertOk()->assertSee('Nomor pegawai');
+        $this->get(route('employee-portal.result', $result))->assertForbidden();
+        $portal->reset($scenario->hr, $result->id, self::TEMPORARY);
+        $account = EmployeePortalAccount::sole();
+        $this->assertTrue(Hash::check(self::TEMPORARY, $account->password));
+        $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => 'invalid-password'])->assertSessionHasErrors('username');
+        $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => self::TEMPORARY])->assertRedirect('/pegawai');
+        $this->get('/pegawai')->assertOk()->assertSee('Buat kata sandi pribadi');
+        $this->get(route('employee-portal.result', $result))->assertForbidden();
+        $this->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::PERSONAL])->assertRedirect('/pegawai');
+        $this->get('/pegawai')->assertOk()->assertSee('Hasil Saya');
+        $this->get(route('employee-portal.result', $other))->assertNotFound();
+        $this->post(route('employee-portal.acknowledge', $other), ['confirmed' => 1])->assertNotFound();
+        $url = route('employee-portal.result', $result);
+        $this->get($url)->assertOk()->assertSee('75,00 / 100')->assertSee('Konfirmasi wajib')->assertDontSee('Rekan Sejawat')->assertHeader('X-Frame-Options', 'DENY');
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1, 'clarification_requested' => 1])->assertSessionHasErrors('response');
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1, 'clarification_requested' => 1, 'response' => 'Klarifikasi sintetis'])->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('Menunggu klarifikasi')->assertSee('Klarifikasi sintetis');
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1, 'response' => 'Duplikasi'])->assertRedirect($url);
+        $this->assertDatabaseCount('employee_result_acknowledgements', 1);
+        $ack = EmployeeResultAcknowledgement::sole();
+        $this->assertSame('Klarifikasi sintetis', $ack->response);
+        $this->assertStringNotContainsString('Klarifikasi sintetis', DB::table('employee_result_acknowledgements')->value('response'));
+        $this->assertDatabaseHas('audit_entries', ['event' => 'employee_portal.acknowledged', 'subject_id' => $ack->id, 'actor_id' => null]);
+        $analyst = User::factory()->create(['role' => AdminRole::Analyst]);
+        $this->actingAs($analyst, 'web')->get(EmployeeAcknowledgements::getUrl(panel: 'admin'))->assertForbidden();
+        $this->actingAs($scenario->hr, 'web')->get(EmployeeAcknowledgements::getUrl(panel: 'admin'))->assertOk()->assertSee('Menunggu klarifikasi');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(EmployeeAcknowledgements::class)->mountAction(TestAction::make('resolve')->table($result))
+            ->fillForm(['resolution' => 'Jawaban SDM sintetis'])->callMountedAction()->assertHasNoActionErrors();
+        $this->get($url)->assertOk()->assertSee('Klarifikasi selesai')->assertSee('Jawaban SDM sintetis');
+        $this->assertDatabaseHas('audit_entries', ['event' => 'employee_portal.clarification_resolved', 'subject_id' => $ack->id, 'actor_id' => $scenario->hr->id]);
+        $this->assertSame($checksum, $result->fresh()->checksum);
+        $this->assertSame($report, $result->fresh()->report);
+        $portal->revoke($scenario->hr, $result->id);
+        $this->get($url)->assertForbidden();
+        $this->assertDatabaseCount('employee_result_acknowledgements', 1);
+    }
+
+    public function test_deadline_optional_view_only_and_privacy_floor(): void
+    {
+        [$scenario, $result] = $this->published(['enabled' => true, 'confirmation' => 'optional', 'deadline_days' => 1]);
+        $portal = app(EmployeePortal::class);
+        $portal->reset($scenario->hr, $result->id, self::TEMPORARY);
+        $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => self::TEMPORARY])->assertRedirect('/pegawai');
+        $this->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::PERSONAL])->assertRedirect('/pegawai');
+        $url = route('employee-portal.result', $result);
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1, 'response' => 'Tidak diizinkan'])->assertForbidden();
+        $this->travelTo($result->period->published_at->addDay());
+        $this->get($url)->assertOk()->assertSee('Tenggat terlewati')->assertDontSee('Kirim konfirmasi');
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1])->assertForbidden();
+        $this->assertDatabaseCount('employee_result_acknowledgements', 0);
+        $this->assertSame(['enabled' => true, 'confirmation' => 'none', 'allow_response' => false, 'deadline_days' => null], EmployeePortalPolicy::normalize(['enabled' => true, 'confirmation' => 'none', 'allow_response' => true, 'deadline_days' => 7]));
+        // Simulate a frozen non-anonymous group without mutating the stored snapshot.
+        $participant = $result->participant;
+        $configuration = $participant->scoringConfiguration($result->period);
+        $configuration['categories'][$scenario->category->id]['anonymous'] = false;
+        $participant->frozen_configuration = $configuration;
+        $result->setRelation('participant', $participant);
+        $this->assertSame(ResultStatus::Suppressed, EmployeePortalPolicy::employeeReport($result)['status']);
+        $this->assertNull(EmployeePortalPolicy::employeeReport($result)['score']);
+        ApplicationSetting::create(['enabled_modules' => []]);
+        $this->get($url)->assertNotFound();
+    }
+
+    public function test_view_only_reset_and_inactive_account(): void
+    {
+        [$scenario, $result] = $this->published(['enabled' => true, 'confirmation' => 'none']);
+        $portal = app(EmployeePortal::class);
+        $portal->reset($scenario->hr, $result->id, self::TEMPORARY);
+        $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => self::TEMPORARY])->assertRedirect('/pegawai');
+        $this->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::PERSONAL])->assertRedirect('/pegawai');
+        $url = route('employee-portal.result', $result);
+        $this->get($url)->assertOk()->assertDontSee('Kirim konfirmasi');
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1])->assertForbidden();
+        $portal->reset($scenario->hr, $result->id, self::TEMPORARY);
+        $this->get($url)->assertForbidden();
+        $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => self::TEMPORARY])->assertRedirect('/pegawai');
+        $this->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::PERSONAL])->assertRedirect('/pegawai');
+        $scenario->employee->update(['active' => false]);
+        $this->get($url)->assertForbidden();
+        $this->assertDatabaseCount('employee_result_acknowledgements', 0);
+    }
+
+    private function published(array $policy): array
+    {
+        $scenario = new AssessmentScenario;
+        $other = Employee::factory()->create(['organizational_unit_id' => $scenario->employee->organizational_unit_id, 'position_id' => $scenario->employee->position_id]);
+        $period = $scenario->period;
+        $period->update(['scope_employee_ids' => [$scenario->employee->id, $other->id], 'employee_portal_policy' => $policy]);
+        $lifecycle = app(PeriodLifecycle::class);
+        $lifecycle->schedule($scenario->hr, $period->id);
+        $lifecycle->advance($period->id);
+        $participant = $period->participants()->where('employee_id', $scenario->employee->id)->firstOrFail();
+        $issued = app(ReviewerCredentials::class)->issue($scenario->hr, $period->id, ['type' => 'external_unidentified', 'quantity' => 3], (string) Str::uuid());
+        foreach ($issued as $entry) {
+            $account = $entry['account'];
+            app(AssignmentMapping::class)->confirm($scenario->hr, $period->id, [[
+                'reviewer_account_id' => $account->id, 'period_employee_id' => $participant->id, 'reviewer_category_id' => $scenario->category->id,
+            ]]);
+            $assignment = $account->assignments()->firstOrFail();
+            app(ReviewerSubmissions::class)->saveDraft($account, $assignment->id, 0, ['helps' => 4], review: true);
+            app(ReviewerSubmissions::class)->submit($account, $assignment->id, 1);
+        }
+        $this->travelTo($period->ends_at);
+        $lifecycle->advance($period->id);
+        $publication = app(ResultPublication::class);
+        $publication->process($scenario->hr, $period->id);
+        $this->get('/pegawai')->assertNotFound();
+        $publication->publish($scenario->hr, $period->id);
+
+        return [$scenario, AggregateResult::where('period_employee_id', $participant->id)->firstOrFail(),
+            AggregateResult::where('assessment_period_id', $period->id)->where('period_employee_id', '!=', $participant->id)->firstOrFail()];
+    }
+}

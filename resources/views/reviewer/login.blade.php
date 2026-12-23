@@ -24,6 +24,9 @@
                 </div>
                 <button class="button button-primary login-submit" type="submit">Masuk @svg('heroicon-o-arrow-right', 'portal-icon')</button>
             </form>
+            @if(\App\Services\Assessment\EmployeePortal::available())
+                <a class="button button-quiet mt-4" href="{{ route('employee-portal.home') }}">Masuk sebagai pegawai yang dinilai</a>
+            @endif
             <aside class="login-notice">
                 @svg('heroicon-o-lock-closed', 'portal-icon')
                 <div><strong>Jaga kerahasiaan akun</strong><p>Hubungi SDM jika Anda belum menerima surat penugasan atau tidak bisa masuk.</p></div>

@@ -21,6 +21,7 @@ class MasterDataDeletion
             $record instanceof Employee => [
                 ['employees', 'supervisor_id', 'Relasi atasan lama'],
                 ['period_employees', 'employee_id', 'Peserta periode'],
+                ['employee_portal_accounts', 'employee_id', 'Akun portal pegawai'],
                 ['reviewer_recipients', 'employee_id', 'Referensi penerima akun penilai (rahasia)'],
                 ['participant_plans', 'employee_id', 'Konfigurasi khusus peserta'],
                 ['development_plans', 'responsible_employee_id', 'Penanggung jawab pengembangan'],

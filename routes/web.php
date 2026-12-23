@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AssessmentFileController;
 use App\Http\Controllers\BrandAssetController;
+use App\Http\Controllers\EmployeePortalController;
 use App\Http\Controllers\ReviewerLetterController;
 use App\Http\Controllers\ReviewerPortalController;
 use App\Http\Middleware\AssessmentLocale;
@@ -15,6 +16,15 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 Route::get('/merek/{asset}', BrandAssetController::class)
     ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
     ->whereIn('asset', ['logo', 'favicon'])->name('branding.asset');
+
+Route::middleware(AssessmentLocale::class)->prefix('pegawai')->name('employee-portal.')->group(function (): void {
+    Route::get('/', [EmployeePortalController::class, 'index'])->name('home');
+    Route::post('/masuk', [EmployeePortalController::class, 'login'])->name('login');
+    Route::post('/kata-sandi', [EmployeePortalController::class, 'changePassword'])->name('password');
+    Route::post('/keluar', [EmployeePortalController::class, 'logout'])->name('logout');
+    Route::get('/hasil/{result}', [EmployeePortalController::class, 'show'])->whereNumber('result')->name('result');
+    Route::post('/hasil/{result}/konfirmasi', [EmployeePortalController::class, 'acknowledge'])->whereNumber('result')->name('acknowledge');
+});
 
 Route::middleware([AssessmentLocale::class, ReviewerPortal::class])->name('reviewer.')->group(function (): void {
     Route::get('/', [ReviewerPortalController::class, 'index'])->name('home');
