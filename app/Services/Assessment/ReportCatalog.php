@@ -149,6 +149,7 @@ class ReportCatalog
         $report = $result->report;
         $overall = $report['overall'];
         $status = ResultStatus::from($overall['status']);
+        $interpretation = ResultInterpretationPolicy::interpret($report, $result->period->result_interpretation_policy);
         $valid = $status === ResultStatus::Valid && $overall['score'] !== null;
         $format = static fn (float $score): string => number_format($score, 2, ',', '.');
         $identity = $result->participant->identity_snapshot;
@@ -163,6 +164,12 @@ class ReportCatalog
         ];
         $notes = [$status->explanation()];
         if ($valid) {
+            if ($interpretation['band'] !== null) {
+                $items[] = ['label' => 'Predikat berdasarkan kebijakan periode', 'value' => $interpretation['band']];
+            }
+            if ($interpretation['target_met'] !== null) {
+                $items[] = ['label' => 'Target skor', 'value' => $format($interpretation['target']).' / 100 · '.($interpretation['target_met'] ? 'Mencapai target' : 'Belum mencapai target')];
+            }
             $dimensions = collect($overall['dimensions'])->sortByDesc('score');
             if ($dimensions->count() > 1 && $dimensions->first()['score'] > $dimensions->last()['score']) {
                 foreach (['Dimensi tertinggi' => $dimensions->first()['score'], 'Dimensi terendah' => $dimensions->last()['score']] as $label => $score) {
@@ -175,12 +182,24 @@ class ReportCatalog
             } elseif ($dimensions->isEmpty()) {
                 $notes[] = 'Profil dimensi gabungan tidak tersedia ketika instrumen tidak memiliki dimensi yang sebanding.';
             }
-            if ($report['self_gap'] !== null) {
-                $gap = (float) $report['self_gap'];
-                $items[] = ['label' => 'Selisih penilaian diri dari agregat', 'value' => ($gap > 0 ? '+' : '').$format($gap).' poin'];
-                $notes[] = $gap === 0.0 ? 'Skor diri sama dengan skor agregat.' : 'Skor diri '.($gap > 0 ? 'lebih tinggi' : 'lebih rendah').' daripada agregat; agregat dapat mencakup bobot penilaian diri.';
+            if ($interpretation['self_gap'] !== null) {
+                $gap = (float) $interpretation['self_gap'];
+                $others = $interpretation['self_comparison'] === 'others';
+                $items[] = ['label' => $others ? 'Selisih penilaian diri dari penilai lain' : 'Selisih penilaian diri dari agregat', 'value' => ($gap > 0 ? '+' : '').$format($gap).' poin'];
+                $notes[] = $others
+                    ? 'Pembanding adalah rata-rata berbobot penilai lain tanpa penilaian diri; hanya kategori berbobot positif yang valid.'
+                    : ($gap === 0.0 ? 'Skor diri sama dengan skor agregat.' : 'Skor diri '.($gap > 0 ? 'lebih tinggi' : 'lebih rendah').' daripada agregat; agregat dapat mencakup bobot penilaian diri.');
             }
-            $notes[] = 'Interpretasikan skor terhadap standar organisasi yang telah disepakati; aplikasi tidak menetapkan predikat kinerja.';
+            if ($categories->contains('attributable_self', true) && $interpretation['self_gap'] === null) {
+                if ($interpretation['self_comparison'] === 'none') {
+                    $notes[] = 'Selisih penilaian diri tidak ditampilkan sesuai kebijakan periode.';
+                } elseif ($interpretation['self_comparison'] === 'others') {
+                    $notes[] = 'Selisih dari penilai lain tidak tersedia karena skor diri atau pembanding tidak memenuhi syarat.';
+                }
+            }
+            $notes[] = $interpretation['band'] !== null || $interpretation['target_met'] !== null
+                ? 'Predikat dan target mengikuti kebijakan periode; bukan keputusan kepegawaian otomatis.'
+                : 'Interpretasikan skor terhadap standar organisasi yang telah disepakati; aplikasi tidak menetapkan predikat kinerja.';
         } else {
             $notes[] = 'Skor agregat tidak tersedia bukan berarti nilai nol. Tinjau status masing-masing kategori; jangan gunakan hasil ini untuk menyimpulkan kinerja.';
         }
@@ -217,8 +236,15 @@ class ReportCatalog
                 }
             }
         }
-        if ($report['self_gap'] !== null) {
-            yield [$employee, $period, 'Penilaian Diri', 'Selisih dari Agregat', ResultStatus::Valid->label(), $report['self_gap']];
+        $interpretation = ResultInterpretationPolicy::interpret($report, $result->period->result_interpretation_policy);
+        if ($interpretation['band'] !== null) {
+            yield [$employee, $period, 'Interpretasi', 'Predikat: '.$interpretation['band'], ResultStatus::Valid->label(), $report['overall']['score']];
+        }
+        if ($interpretation['target_met'] !== null) {
+            yield [$employee, $period, 'Interpretasi', 'Target skor', $interpretation['target_met'] ? 'Mencapai target' : 'Belum mencapai target', $interpretation['target']];
+        }
+        if ($interpretation['self_gap'] !== null) {
+            yield [$employee, $period, 'Penilaian Diri', $interpretation['self_comparison'] === 'others' ? 'Selisih dari Penilai Lain' : 'Selisih dari Agregat', ResultStatus::Valid->label(), $interpretation['self_gap']];
         }
     }
 

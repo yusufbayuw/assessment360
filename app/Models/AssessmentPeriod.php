@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PeriodStatus;
 use App\Enums\PublicationApprovalPolicy;
+use App\Services\Assessment\ResultInterpretationPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 class AssessmentPeriod extends Model
 {
-    protected $fillable = ['name', 'description', 'year', 'starts_at', 'ends_at', 'scope_unit_ids', 'scope_employee_ids', 'scoring_policy_id', 'publish_not_before', 'include_subunits', 'publication_policy'];
+    protected $fillable = ['name', 'description', 'year', 'starts_at', 'ends_at', 'scope_unit_ids', 'scope_employee_ids', 'scoring_policy_id', 'publish_not_before', 'include_subunits', 'publication_policy', 'result_interpretation_policy'];
 
     protected $attributes = ['status' => 'draft', 'scope_unit_ids' => '[]', 'scope_employee_ids' => '[]', 'publication_policy' => 'maker_checker'];
 
@@ -30,6 +31,7 @@ class AssessmentPeriod extends Model
             'published_at' => 'immutable_datetime',
             'publication_policy' => PublicationApprovalPolicy::class,
             'processed_at' => 'immutable_datetime',
+            'result_interpretation_policy' => 'array',
         ];
     }
 
@@ -38,6 +40,12 @@ class AssessmentPeriod extends Model
         static::saving(function (self $period): void {
             if ($period->exists && $period->isDirty('publication_policy') && $period->getOriginal('status') !== PeriodStatus::Draft) {
                 throw ValidationException::withMessages(['publication_policy' => 'Kebijakan publikasi hanya dapat diubah pada draf.']);
+            }
+            if ($period->isDirty('result_interpretation_policy')) {
+                if ($period->exists && $period->getOriginal('status') !== PeriodStatus::Draft) {
+                    throw ValidationException::withMessages(['result_interpretation_policy' => 'Kebijakan interpretasi hanya dapat diubah pada draf.']);
+                }
+                $period->result_interpretation_policy = ResultInterpretationPolicy::normalize($period->result_interpretation_policy);
             }
             foreach (['scope_unit_ids' => OrganizationalUnit::class, 'scope_employee_ids' => Employee::class] as $field => $model) {
                 if (! $period->isDirty($field)) {

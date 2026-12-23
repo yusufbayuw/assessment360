@@ -117,6 +117,10 @@ $policyPeriod = AssessmentPeriod::create([
     'name' => 'QA Ambang Peserta', 'year' => now()->year,
     'starts_at' => now()->addHour(), 'ends_at' => now()->addDay(),
     'scope_employee_ids' => [$policyEmployee->id],
+    'result_interpretation_policy' => [
+        'bands' => [['label' => 'Perlu Pengembangan QA', 'minimum_score' => 0], ['label' => 'Memadai QA', 'minimum_score' => 70]],
+        'target' => 75, 'self_comparison' => 'others', 'unit_minimum' => 4,
+    ],
 ]);
 
 $portalVersion = $scenario->version->instrumentTemplate->versions()->create([
@@ -198,6 +202,10 @@ $reportPeriod = AssessmentPeriod::create([
     'name' => 'QA Laporan Terpublikasi', 'year' => now()->year,
     'starts_at' => now()->subMinutes(2), 'ends_at' => now()->addMinutes(2),
     'scope_employee_ids' => [$scenario->employee->id, $manual->id], 'scoring_policy_id' => $reportPolicy->id,
+    'result_interpretation_policy' => [
+        'bands' => [['label' => 'Perlu Pengembangan QA', 'minimum_score' => 0], ['label' => 'Memadai QA', 'minimum_score' => 70], ['label' => 'Melampaui QA', 'minimum_score' => 85]],
+        'target' => 80, 'unit_minimum' => 5,
+    ],
 ]);
 app(PeriodLifecycle::class)->schedule($actor, $reportPeriod->id);
 app(PeriodLifecycle::class)->advance($reportPeriod->id);

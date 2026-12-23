@@ -412,8 +412,39 @@ try {
 
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+        await open(base + '/admin/assessment-periods');
+        const draft = page.getByRole('row').filter({ hasText: 'QA Ambang Peserta' });
+        await draft.getByRole('button', { name: 'Aksi lainnya', exact: true }).click();
+        await page.getByText('Ubah', { exact: true }).filter({ visible: true }).last().click();
+        const modal = page.locator('.fi-modal-window:visible').last();
+        const section = modal.getByText('Interpretasi Hasil (opsional)', { exact: true });
+        await section.click();
+        const target = modal.locator('input[id$=".result_interpretation_policy.target"]');
+        const unitMinimum = modal.locator('input[id$=".result_interpretation_policy.unit_minimum"]');
+        await target.waitFor({ state: 'visible' });
+        assert.equal(await target.inputValue(), width === 1440 ? '75' : '72.5');
+        assert.equal(await unitMinimum.inputValue(), '4');
+        const bandLabels = modal.locator('input[id*=".result_interpretation_policy.bands."][id$=".label"]');
+        await bandLabels.last().waitFor({ state: 'visible' });
+        assert.deepEqual(await bandLabels.evaluateAll(inputs => inputs.map(input => input.value)), ['Perlu Pengembangan QA', 'Memadai QA']);
+        await section.scrollIntoViewIfNeeded();
+        assert.ok(await modal.evaluate(element => element.scrollWidth <= innerWidth + 2), 'Interpretation policy form overflow');
+        await page.screenshot({ path: path.join(screenshots, 'dyn04-policy-form-' + width + '.png'), animations: 'disabled' });
+        if (width === 1440) {
+            await target.fill('72.5');
+            await modal.getByRole('button', { name: 'Simpan', exact: true }).click();
+            await modal.waitFor({ state: 'hidden' });
+        }
+    }
+    console.log('PASS native interpretation policy form edit and reload on desktop/mobile');
+
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
         await open(fixture.reportUrl);
         await page.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor();
+        await page.getByText('Predikat berdasarkan kebijakan periode', { exact: true }).waitFor();
+        await page.getByText('Memadai QA', { exact: true }).waitFor();
+        await page.getByText('80,00 / 100 · Belum mencapai target', { exact: true }).waitFor();
         await page.getByText('Dimensi tertinggi', { exact: true }).waitFor();
         await page.getByText('Dimensi terendah', { exact: true }).waitFor();
         const aggregateScore = page.locator('.fi-wi-stats-overview-stat-value').filter({ hasText: '77,50 / 100' });
@@ -432,6 +463,7 @@ try {
         await open(base + '/admin/unit-analytics?period=' + fixture.reportPeriod);
         await page.getByText('Ringkasan Periode', { exact: true }).waitFor();
         await page.getByText('1 dari 2 (50,0%)', { exact: true }).waitFor();
+        await page.getByText('Minimum 5 peserta per unit; seluruh skor harus tersedia dan sebanding.', { exact: true }).waitFor();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Period report overflow');
         await page.screenshot({ path: path.join(screenshots, 'period-summary-' + width + '.png'), animations: 'disabled' });
     }

@@ -73,3 +73,7 @@ The existing role matrix links to a native custom-role management page. User adm
 ### DYN-03 — Publication Approval Policy
 
 Per-period draft configuration, maker/checker identity, approval and clarification/resubmission use native period and result actions. Existing direct-mode periods remain usable. Tests cover default, authority, frozen policy, separate actors, missing processor fail-closed, immutable results, clarification and audit; browser QA exercises maker and checker review on desktop/mobile using synthetic fixtures. Exact-commit CI and acceptance remain required before merge.
+
+### DYN-04 — Result Interpretation Policy
+
+At baseline 66537e6, ReportCatalog emitted a neutral individual summary and fixed self gap; PublishedAnalytics enforced a fixed three-person unit minimum. Native draft-period configuration adds optional bands, inclusive target, choice of self comparator and a stricter unit minimum. Scheduled/published periods cannot alter the policy; authorized draft edits are audited. Published individual report and its export share the policy; unit recap UI/chart/export share the same threshold. Regression checks cover band boundaries, invalid settings, native edit, authorization, freeze, duplicate, score/checksum invariance, unavailable score handling and unit suppression. Existing spreadsheet headers, scoring/privacy rules and historical reports are preserved. Browser QA uses existing synthetic period and published-report fixtures. Exact-commit CI and acceptance remain required before merge.

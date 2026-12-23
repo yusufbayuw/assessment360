@@ -17,6 +17,7 @@ use App\Models\OrganizationalUnit;
 use App\Models\Position;
 use App\Models\ReviewerCategory;
 use App\Services\Assessment\PeriodLifecycle;
+use App\Services\Assessment\ResultInterpretationPolicy;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -30,6 +31,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -94,6 +96,21 @@ class AssessmentPeriodResource extends Resource
             Select::make('scoring_policy_id')
                 ->hintIcon('heroicon-o-information-circle', 'Template menjadi konfigurasi bagi peserta tanpa override khusus. Boleh kosong hanya jika seluruh peserta memiliki konfigurasi sendiri. Kategori, bobot, minimum, anonimitas dan versi yang berlaku disalin ke snapshot saat periode dijadwalkan.')->label('Template Pembobotan Default (opsional)')->relationship('scoringPolicy', 'name')->searchable()->preload()->exists('scoring_policies', 'id')
                 ->helperText('Pilih satu template untuk mayoritas peserta. Kosongkan hanya jika seluruh peserta diatur khusus. Bobot dan minimum penilai berasal dari template ini.'),
+            Section::make('Interpretasi Hasil (opsional)')->description('Tetapkan standar pelaporan sebelum periode dijadwalkan. Kosongkan predikat dan target jika organisasi belum menetapkannya.')
+                ->statePath('result_interpretation_policy')->collapsible()->collapsed()->columnSpanFull()->schema([
+                    Repeater::make('bands')->label('Predikat berdasarkan skor agregat')->defaultItems(0)->maxItems(20)->reorderable(false)
+                        ->helperText('Batas bawah inklusif; rentang berakhir sebelum batas berikutnya. Mulai dari 0. Contoh: 0, 60, 80. Nama dan batas harus unik.')
+                        ->columns(2)->schema([
+                            TextInput::make('minimum_score')->label('Skor mulai dari')->numeric()->minValue(0)->maxValue(100)->step(0.01)->required(),
+                            TextInput::make('label')->label('Nama predikat')->maxLength(80)->required(),
+                        ]),
+                    TextInput::make('target')->label('Target skor (0–100)')->numeric()->minValue(0)->maxValue(100)->step(0.01)
+                        ->helperText('Opsional. Hanya skor agregat valid yang dibandingkan; bukan keputusan lulus/gagal otomatis.'),
+                    Select::make('self_comparison')->label('Pembanding penilaian diri')->options(ResultInterpretationPolicy::SELF_COMPARISONS)->default('overall')->required()
+                        ->helperText('Penilai lain menggunakan rata-rata berbobot kategori non-diri dengan skor valid; tidak menghitung ulang skor agregat.'),
+                    TextInput::make('unit_minimum')->label('Minimum peserta rekap unit')->integer()->minValue(ResultInterpretationPolicy::MINIMUM_UNIT_SIZE)->maxValue(10000)->default(ResultInterpretationPolicy::MINIMUM_UNIT_SIZE)->required()
+                        ->helperText('Minimal 3. Semua skor unit harus tersedia dan sebanding. Tidak melonggarkan kerahasiaan.'),
+                ]),
             Repeater::make('rules')
                 ->hintIcon('heroicon-o-information-circle', 'Maksimal 300 aturan unik berdasarkan pasangan jabatan dan kategori aktif. Digunakan ketika kategori pada konfigurasi peserta tidak menetapkan versi instrumen sendiri. Kategori berbobot positif wajib memiliki instrumen yang valid saat penjadwalan.')->label('Instrumen Default per Jabatan dan Kategori (opsional)')->helperText('Gunakan aturan ini jika versi instrumen belum dipilih pada template pembobotan atau konfigurasi peserta. Tidak perlu mengulang aturan yang sudah tercakup.')->defaultItems(0)->maxItems(300)->columns(3)->schema([
                     Select::make('position_id')
@@ -147,7 +164,17 @@ class AssessmentPeriodResource extends Resource
                 }
             }
 
+            $beforeInterpretation = $period->result_interpretation_policy;
+            if (array_key_exists('result_interpretation_policy', $data)) {
+                $data['result_interpretation_policy'] = ResultInterpretationPolicy::normalize($data['result_interpretation_policy']);
+            }
             $period->fill($data)->save();
+            if ($beforeInterpretation != $period->result_interpretation_policy) {
+                AuditEntry::record('period.interpretation_policy_changed', $period, $actor, [
+                    'before' => json_encode($beforeInterpretation, JSON_THROW_ON_ERROR),
+                    'after' => json_encode($period->result_interpretation_policy, JSON_THROW_ON_ERROR),
+                ]);
+            }
             if ($beforePolicy !== $period->publication_policy) {
                 AuditEntry::record('publication.policy_changed', $period, $actor, ['from' => $beforePolicy->value, 'to' => $period->publication_policy->value]);
             }
@@ -182,11 +209,15 @@ class AssessmentPeriodResource extends Resource
                 ->authorize('view')
                 ->url(fn (AssessmentPeriod $record): string => self::getUrl('participants', ['period' => $record->id])),
             ActionGroup::make([
-                EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray()])
+                EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray(), 'result_interpretation_policy' => ResultInterpretationPolicy::settings($record->result_interpretation_policy)])
                     ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
+                Action::make('viewInterpretation')->label('Lihat Kebijakan Interpretasi')->icon('heroicon-o-eye')
+                    ->authorize('view')->visible(fn (AssessmentPeriod $record): bool => $record->status !== PeriodStatus::Draft && $record->result_interpretation_policy !== null)
+                    ->schema(fn (AssessmentPeriod $record): array => ReadOnlyPresentation::interpretationPolicy($record))
+                    ->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
                 Action::make('duplicate')->label('Duplikasi Periode')->icon('heroicon-o-document-duplicate')
                     ->authorize(fn (): bool => Gate::allows('create', AssessmentPeriod::class))
-                    ->modalDescription('Salin cakupan aktif, referensi templat pembobotan, aturan instrumen, dan konfigurasi peserta yang masih sesuai. Tinjau kembali konfigurasi sebelum menjadwalkan. Akun, penugasan, hasil, dan jadwal publikasi lama tidak disalin. Kebijakan persetujuan kembali ke maker-checker.')
+                    ->modalDescription('Salin cakupan aktif, referensi templat pembobotan, aturan instrumen, dan konfigurasi peserta yang masih sesuai. Tinjau kembali konfigurasi sebelum menjadwalkan. Akun, penugasan, hasil, dan jadwal publikasi lama tidak disalin. Kebijakan persetujuan kembali ke maker-checker. Kebijakan interpretasi disalin untuk ditinjau.')
                     ->fillForm(fn (AssessmentPeriod $record): array => ['name' => mb_substr($record->name, 0, 235).' (Salinan)'])
                     ->schema([
                         TextInput::make('name')
@@ -210,7 +241,10 @@ class AssessmentPeriodResource extends Resource
                     }),
                 Action::make('schedule')->label('Jadwalkan')->authorize('transition')->requiresConfirmation()
                     ->modalDescription('Konfigurasi, peserta, dan versi instrumen akan dibekukan. Periksa kesiapan sebelum melanjutkan.')
-                    ->schema(fn (AssessmentPeriod $record): array => ReadOnlyPresentation::readiness(app(PeriodLifecycle::class)->configurationReadiness(Auth::guard('web')->user(), $record)))
+                    ->schema(fn (AssessmentPeriod $record): array => [
+                        ...ReadOnlyPresentation::readiness(app(PeriodLifecycle::class)->configurationReadiness(Auth::guard('web')->user(), $record)),
+                        ...ReadOnlyPresentation::interpretationPolicy($record),
+                    ])
                     ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Draft)
                     ->action(fn (AssessmentPeriod $record) => app(PeriodLifecycle::class)->schedule(Auth::guard('web')->user(), $record->id)),
                 Action::make('returnToDraft')->label('Kembalikan ke Draf')->color('warning')->icon('heroicon-o-arrow-uturn-left')
