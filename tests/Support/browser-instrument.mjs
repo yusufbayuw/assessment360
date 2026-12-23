@@ -375,6 +375,43 @@ try {
 
     for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+        await open(base + '/admin/process-results');
+        await page.getByRole('row').filter({ hasText: 'QA Maker Checker' }).getByRole('button', { name: 'Tinjau Publikasi', exact: true }).click();
+        await page.locator('.fi-callout-heading').filter({ hasText: 'Menunggu pemeriksa lain' }).waitFor({ state: 'visible' });
+        assert.ok(await page.getByRole('button', { name: 'Publikasikan', exact: true }).isDisabled());
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Maker review overflow');
+        await page.screenshot({ path: path.join(screenshots, 'publication-maker-' + width + '.png'), animations: 'disabled' });
+    }
+    const checkerPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    checkerPage.on('pageerror', error => errors.push(error.message));
+    checkerPage.on('response', response => {
+        if (response.status() >= 500) errors.push('HTTP ' + response.status() + ' ' + new URL(response.url()).pathname);
+    });
+    try {
+        await open(base + '/admin/login', checkerPage);
+        await loginAdmin(checkerPage, 'browser-qa-super_admin@example.test');
+        for (const width of [1440, 390]) {
+            await checkerPage.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+            await open(base + '/admin/process-results', checkerPage);
+            await checkerPage.getByRole('row').filter({ hasText: 'QA Maker Checker' }).getByRole('button', { name: 'Setujui Publikasi', exact: true }).click();
+            await checkerPage.getByText('Maker-checker (dua pengguna)', { exact: true }).filter({ visible: true }).last().waitFor();
+            const submit = checkerPage.getByRole('button', { name: 'Publikasikan', exact: true });
+            await submit.waitFor();
+            assert.ok(await submit.isEnabled());
+            assert.ok(await checkerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Checker review overflow');
+            await checkerPage.screenshot({ path: path.join(screenshots, 'publication-checker-' + width + '.png'), animations: 'disabled' });
+            if (width === 390) {
+                await submit.click();
+                await checkerPage.getByRole('row').filter({ hasText: 'QA Maker Checker' }).getByText('Dipublikasikan', { exact: true }).waitFor();
+            }
+        }
+    } finally {
+        await checkerPage.close();
+    }
+    console.log('PASS maker blocked and distinct checker publishes on desktop/mobile');
+
+    for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
         await open(fixture.reportUrl);
         await page.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor();
         await page.getByText('Dimensi tertinggi', { exact: true }).waitFor();

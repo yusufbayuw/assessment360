@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\PeriodStatus;
+use App\Enums\PublicationApprovalPolicy;
 use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Resources\Pages\ConfigureParticipants;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
@@ -37,6 +38,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AssessmentPeriodResource extends Resource
@@ -72,6 +74,11 @@ class AssessmentPeriodResource extends Resource
             DateTimePicker::make('publish_not_before')
                 ->helperText('Opsional, waktu paling awal untuk menyetujui publikasi.')
                 ->hintIcon('heroicon-o-information-circle', 'Harus sama dengan atau setelah tenggat. Mengisi tanggal ini menunda persetujuan publikasi hingga waktu tersebut; hasil tetap harus diproses dan disetujui manual. Kosong bukan berarti publikasi otomatis.')->label('Publikasi Paling Awal')->timezone($timezone)->seconds(false)->afterOrEqual('ends_at'),
+            Select::make('publication_policy')->label('Kebijakan Persetujuan Publikasi')
+                ->options(collect(PublicationApprovalPolicy::cases())->mapWithKeys(fn (PublicationApprovalPolicy $policy): array => [$policy->value => $policy->label()])->all())
+                ->default(PublicationApprovalPolicy::MakerChecker->value)->required()
+                ->disabled(fn (): bool => ! Auth::guard('web')->user()->hasPermission('system'))
+                ->helperText('Maker-checker: pemeriksa harus berbeda dari pemroses dan pengaju terakhir. Persetujuan langsung: satu pengguna berwenang dapat memproses dan menerbitkan. Hanya Administrator Sistem dapat mengubah kebijakan pada draf.'),
             Select::make('scope_unit_ids')
                 ->helperText('Pilih unit dengan pegawai yang akan dinilai.')
                 ->hintIcon('heroicon-o-information-circle', 'Pilih unit aktif. Cakupan menghasilkan peserta dari pegawai aktif dengan unit dan jabatan aktif. Gabungkan dengan pegawai tambahan bila perlu. Daftar peserta dibekukan saat penjadwalan.')->label('Unit Peserta')->multiple()->searchable()
@@ -112,6 +119,13 @@ class AssessmentPeriodResource extends Resource
             $actor = Auth::guard('web')->user();
             $period = $record === null ? new AssessmentPeriod : AssessmentPeriod::lockForUpdate()->findOrFail($record->id);
             Gate::forUser($actor)->authorize($record === null ? 'create' : 'update', $record === null ? AssessmentPeriod::class : $period);
+            $beforePolicy = $period->publication_policy;
+            if (array_key_exists('publication_policy', $data)) {
+                Validator::make($data, ['publication_policy' => ['required', Rule::enum(PublicationApprovalPolicy::class)]])->validate();
+                if ($data['publication_policy'] !== $beforePolicy->value && ! $actor->hasPermission('system')) {
+                    throw ValidationException::withMessages(['publication_policy' => 'Hanya Administrator Sistem dapat mengubah kebijakan publikasi.']);
+                }
+            }
             $rules = Validator::make($data + ['rules' => []], [
                 'rules' => ['present', 'array', 'max:300'],
                 'rules.*.position_id' => ['required', 'exists:positions,id'],
@@ -134,6 +148,9 @@ class AssessmentPeriodResource extends Resource
             }
 
             $period->fill($data)->save();
+            if ($beforePolicy !== $period->publication_policy) {
+                AuditEntry::record('publication.policy_changed', $period, $actor, ['from' => $beforePolicy->value, 'to' => $period->publication_policy->value]);
+            }
             $period->instrumentRules()->delete();
             $period->instrumentRules()->createMany($rules);
             AuditEntry::record($record === null ? 'period.created' : 'period.updated', $period, $actor);
@@ -169,7 +186,7 @@ class AssessmentPeriodResource extends Resource
                     ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
                 Action::make('duplicate')->label('Duplikasi Periode')->icon('heroicon-o-document-duplicate')
                     ->authorize(fn (): bool => Gate::allows('create', AssessmentPeriod::class))
-                    ->modalDescription('Salin cakupan aktif, referensi templat pembobotan, aturan instrumen, dan konfigurasi peserta yang masih sesuai. Tinjau kembali konfigurasi sebelum menjadwalkan. Akun, penugasan, hasil, dan jadwal publikasi lama tidak disalin.')
+                    ->modalDescription('Salin cakupan aktif, referensi templat pembobotan, aturan instrumen, dan konfigurasi peserta yang masih sesuai. Tinjau kembali konfigurasi sebelum menjadwalkan. Akun, penugasan, hasil, dan jadwal publikasi lama tidak disalin. Kebijakan persetujuan kembali ke maker-checker.')
                     ->fillForm(fn (AssessmentPeriod $record): array => ['name' => mb_substr($record->name, 0, 235).' (Salinan)'])
                     ->schema([
                         TextInput::make('name')

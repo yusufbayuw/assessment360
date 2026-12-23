@@ -78,10 +78,10 @@ class AssessmentDemoSeeder extends Seeder
             $officePeople = array_slice($employees, 0, 6);
             $now = now()->toImmutable();
 
-            $old = $this->historical($actor, 'DEMO · Riwayat Terarsip', $historyPeople, $policies['history'], $categories, $now->subDays(70), 'archived');
-            $recent = $this->historical($actor, 'DEMO · Hasil Terbit', $historyPeople, $policies['history'], $categories, $now->subDays(30), 'published');
-            $this->historical($actor, 'DEMO · Siap Diolah', array_slice($officePeople, 0, 4), $policies['history'], $categories, $now->subDays(7), 'closed');
-            $this->historical($actor, 'DEMO · Tinjau Publikasi', array_slice($officePeople, 0, 4), $policies['history'], $categories, $now->subDays(3), 'finalized');
+            $old = $this->historical($actor, $users[AdminRole::SuperAdministrator->value], 'DEMO · Riwayat Terarsip', $historyPeople, $policies['history'], $categories, $now->subDays(70), 'archived');
+            $recent = $this->historical($actor, $users[AdminRole::SuperAdministrator->value], 'DEMO · Hasil Terbit', $historyPeople, $policies['history'], $categories, $now->subDays(30), 'published');
+            $this->historical($actor, $users[AdminRole::SuperAdministrator->value], 'DEMO · Siap Diolah', array_slice($officePeople, 0, 4), $policies['history'], $categories, $now->subDays(7), 'closed');
+            $this->historical($actor, $users[AdminRole::SuperAdministrator->value], 'DEMO · Tinjau Publikasi', array_slice($officePeople, 0, 4), $policies['history'], $categories, $now->subDays(3), 'finalized');
 
             $active = $this->period('DEMO · Pengisian Berjalan', $employees, $policies['staff'], $now->subDay(), $now->addDays(30));
             // The active period illustrates unit scope (including child units), not only explicit employees.
@@ -314,7 +314,7 @@ class AssessmentDemoSeeder extends Seeder
         }
     }
 
-    private function historical(User $actor, string $name, array $employees, ScoringPolicy $policy, array $categories, CarbonImmutable $start, string $status): AssessmentPeriod
+    private function historical(User $actor, User $checker, string $name, array $employees, ScoringPolicy $policy, array $categories, CarbonImmutable $start, string $status): AssessmentPeriod
     {
         $clock = Date::getTestNow();
         try {
@@ -355,7 +355,7 @@ class AssessmentDemoSeeder extends Seeder
             app(ResultPublication::class)->process($actor, $period->id);
         }
         if (in_array($status, ['archived', 'published'], true)) {
-            app(ResultPublication::class)->publish($actor, $period->id);
+            app(ResultPublication::class)->publish($checker, $period->id);
         }
         if ($status === 'archived') {
             app(PeriodLifecycle::class)->archive($actor, $period->id);

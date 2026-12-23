@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\PeriodStatus;
+use App\Enums\PublicationApprovalPolicy;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
@@ -25,8 +26,16 @@ class AggregateResultPolicy
         return ApplicationSetting::enabled('results') && $user->hasPermission('results.process');
     }
 
-    public function publish(User $user, AssessmentPeriod $period): bool
+    public function reviewPublication(User $user, AssessmentPeriod $period): bool
     {
         return ApplicationSetting::enabled('results') && $user->hasPermission('publication');
+    }
+
+    public function publish(User $user, AssessmentPeriod $period): bool
+    {
+        return $this->reviewPublication($user, $period)
+            && ($period->publication_policy === PublicationApprovalPolicy::Direct
+                || ($period->processed_by !== null && (int) $period->processed_by !== (int) $user->id
+                    && (int) $period->approval_submitted_by !== (int) $user->id));
     }
 }

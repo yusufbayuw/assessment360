@@ -67,7 +67,7 @@ final class ReadOnlyPresentation
         ];
     }
 
-    public static function publication(AssessmentPeriod $period, array $summary): array
+    public static function publication(AssessmentPeriod $period, array $summary, bool $canApprove): array
     {
         $entries = [];
         foreach (ResultStatus::cases() as $status) {
@@ -83,7 +83,16 @@ final class ReadOnlyPresentation
         $components = [
             Text::make($summary['snapshots'].' dari '.$summary['participants'].' hasil pegawai telah difinalisasi.')->weight('semibold'),
             Section::make()->compact()->schema($entries),
+            TextEntry::make('approval_policy')->label('Kebijakan persetujuan')->state($period->publication_policy->label()),
+            TextEntry::make('processed_by')->label('Pemroses hasil')->state($period->processedBy?->name ?? 'Tidak tercatat (historis)'),
+            ...($period->approvalSubmittedBy !== null ? [TextEntry::make('submitted_by')->label('Pengaju terakhir')->state($period->approvalSubmittedBy->name)] : []),
         ];
+        if (! $canApprove) {
+            $components[] = Callout::make('Menunggu pemeriksa lain')->warning()->description('Pada maker-checker, pemeriksa harus berbeda dari pemroses dan pengaju terakhir. Identitas pemroses wajib tercatat.');
+        }
+        if ($period->approval_return_reason !== null) {
+            $components[] = Callout::make('Perlu klarifikasi')->warning()->description($period->approval_return_reason);
+        }
         if ($summary['snapshots'] !== $summary['participants']) {
             $components[] = Callout::make('Snapshot belum lengkap')->danger()->description('Publikasi tidak dapat dilakukan. Hubungi administrator.');
         } elseif ($summary['counts']['valid'] < $summary['participants']) {
