@@ -68,7 +68,6 @@ class ReviewerPortalController
             $seconds = max(RateLimiter::availableIn($ipKey), RateLimiter::availableIn($credentialKey), 1);
             abort(429, 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.', ['Retry-After' => (string) $seconds]);
         }
-        RateLimiter::hit($ipKey, 60);
         RateLimiter::hit($credentialKey, 60);
 
         $reviewer = ReviewerAccount::with('period')->where('username', $username)->first();
@@ -80,6 +79,8 @@ class ReviewerPortalController
         }
         if (! $matches || $reviewer === null || ! $reviewer->usable()
             || ! in_array($reviewer->period->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true)) {
+            // A shared network's budget is for failed logins, not successful reviewers.
+            RateLimiter::hit($ipKey, 60);
             throw ValidationException::withMessages(['username' => 'Nama pengguna atau kata sandi tidak dapat digunakan.']);
         }
 
