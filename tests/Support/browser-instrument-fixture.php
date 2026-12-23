@@ -6,6 +6,7 @@ use App\Filament\Resources\AssessmentPeriodResource;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
+use App\Models\CustomAdminRole;
 use App\Models\Employee;
 use App\Models\InstrumentTemplate;
 use App\Models\ReviewerCategory;
@@ -206,6 +207,16 @@ try {
     Carbon::setTestNow();
 }
 $reportResult = AggregateResult::published()->where('period_employee_id', $reportTarget->id)->firstOrFail();
+
+$qaScopedRole = CustomAdminRole::create(['name' => 'Analis Unit Browser QA', 'permissions' => ['results'], 'active' => true]);
+User::factory()->create([
+    'name' => 'Analis Unit Terbatas QA',
+    'email' => 'browser-qa-scoped@example.test',
+    'password' => $password,
+    'custom_admin_role_id' => $qaScopedRole->id,
+    'scope_unit_id' => $reportTarget->organizational_unit_id,
+    'active' => true,
+]);
 
 // Use the existing large builder fixture as an actual reviewer instrument.
 $longVersion = $scenario->version->instrumentTemplate->versions()->create([

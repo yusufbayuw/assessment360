@@ -33,7 +33,7 @@ class CompletionBreakdownChart extends ChartWidget
     {
         abort_unless(static::canView(), 403);
         abort_unless(in_array($this->group, ['units', 'categories'], true), 404);
-        $period = AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->findOrFail($this->periodId);
+        $period = AssessmentPeriod::visibleTo(Auth::guard('web')->user())->where('status', '!=', PeriodStatus::Draft->value)->findOrFail($this->periodId);
         $rows = collect(app(CompletionMonitoring::class)->summary(Auth::guard('web')->user(), $period)[$this->group]);
 
         return [

@@ -29,7 +29,7 @@ class PublishedUnitChart extends ChartWidget
     protected function getData(): array
     {
         Gate::authorize('viewAny', AggregateResult::class);
-        $period = AssessmentPeriod::whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->findOrFail($this->periodId);
+        $period = AssessmentPeriod::visibleTo(Auth::guard('web')->user())->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->findOrFail($this->periodId);
         $rows = app(PublishedAnalytics::class)->unitSummaries(Auth::guard('web')->user(), $period)->where('status', ResultStatus::Valid->value)->values();
 
         return [

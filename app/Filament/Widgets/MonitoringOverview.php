@@ -31,8 +31,8 @@ class MonitoringOverview extends StatsOverviewWidget
     {
         abort_unless(static::canView(), 403);
         $period = $this->periodId !== null
-            ? AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->findOrFail($this->periodId)
-            : WorkspacePeriod::operational()->first();
+            ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->where('status', '!=', PeriodStatus::Draft->value)->findOrFail($this->periodId)
+            : WorkspacePeriod::operational()->visibleTo(Auth::guard('web')->user())->first();
         if ($period === null) {
             return [Stat::make('Periode', 'Belum tersedia')];
         }

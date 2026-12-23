@@ -28,9 +28,10 @@ final class AssignmentReadiness
     public function rows(User $actor, AssessmentPeriod $period): Collection
     {
         abort_unless(self::allowed($actor), 403);
+        abort_unless(AssessmentPeriod::visibleTo($actor)->whereKey($period->id)->exists(), 404);
         abort_unless($period->status !== PeriodStatus::Draft, 422);
         $active = in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && now() < $period->ends_at;
-        $counts = AssessmentAssignment::query()->where('assessment_assignments.assessment_period_id', $period->id)
+        $counts = AssessmentAssignment::query()->visibleTo($actor)->where('assessment_assignments.assessment_period_id', $period->id)
             ->join('reviewer_accounts', 'reviewer_accounts.id', '=', 'assessment_assignments.reviewer_account_id')
             ->selectRaw('period_employee_id, reviewer_category_id, count(*) as assigned')
             ->selectRaw('sum(case when status = ? then 1 else 0 end) as submitted', [AssignmentStatus::Completed->value])
@@ -38,7 +39,7 @@ final class AssignmentReadiness
             ->groupBy('period_employee_id', 'reviewer_category_id')->get()
             ->keyBy(fn ($row): string => $row->period_employee_id.':'.$row->reviewer_category_id);
         $rows = collect();
-        foreach ($period->participants()->lazyById(250) as $person) {
+        foreach ($actor->limitParticipantUnits($period->participants()->getQuery())->lazyById(250) as $person) {
             foreach ($person->scoringConfiguration($period)['categories'] as $categoryId => $category) {
                 if ($category['weight'] <= 0 && ! isset($category['relationship_policy'])) {
                     continue;

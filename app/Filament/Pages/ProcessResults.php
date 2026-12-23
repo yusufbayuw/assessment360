@@ -33,7 +33,7 @@ class ProcessResults extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return ApplicationSetting::enabled('results') && (Auth::guard('web')->user()?->hasPermission('publication') ?? false);
+        return ApplicationSetting::enabled('results') && (Auth::guard('web')->user()?->hasPermission('results.process') || Auth::guard('web')->user()?->hasPermission('publication'));
     }
 
     public function table(Table $table): Table
@@ -60,7 +60,7 @@ class ProcessResults extends Page implements HasTable
                 ->url(fn (AssessmentPeriod $record): string => AssessmentReadiness::getUrl(['period' => $record->id])),
             Action::make('process')->label('Proses Hasil')->requiresConfirmation()
                 ->visible(fn (AssessmentPeriod $record): bool => $record->status === PeriodStatus::Closed)
-                ->authorize(fn (AssessmentPeriod $record): bool => Gate::allows('publish', [AggregateResult::class, $record]))
+                ->authorize(fn (AssessmentPeriod $record): bool => Gate::allows('process', [AggregateResult::class, $record]))
                 ->action(function (AssessmentPeriod $record, ResultPublication $publication): void {
                     $publication->process(Auth::guard('web')->user(), $record->id);
                     Notification::make()->success()->title('Hasil difinalisasi')->send();

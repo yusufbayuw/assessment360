@@ -65,3 +65,7 @@ Staging regressions reproduced redirects to `/merek/logo` when the browser sent 
 ## DYN-01 — Reviewer relationship policy (review candidate)
 
 Native configuration in category defaults, templates and participant overrides; frozen structural matching; minimum/target/maximum; relationship exception with administrator authorization and audit; common validation for manual, bulk, import and correction; readiness displays target and maximum without changing scoring thresholds. Legacy imports and snapshots retain previous behavior. Exact-commit CI and review required before merge.
+
+## DYN-02 — Dynamic administration roles (review candidate)
+
+The existing role matrix links to a native custom-role management page. User administration supports choosing a custom role and optional unit/subunit scope. Built-in roles are unchanged; scoped read-only access covers monitoring, readiness and published analytics/exports, while global operations are denied. Result read, process, publish and export are independently authorized. Regression tests cover role actions, reserved authority, unit snapshot access, direct routes, scoped export and queue/download revocation. Mandatory maker/checker and scoped writes are intentionally not implemented. Exact-commit CI and acceptance are required before merge.

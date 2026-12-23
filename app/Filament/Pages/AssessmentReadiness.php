@@ -149,13 +149,13 @@ class AssessmentReadiness extends Page implements HasTable
     {
         $id = $this->data['period_id'] ?? null;
 
-        return is_numeric($id) ? AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->find((int) $id) : null;
+        return is_numeric($id) ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->where('status', '!=', PeriodStatus::Draft->value)->find((int) $id) : null;
     }
 
     private function periods(): array
     {
         abort_unless(static::canAccess(), 403);
 
-        return WorkspacePeriod::operational()->pluck('name', 'id')->all();
+        return WorkspacePeriod::operational()->visibleTo(Auth::guard('web')->user())->pluck('name', 'id')->all();
     }
 }

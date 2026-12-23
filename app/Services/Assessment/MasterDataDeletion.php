@@ -28,6 +28,7 @@ class MasterDataDeletion
                 ['organizational_units', 'parent_id', 'Subunit'],
                 ['employees', 'organizational_unit_id', 'Pegawai'],
                 ['period_employees', 'organizational_unit_id', 'Peserta periode'],
+                ['users', 'scope_unit_id', 'Cakupan pengguna administrasi'],
             ],
             $record instanceof Position => [
                 ['positions', 'parent_id', 'Jabatan bawahan'],

@@ -49,11 +49,11 @@ class ReportFiles extends Page implements HasTable
         $type = request()->query('type');
         $type = is_string($type) && array_key_exists($type, static::types()) ? $type : null;
         $period = in_array($type, ReportCatalog::PERIOD_TYPES, true)
-            ? AssessmentPeriod::query()->when(in_array($type, ['unit', 'period', 'aggregates'], true),
+            ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->when(in_array($type, ['unit', 'period', 'aggregates'], true),
                 fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
                 fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))->find(request()->integer('period'))
             : null;
-        $result = $type === 'individual' ? AggregateResult::published()->find(request()->integer('result')) : null;
+        $result = $type === 'individual' ? AggregateResult::published()->visibleTo(Auth::guard('web')->user())->find(request()->integer('result')) : null;
         if ($result !== null) {
             Gate::authorize('view', $result);
         }
@@ -83,7 +83,7 @@ class ReportFiles extends Page implements HasTable
                         return [];
                     }
 
-                    return AssessmentPeriod::query()
+                    return AssessmentPeriod::visibleTo(Auth::guard('web')->user())
                         ->when(in_array($type, ['unit', 'period', 'aggregates'], true),
                             fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
                             fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))
@@ -92,8 +92,8 @@ class ReportFiles extends Page implements HasTable
             Select::make('result_id')
                 ->helperText('Cari hasil individu berdasarkan nama pegawai.')
                 ->hintIcon('heroicon-o-information-circle', 'Pilih hasil pegawai pada periode terpublikasi atau terarsip. Identitas menggunakan snapshot periode dan hasil tidak dapat diubah dari ekspor. Isi jawaban pribadi penilai tidak disertakan.')->label('Hasil Individu')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'individual')
-                ->getSearchResultsUsing(fn (string $search): array => $this->resultLabels(AggregateResult::published()->whereHas('participant', fn ($query) => $query->where('identity_snapshot->name', 'like', '%'.$search.'%'))->orderByDesc('id')->limit(50)->with(['period', 'participant'])->get()))
-                ->getOptionLabelUsing(fn ($value): ?string => $this->resultLabels(AggregateResult::published()->whereKey($value)->with(['period', 'participant'])->get())[$value] ?? null),
+                ->getSearchResultsUsing(fn (string $search): array => $this->resultLabels(AggregateResult::published()->visibleTo(Auth::guard('web')->user())->whereHas('participant', fn ($query) => $query->where('identity_snapshot->name', 'like', '%'.$search.'%'))->orderByDesc('id')->limit(50)->with(['period', 'participant'])->get()))
+                ->getOptionLabelUsing(fn ($value): ?string => $this->resultLabels(AggregateResult::published()->visibleTo(Auth::guard('web')->user())->whereKey($value)->with(['period', 'participant'])->get())[$value] ?? null),
             Select::make('version_id')
                 ->helperText('Pilih versi instrumen yang ingin diekspor.')
                 ->hintIcon('heroicon-o-information-circle', 'Ekspor struktur instrumen sesuai versi terpilih. Tidak membuat versi baru atau mengubah instrumen. Pilihan hanya tersedia jika pengguna berhak membaca instrumen.')->label('Versi Instrumen')->searchable()->required()->visible(fn (Get $get): bool => $get('type') === 'instrument')
@@ -126,6 +126,7 @@ class ReportFiles extends Page implements HasTable
                 TextColumn::make('type')->label('Dokumen')->sortable()->formatStateUsing(fn (string $state): string => ReportCatalog::LABELS[$state]),
                 TextColumn::make('format')->label('Format')->badge()->color('gray')->sortable()->formatStateUsing(fn (string $state): string => strtoupper($state)),
                 TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state, ReportExport $record): string => match (true) {
+                    ! Gate::allows('view', $record) => 'Akses berubah — buat ekspor baru',
                     $record->expires_at <= now() => 'Kedaluwarsa',
                     $state === 'ready' => 'Siap',
                     $record->failure_code === 'pdf_size' => 'Terlalu besar untuk PDF. Gunakan XLSX.',
@@ -133,7 +134,7 @@ class ReportFiles extends Page implements HasTable
                     $record->isDelayed() => 'Antrean lebih dari '.ReportExport::DELAY_WARNING_MINUTES.' menit',
                     default => 'Dalam antrean',
                 })->color(fn (string $state, ReportExport $record): string => match (true) {
-                    $record->expires_at <= now() => 'gray',
+                    ! Gate::allows('view', $record), $record->expires_at <= now() => 'gray',
                     $state === 'ready' => 'success',
                     $state === 'failed' => 'danger',
                     default => 'warning',
@@ -178,7 +179,7 @@ class ReportFiles extends Page implements HasTable
 
     private function resultLabels(iterable $results): array
     {
-        Gate::authorize('viewAny', AggregateResult::class);
+        abort_unless(app(ReportCatalog::class)->available(Auth::guard('web')->user(), 'individual'), 403);
         $options = [];
         foreach ($results as $result) {
             $options[$result->id] = $result->participant->identity_snapshot['name'].' · '.$result->period->name;

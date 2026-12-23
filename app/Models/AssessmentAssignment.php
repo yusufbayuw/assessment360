@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AssignmentStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -16,6 +17,11 @@ class AssessmentAssignment extends Model
     protected function casts(): array
     {
         return ['status' => AssignmentStatus::class, 'revision' => 'integer', 'reviewed_revision' => 'integer'];
+    }
+
+    public function scopeVisibleTo(Builder $query, User $actor): Builder
+    {
+        return $actor->scope_unit_id === null ? $query : $query->whereHas('participant', fn (Builder $people): Builder => $actor->limitParticipantUnits($people));
     }
 
     public function period(): BelongsTo

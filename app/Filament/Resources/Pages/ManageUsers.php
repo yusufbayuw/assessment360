@@ -17,7 +17,7 @@ class ManageUsers extends ManageRecords
     {
         return [
             CreateAction::make()->databaseTransaction()
-                ->after(fn (User $record) => AuditEntry::record('user.created', $record, Auth::guard('web')->user())),
+                ->after(fn (User $record) => AuditEntry::record('user.created', $record, Auth::guard('web')->user(), ['role' => $record->roleLabel(), 'scope_unit_id' => $record->scope_unit_id, 'include_subunits' => $record->scope_include_subunits])),
         ];
     }
 }

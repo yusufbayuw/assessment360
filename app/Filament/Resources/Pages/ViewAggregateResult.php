@@ -47,7 +47,7 @@ class ViewAggregateResult extends ViewRecord
     {
         return [
             Action::make('exportIndividual')->label('Ekspor Laporan')->icon('heroicon-o-arrow-down-tray')
-                ->visible(fn (): bool => ReportFiles::canAccess())
+                ->visible(fn (): bool => app(ReportCatalog::class)->available(Auth::guard('web')->user(), 'individual'))
                 ->url(fn (): string => ReportFiles::getUrl(['type' => 'individual', 'result' => $this->record->id, 'format' => 'pdf'])),
         ];
     }
