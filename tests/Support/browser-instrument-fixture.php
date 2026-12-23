@@ -280,7 +280,24 @@ app(AssignmentMapping::class)->confirm($actor, $longPeriod->id, [[
     'reviewer_category_id' => $scenario->category->id,
 ]]);
 
+$sharedPeriod = AssessmentPeriod::create([
+    'name' => 'QA Login IP Bersama',
+    'year' => now()->year,
+    'starts_at' => now()->subMinute(),
+    'ends_at' => now()->addHours(2),
+    'scope_employee_ids' => [$scenario->employee->id],
+    'scoring_policy_id' => $longPolicy->id,
+]);
+app(PeriodLifecycle::class)->schedule($actor, $sharedPeriod->id);
+app(PeriodLifecycle::class)->advance($sharedPeriod->id);
+$sharedAccounts = app(ReviewerCredentials::class)->issue($actor, $sharedPeriod->id, [
+    'type' => 'external_unidentified', 'quantity' => 36,
+], (string) Str::uuid());
+
 echo json_encode([
+    'sharedIpAccounts' => array_map(fn (array $entry): array => [
+        'username' => $entry['account']->username, 'password' => $entry['password'],
+    ], $sharedAccounts),
     'longPortalAccount' => ['username' => $longIssued['account']->username, 'password' => $longIssued['password']],
     'reportPeriod' => $reportPeriod->id,
     'employeePortal' => ['username' => $scenario->employee->employee_number, 'result' => $reportResult->id, 'otherResult' => AggregateResult::where('assessment_period_id', $reportPeriod->id)->where('id', '!=', $reportResult->id)->firstOrFail()->id],

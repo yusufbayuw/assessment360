@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 class Settings extends Page
 {
@@ -35,6 +36,9 @@ class Settings extends Page
 
     public ?array $data = [];
 
+    #[Locked]
+    public string $settingsVersion = '';
+
     public static function canAccess(): bool
     {
         return Gate::allows('update', ApplicationSetting::current());
@@ -44,6 +48,7 @@ class Settings extends Page
     {
         $settings = ApplicationSetting::current();
         Gate::authorize('update', $settings);
+        $this->settingsVersion = $this->versionOf($settings);
         $this->form->fill([
             ...$settings->attributesToArray(),
             'enabled_modules' => $settings->enabled_modules ?? array_keys(ApplicationSetting::MODULES),
@@ -138,18 +143,23 @@ class Settings extends Page
     public function save(): void
     {
         Gate::authorize('update', ApplicationSetting::current());
-        $data = $this->form->getState();
-        try {
-            $data['administrative_master_data'] = AdministrativeMasterData::normalize($data['administrative_master_data']);
-        } catch (ValidationException $exception) {
-            throw ValidationException::withMessages(
-                collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => ['data.'.$key => $messages])->all(),
-            );
-        }
-        $data['organization_name'] = trim((string) ($data['organization_name'] ?? ''));
-        $data['reviewer_username_prefix'] = ReviewerUsername::normalizePrefix($data['reviewer_username_prefix']);
-        DB::transaction(function () use ($data): void {
+        $saved = DB::transaction(function (): ?array {
             $record = ApplicationSetting::query()->lockForUpdate()->find(1) ?? new ApplicationSetting;
+            if ($this->settingsVersion !== $this->versionOf($record)) {
+                return null;
+            }
+
+            // Check the loaded version before dehydrating the form (including file uploads).
+            $data = $this->form->getState();
+            try {
+                $data['administrative_master_data'] = AdministrativeMasterData::normalize($data['administrative_master_data']);
+            } catch (ValidationException $exception) {
+                throw ValidationException::withMessages(
+                    collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => ['data.'.$key => $messages])->all(),
+                );
+            }
+            $data['organization_name'] = trim((string) ($data['organization_name'] ?? ''));
+            $data['reviewer_username_prefix'] = ReviewerUsername::normalizePrefix($data['reviewer_username_prefix']);
             $previousPrefix = $record->reviewer_username_prefix;
             $previousList = $record->letter_show_assessed_employees;
             $previousMaster = $record->administrative_master_data;
@@ -169,8 +179,37 @@ class Settings extends Page
                 ]);
             }
             AuditEntry::record('settings.updated', $record, Auth::guard('web')->user(), $context);
+
+            return [
+                'version' => $this->versionOf($record->refresh()),
+                'prefix' => $record->reviewer_username_prefix,
+            ];
         }, 3);
-        $this->data['reviewer_username_prefix'] = $data['reviewer_username_prefix'];
+
+        if ($saved === null) {
+            Notification::make()->warning()->persistent()
+                ->title('Pengaturan telah berubah')
+                ->body('Perubahan Anda belum tersimpan. Catat perubahan Anda, muat ulang halaman, lalu terapkan kembali pada pengaturan terbaru.')
+                ->send();
+
+            return;
+        }
+
+        $this->settingsVersion = $saved['version'];
+        $this->data['reviewer_username_prefix'] = $saved['prefix'];
         Notification::make()->success()->title('Pengaturan disimpan')->send();
+    }
+
+    private function versionOf(ApplicationSetting $record): string
+    {
+        if (! $record->exists) {
+            return 'missing';
+        }
+
+        // Hash the stored values, including changes within the same timestamp second.
+        $attributes = $record->getRawOriginal();
+        ksort($attributes);
+
+        return hash('sha256', serialize($attributes));
     }
 }

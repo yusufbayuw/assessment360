@@ -89,6 +89,7 @@ jobs:
 
       - name: Browser QA on isolated synthetic data
         env:
+          CACHE_STORE: database
           SESSION_DRIVER: file
           APP_URL: http://127.0.0.1:8765
           SESSION_SECURE_COOKIE: 'false'
@@ -113,6 +114,7 @@ jobs:
           curl --fail --silent --output /dev/null http://127.0.0.1:8765/up
           node tests/Support/browser-instrument.mjs
           node tests/Support/browser-scoring-policy.mjs
+          node tests/Support/browser-operational-concurrency.mjs
 
       - name: Upload synthetic browser screenshots
         if: always()
