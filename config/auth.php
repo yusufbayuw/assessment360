@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\EmployeePortalAccount;
 use App\Models\ReviewerAccount;
 use App\Models\User;
 
@@ -43,6 +44,10 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'employee_portal' => [
+            'driver' => 'session',
+            'provider' => 'employee_portal_accounts',
+        ],
         'reviewer' => [
             'driver' => 'session',
             'provider' => 'reviewer_accounts',
@@ -70,6 +75,10 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+        'employee_portal_accounts' => [
+            'driver' => 'eloquent',
+            'model' => EmployeePortalAccount::class,
         ],
         'reviewer_accounts' => [
             'driver' => 'eloquent',

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PeriodStatus;
 use App\Enums\PublicationApprovalPolicy;
+use App\Services\Assessment\EmployeePortalPolicy;
 use App\Services\Assessment\ResultInterpretationPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class AssessmentPeriod extends Model
 {
-    protected $fillable = ['name', 'description', 'year', 'starts_at', 'ends_at', 'scope_unit_ids', 'scope_employee_ids', 'scoring_policy_id', 'publish_not_before', 'include_subunits', 'publication_policy', 'result_interpretation_policy'];
+    protected $fillable = ['name', 'description', 'year', 'starts_at', 'ends_at', 'scope_unit_ids', 'scope_employee_ids', 'scoring_policy_id', 'publish_not_before', 'include_subunits', 'publication_policy', 'result_interpretation_policy', 'employee_portal_policy'];
 
     protected $attributes = ['status' => 'draft', 'scope_unit_ids' => '[]', 'scope_employee_ids' => '[]', 'publication_policy' => 'maker_checker'];
 
@@ -32,6 +33,7 @@ class AssessmentPeriod extends Model
             'publication_policy' => PublicationApprovalPolicy::class,
             'processed_at' => 'immutable_datetime',
             'result_interpretation_policy' => 'array',
+            'employee_portal_policy' => 'array',
         ];
     }
 
@@ -46,6 +48,12 @@ class AssessmentPeriod extends Model
                     throw ValidationException::withMessages(['result_interpretation_policy' => 'Kebijakan interpretasi hanya dapat diubah pada draf.']);
                 }
                 $period->result_interpretation_policy = ResultInterpretationPolicy::normalize($period->result_interpretation_policy);
+            }
+            if ($period->isDirty('employee_portal_policy')) {
+                if ($period->exists && $period->getOriginal('status') !== PeriodStatus::Draft) {
+                    throw ValidationException::withMessages(['employee_portal_policy' => 'Kebijakan portal pegawai hanya dapat diubah pada draf.']);
+                }
+                $period->employee_portal_policy = EmployeePortalPolicy::normalize($period->employee_portal_policy);
             }
             foreach (['scope_unit_ids' => OrganizationalUnit::class, 'scope_employee_ids' => Employee::class] as $field => $model) {
                 if (! $period->isDirty($field)) {

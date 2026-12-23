@@ -25,3 +25,36 @@ The workflow states are Draft, Scheduled, Open, Closed, Processing, Finalized, P
 Use Pengolahan Hasil to process a closed period. Review the completion indicators and applicable privacy rules. Make a separate publication decision with the Setujui Publikasi action. The results panel and related exports show approved snapshots only.
 
 Track any development plan under Tindak Lanjut Pengembangan. Staff choose the activities, dates, training, optional employee coordinator and progress. Administrator Sistem manages the activity types and the three administrative reason lists under Pengaturan Aplikasi. Changes affect new choices, not the historical labels or existing permissions. The workflow does not make employment decisions.
+
+## Optional assessed employee portal (DYN-06)
+
+On the draft period, expand **Portal Pegawai dan Konfirmasi Hasil**. The default
+is OFF (including all legacy periods). Enable it to choose view-only, optional
+or required receipt confirmation, optional written feedback/clarification and
+an optional deadline (1–365 days after publication). The policy freezes on
+scheduling and is copied for review when duplicating a period. Required means
+SDM monitors receipt; it never blocks publication or changes the score.
+
+Once published, SDM or a global administrator with the
+Kelola akun dan konfirmasi hasil pegawai permission can open **Konfirmasi Hasil
+Pegawai**, filter by period, create/reset an account, or revoke it. Accounts use
+the employee's master-data number and a privately delivered temporary password
+(minimum 12 characters); the employee must replace it on first login. This
+account works across all enabled published periods, not across other employees,
+and is independent of both reviewer and admin credentials. Reset or revocation
+invalidates existing employee sessions. Inactive employees cannot access results.
+
+Employees sign in at /pegawai and see their own published snapshot only. The
+portal shows combined scores/dimensions and eligible interpretations, never raw
+answers, reviewer identities, counts or category-level scores. If a positive-
+weight non-self category is attributable or has a frozen minimum below three,
+the employee-facing aggregate is withheld rather than weakening privacy.
+The admin snapshot is unchanged.
+
+A confirmation is an acknowledgement of receipt, not agreement with the
+assessment. It can be submitted once; the employee can optionally include a
+response and ask SDM for clarification when the period permits it. SDM can
+resolve that request once, without changing the result. Timestamps and actions
+are audited; text is encrypted at rest and is not copied into audit events.
+Do not include or disclose reviewer identities in feedback or clarification.
+When the deadline passes, reading remains available but new confirmation closes.

@@ -19,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn (): string => route('filament.admin.auth.login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['answers', 'answers_na', 'recipient_name']);
+        $exceptions->dontFlash(['answers', 'answers_na', 'recipient_name', 'password', 'password_confirmation', 'response', 'resolution']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
             $destination = match ($request->route()?->getName()) {
                 'reviewer.login' => 'reviewer.home',
+                'employee-portal.login', 'employee-portal.password' => 'employee-portal.home',
+                'employee-portal.acknowledge' => 'employee-portal.result',
                 'reviewer.autosave', 'reviewer.prepare-review' => 'reviewer.assignment',
                 'reviewer.submit' => 'reviewer.review',
                 default => null,

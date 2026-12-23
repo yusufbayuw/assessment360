@@ -292,3 +292,15 @@
     .portal-assignment { grid-template-columns: minmax(0, 1fr); }
     .portal-assignment .button { grid-column: auto; }
 }
+
+/* Assessed employee portal reuses the existing white-label portal controls. */
+.employee-portal-card { display: grid; gap: 1.25rem; width: min(100%, 46rem); margin: clamp(1rem, 4vw, 3rem) auto 0; padding: clamp(1rem, 4vw, 2.5rem); }
+.employee-portal-card > .portal-field { padding: 1rem 0; border-top: 1px solid var(--line); gap: .65rem; }
+.employee-portal-card .login-description { max-width: none; margin-top: 0; }
+.employee-portal-card .portal-form { margin-top: .5rem; }
+.employee-portal-card .button { justify-self: start; max-width: 100%; }
+.employee-portal-card .login-submit { width: 100%; justify-content: center; }
+.employee-portal-card label:has(input[type=checkbox]) { display: flex; align-items: flex-start; gap: .55rem; min-height: 2.75rem; }
+.employee-portal-card label > input[type=checkbox] { margin-top: .25rem; }
+.employee-portal-card dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem 1rem; }
+.employee-portal-card dd { font-variant-numeric: tabular-nums; }

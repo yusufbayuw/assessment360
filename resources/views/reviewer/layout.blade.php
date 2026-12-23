@@ -1,5 +1,7 @@
 <!doctype html>
 @php($settings = \App\Models\ApplicationSetting::current())
+@php($portalGuard = $portalGuard ?? 'reviewer')
+@php($portalRoute = $portalGuard === 'employee_portal' ? 'employee-portal' : 'reviewer')
 <html lang="{{ $settings->locale }}">
 <head>
     <meta charset="utf-8">
@@ -16,7 +18,7 @@
     <a class="skip-link" href="#portal-content">Langsung ke konten</a>
     <header class="portal-header">
         <div class="portal-wrap portal-header-inner">
-            <a class="portal-brand" href="{{ route('reviewer.home') }}">
+            <a class="portal-brand" href="{{ route($portalRoute.'.home') }}">
                 @if($settings->logo_path)
                     <img src="{{ route('branding.asset', 'logo') }}" alt="">
                 @else
@@ -24,8 +26,8 @@
                 @endif
                 <span>{{ $settings->application_name }}@if(filled($settings->organization_name))<small>{{ $settings->organization_name }}</small>@endif</span>
             </a>
-            @auth('reviewer')
-                <form method="post" action="{{ route('reviewer.logout') }}">
+            @auth($portalGuard)
+                <form method="post" action="{{ route($portalRoute.'.logout') }}">
                     @csrf
                     <button class="button button-quiet" type="submit">@svg('heroicon-o-arrow-right-on-rectangle', 'portal-icon') Keluar</button>
                 </form>

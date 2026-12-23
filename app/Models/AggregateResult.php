@@ -6,6 +6,7 @@ use App\Enums\PeriodStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class AggregateResult extends Model
 {
@@ -26,6 +27,11 @@ class AggregateResult extends Model
         static::deleting(function (): never {
             throw new \DomainException('Snapshot hasil tidak dapat dihapus.');
         });
+    }
+
+    public function acknowledgement(): HasOne
+    {
+        return $this->hasOne(EmployeeResultAcknowledgement::class);
     }
 
     public function period(): BelongsTo

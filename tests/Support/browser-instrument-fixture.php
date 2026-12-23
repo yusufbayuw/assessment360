@@ -203,6 +203,7 @@ $reportPeriod = AssessmentPeriod::create([
     'name' => 'QA Laporan Terpublikasi', 'year' => now()->year,
     'starts_at' => now()->subMinutes(2), 'ends_at' => now()->addMinutes(2),
     'scope_employee_ids' => [$scenario->employee->id, $manual->id], 'scoring_policy_id' => $reportPolicy->id,
+    'employee_portal_policy' => ['enabled' => true, 'confirmation' => 'required', 'allow_response' => true, 'deadline_days' => 7],
     'result_interpretation_policy' => [
         'bands' => [['label' => 'Perlu Pengembangan QA', 'minimum_score' => 0], ['label' => 'Memadai QA', 'minimum_score' => 70], ['label' => 'Melampaui QA', 'minimum_score' => 85]],
         'target' => 80, 'unit_minimum' => 5,
@@ -282,6 +283,7 @@ app(AssignmentMapping::class)->confirm($actor, $longPeriod->id, [[
 echo json_encode([
     'longPortalAccount' => ['username' => $longIssued['account']->username, 'password' => $longIssued['password']],
     'reportPeriod' => $reportPeriod->id,
+    'employeePortal' => ['username' => $scenario->employee->employee_number, 'result' => $reportResult->id, 'otherResult' => AggregateResult::where('assessment_period_id', $reportPeriod->id)->where('id', '!=', $reportResult->id)->firstOrFail()->id],
     'reportUrl' => AggregateResultResource::getUrl('view', ['record' => $reportResult], panel: 'admin'),
     'empty' => $empty->id,
     'large' => $large->id,
