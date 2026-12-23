@@ -166,13 +166,17 @@
 .portal-hero { margin-block: .85rem 1.45rem; }
 .portal-hero p:not(.portal-kicker) { margin-top: .5rem; }
 .assessment-layout { display: grid; grid-template-columns: minmax(13rem, .35fr) minmax(0, 1fr); gap: 1.35rem; align-items: start; }
-.form-guide { position: sticky; top: 1rem; padding: 1rem; }
+.form-guide { position: sticky; top: 1rem; padding: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
 .form-guide summary { cursor: pointer; font-size: .95rem; font-weight: 700; padding: .35rem .4rem; color: var(--ink); }
 .form-guide summary span { font-size: .75rem; font-weight: 500; color: var(--muted); margin-inline-start: .4rem; }
 .form-guide details[open] nav { margin-top: .45rem; }
 .form-guide ul { display: grid; gap: .2rem; margin: 0; padding: 0; list-style: none; }
 .form-guide a { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .65rem .45rem; border-radius: .5rem; min-height: 2.6rem; color: var(--action); text-decoration: none; font-size: .88rem; font-weight: 650; }
 .form-guide a:hover, .form-guide a:focus-visible { background: var(--tint); }
+.form-guide a > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.dimension-progress { flex: none; color: var(--muted); font-size: .75rem; font-weight: 550; }
+.section-navigation { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); padding: .65rem 1.3rem; }
+.question-section:focus-visible, .form-guide summary:focus-visible { outline: 3px solid var(--action); outline-offset: -3px; }
 .assessment-form { display: grid; gap: .9rem; min-width: 0; }
 .answer-progress { display: grid; gap: .6rem; padding: .93rem 1.1rem; }
 .answer-progress > div { display: flex; justify-content: space-between; gap: .65rem; font-size: .87rem; }
@@ -226,9 +230,9 @@
     .dashboard-content, .review-layout { grid-template-columns: minmax(0, 1fr); }
     .progress-card { grid-row: 1; }
     .assessment-layout { grid-template-columns: minmax(0, 1fr); }
-    .form-guide { position: static; padding: .65rem .8rem; }
+    .form-guide { position: static; max-height: none; overflow: visible; padding: .65rem .8rem; }
     .form-footer { position: static; bottom: auto; }
-    .form-guide ul { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .form-guide ul { gap: .35rem; }
     .form-guide a { padding-inline: .65rem; background: var(--tint); }
 }
 

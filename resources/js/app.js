@@ -27,20 +27,38 @@ if (form) {
     const requiredQuestions = [...form.querySelectorAll('[data-question][data-required="true"]')];
     const guide = document.querySelector('[data-dimension-guide]');
     if (guide && matchMedia('(max-width: 54rem)').matches) guide.open = false;
-    const focusQuestion = id => {
-        const question = document.getElementById(id);
-        if (!question) return;
-        question.focus({ preventScroll: true });
-        question.scrollIntoView({ block: 'start' });
+    const focusTarget = id => {
+        const target = document.getElementById(id);
+        if (!target) return;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start' });
     };
+    const dimensionProgress = [...(guide?.querySelectorAll('[data-dimension-progress]') ?? [])].map(counter => {
+        const link = counter.closest('a');
+        const id = link.hash.slice(1);
+        const questions = [...document.getElementById(id).querySelectorAll('[data-question][data-required="true"]')];
+        link.addEventListener('click', event => {
+            event.preventDefault();
+            focusTarget(id);
+        });
+        return { counter, questions };
+    });
+    for (const link of form.querySelectorAll('[data-dimension-return]')) {
+        link.addEventListener('click', event => {
+            if (!guide) return;
+            event.preventDefault();
+            guide.open = true;
+            focusTarget(link.hash.slice(1));
+        });
+    }
     for (const link of form.querySelectorAll('[data-validation-target]')) {
         link.addEventListener('click', event => {
             event.preventDefault();
-            focusQuestion(link.hash.slice(1));
+            focusTarget(link.hash.slice(1));
         });
     }
     const firstError = form.querySelector('.has-question-error');
-    if (firstError) requestAnimationFrame(() => focusQuestion(firstError.id));
+    if (firstError) requestAnimationFrame(() => focusTarget(firstError.id));
     let timer = null;
     let inFlight = false;
     let dirty = false;
@@ -81,6 +99,11 @@ if (form) {
         const requiredCount = requiredQuestions.filter(question => completed.has(question.dataset.questionCode)).length;
         requiredAnswered.textContent = requiredCount;
         if (requiredProgress) requiredProgress.value = requiredCount;
+        for (const { counter, questions } of dimensionProgress) {
+            if (!questions.length) continue;
+            const count = questions.filter(question => completed.has(question.dataset.questionCode)).length;
+            counter.textContent = count + '/' + questions.length + ' wajib';
+        }
         return completed;
     };
 
