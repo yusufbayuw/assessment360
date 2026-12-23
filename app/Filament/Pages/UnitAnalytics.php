@@ -111,7 +111,7 @@ class UnitAnalytics extends Page implements HasTable
     {
         return [
             Action::make('exportPeriod')->label('Ekspor Rekap Periode')->icon('heroicon-o-arrow-down-tray')
-                ->visible(fn (): bool => $this->selectedPeriod() !== null && ReportFiles::canAccess())
+                ->visible(fn (): bool => $this->selectedPeriod() !== null && app(ReportCatalog::class)->available(Auth::guard('web')->user(), 'period'))
                 ->url(fn (): string => ReportFiles::getUrl(['type' => 'period', 'period' => $this->selectedPeriod()?->id, 'format' => 'pdf'])),
         ];
     }
@@ -120,7 +120,7 @@ class UnitAnalytics extends Page implements HasTable
     {
         Gate::authorize('viewAny', AggregateResult::class);
 
-        return AssessmentPeriod::whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->latest('starts_at')->pluck('name', 'id')->all();
+        return AssessmentPeriod::visibleTo(Auth::guard('web')->user())->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->latest('starts_at')->pluck('name', 'id')->all();
     }
 
     private function selectedPeriod(): ?AssessmentPeriod
@@ -128,6 +128,6 @@ class UnitAnalytics extends Page implements HasTable
         Gate::authorize('viewAny', AggregateResult::class);
         $id = $this->data['period_id'] ?? null;
 
-        return is_numeric($id) ? AssessmentPeriod::whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->find((int) $id) : null;
+        return is_numeric($id) ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->find((int) $id) : null;
     }
 }

@@ -17,7 +17,12 @@ class AggregateResultPolicy
 
     public function view(User $user, AggregateResult $result): bool
     {
-        return $this->viewAny($user) && in_array($result->period->status, [PeriodStatus::Published, PeriodStatus::Archived], true);
+        return $this->viewAny($user) && ($user->scope_unit_id === null || in_array((int) $result->participant->organizational_unit_id, $user->unitScopeIds(), true)) && in_array($result->period->status, [PeriodStatus::Published, PeriodStatus::Archived], true);
+    }
+
+    public function process(User $user, AssessmentPeriod $period): bool
+    {
+        return ApplicationSetting::enabled('results') && $user->hasPermission('results.process');
     }
 
     public function publish(User $user, AssessmentPeriod $period): bool

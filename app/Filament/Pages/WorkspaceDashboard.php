@@ -15,6 +15,7 @@ use App\Models\AssessmentPeriod;
 use App\Models\ReportExport;
 use App\Services\Assessment\AssignmentReadiness;
 use App\Services\Assessment\CompletionMonitoring;
+use App\Services\Assessment\ReportCatalog;
 use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -57,8 +58,8 @@ class WorkspaceDashboard extends Dashboard
         $operational = AssessmentReadiness::canAccess() || CompletionProgress::canAccess()
             || IssueReviewerAccounts::canAccess() || ProcessResults::canAccess();
 
-        return $operational ? WorkspacePeriod::operational()->limit(200)->get()
-            : (AggregateResultResource::canAccess() ? WorkspacePeriod::published()->limit(200)->get() : collect());
+        return $operational ? WorkspacePeriod::operational()->visibleTo(Auth::guard('web')->user())->limit(200)->get()
+            : (AggregateResultResource::canAccess() ? WorkspacePeriod::published()->visibleTo(Auth::guard('web')->user())->limit(200)->get() : collect());
     }
 
     public function filtersForm(Schema $schema): Schema
@@ -103,7 +104,7 @@ class WorkspaceDashboard extends Dashboard
                 $components[] = EmptyState::make('Belum ada pekerjaan untuk modul yang diaktifkan.')->icon('heroicon-o-clipboard-document-list');
             }
 
-            return [Section::make($workspace['title'])->description($workspace['settings']->organization_name ?: null)
+            return [Section::make($workspace['title'])->description($workspace['scopeLabel'] ?? ($workspace['settings']->organization_name ?: null))
                 ->icon('heroicon-o-clipboard-document-check')->schema($components)];
         });
     }
@@ -120,7 +121,7 @@ class WorkspaceDashboard extends Dashboard
         $period = $periods->firstWhere('id', $this->filters['period_id'] ?? null) ?? $periods->first();
         $periodArgs = $period ? ['period' => $period->id] : [];
         $activePeriod = $period && in_array($period->status->value, ['scheduled', 'open'], true) && $period->ends_at > now();
-        $published = $canResults ? WorkspacePeriod::published()->first() : null;
+        $published = $canResults ? WorkspacePeriod::published()->visibleTo(Auth::guard('web')->user())->first() : null;
         $stats = [];
         $tasks = [];
         $add = function (string $title, string $detail, string $url, string $icon, ?int $count = null) use (&$tasks): void {
@@ -151,14 +152,14 @@ class WorkspaceDashboard extends Dashboard
             $add('Mapping penilai', 'Susun pasangan atau koreksi penugasan.', MapReviewers::getUrl($periodArgs), 'heroicon-o-user-group');
         }
         if (ProcessResults::canAccess()) {
-            $count = AssessmentPeriod::whereIn('status', ['closed', 'finalized'])->count();
+            $count = AssessmentPeriod::visibleTo(Auth::guard('web')->user())->whereIn('status', ['closed', 'finalized'])->count();
             $add('Pengolahan dan publikasi', 'Periksa periode yang siap diolah atau disetujui publikasinya.', ProcessResults::getUrl(), 'heroicon-o-document-check', $count);
         }
         $reportPeriod = null;
         if ($canResults) {
             $reportPeriod = in_array($period?->status?->value, ['published', 'archived'], true) ? $period : $published;
             if ($reportPeriod) {
-                $stats[$reportPeriod->is($period) ? 'Hasil terpublikasi' : 'Hasil publikasi terakhir'] = AggregateResult::published()->where('assessment_period_id', $reportPeriod->id)->count();
+                $stats[$reportPeriod->is($period) ? 'Hasil terpublikasi' : 'Hasil publikasi terakhir'] = AggregateResult::published()->visibleTo($actor)->where('assessment_period_id', $reportPeriod->id)->count();
                 $add('Analitik unit', 'Hasil publikasi: '.$reportPeriod->name.'.', UnitAnalytics::getUrl(['period' => $reportPeriod->id]), 'heroicon-o-chart-pie');
             }
             $add('Laporan penilaian', 'Buka hasil individu yang telah dipublikasikan.', AggregateResultResource::getUrl(parameters: $reportPeriod ? ['filters' => ['assessment_period_id' => ['value' => $reportPeriod->id]]] : []), 'heroicon-o-document-chart-bar');
@@ -167,7 +168,7 @@ class WorkspaceDashboard extends Dashboard
             $add('Tindak lanjut pengembangan', 'Kelola rencana dan aktivitas pengembangan.', DevelopmentPlanResource::getUrl(), 'heroicon-o-academic-cap');
         }
         if (ReportFiles::canAccess()) {
-            $exportArgs = $reportPeriod && $reportPeriod->is($period) ? ['type' => 'aggregates', 'period' => $reportPeriod->id]
+            $exportArgs = $reportPeriod && $reportPeriod->is($period) && app(ReportCatalog::class)->available($actor, 'aggregates') ? ['type' => 'aggregates', 'period' => $reportPeriod->id]
                 : ($period && $canMonitor ? ['type' => 'completion', 'period' => $period->id] : []);
             $add('Ekspor dan unduhan', 'Buat dan unduh dokumen sesuai hak akses.', ReportFiles::getUrl($exportArgs), 'heroicon-o-arrow-down-tray');
         }
@@ -193,7 +194,7 @@ class WorkspaceDashboard extends Dashboard
                     ->orWhere(fn ($due) => $due->where('status', 'open')->where('ends_at', '<=', $cutoff));
             })->count();
         }
-        $title = match ($actor?->role) {
+        $title = $actor?->custom_admin_role_id !== null ? $actor->roleLabel() : match ($actor?->role) {
             AdminRole::SuperAdministrator => 'Pusat Kendali Assessment360',
             AdminRole::HumanResources => 'Ruang Kerja SDM',
             AdminRole::Monitor => 'Pusat Monitoring',
@@ -201,6 +202,8 @@ class WorkspaceDashboard extends Dashboard
             default => 'Ruang Kerja Penilaian',
         };
 
-        return compact('settings', 'title', 'periods', 'stats', 'tasks', 'lateExports', 'latePeriods');
+        $scopeLabel = $actor?->scope_unit_id !== null ? 'Cakupan akses: '.$actor->scopeUnit?->name.($actor->scope_include_subunits ? ' dan subunit' : '') : null;
+
+        return compact('scopeLabel', 'settings', 'title', 'periods', 'stats', 'tasks', 'lateExports', 'latePeriods');
     }
 }

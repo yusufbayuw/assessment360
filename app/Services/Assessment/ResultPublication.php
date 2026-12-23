@@ -22,7 +22,7 @@ class ResultPublication
     {
         DB::transaction(function () use ($actor, $periodId): void {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
-            Gate::forUser($actor)->authorize('publish', [AggregateResult::class, $period]);
+            Gate::forUser($actor)->authorize('process', [AggregateResult::class, $period]);
             $this->require($period->status === PeriodStatus::Closed && $period->ends_at <= now(), 'Tutup periode sebelum pengolahan.');
             $this->require(! AggregateResult::where('assessment_period_id', $period->id)->exists(), 'Snapshot periode sudah ada.');
             $this->transition($period, PeriodStatus::Processing, $actor);

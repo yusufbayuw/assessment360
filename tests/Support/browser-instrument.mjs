@@ -954,6 +954,28 @@ try {
                     }
                 }
             }
+            if (role === 'super_admin') {
+                await target.setViewportSize({ width: 1440, height: 1000 });
+                await open(base + '/admin/role-permissions', target);
+                await target.getByRole('link', { name: 'Kelola Peran Khusus' }).click();
+                await target.waitForURL(url => url.pathname === '/admin/custom-admin-roles');
+                await target.getByText('Analis Unit Browser QA', { exact: true }).waitFor();
+                await target.getByRole('button', { name: 'Tambah Peran', exact: true }).click();
+                const roleModal = target.locator('.fi-modal-window:visible').filter({ has: target.locator('input[id$=".name"]') }).last();
+                await roleModal.locator('input[id$=".name"]').fill('QA Peran Penerbit');
+                await roleModal.getByText('Setujui publikasi hasil', { exact: true }).click();
+                await roleModal.getByText('Proses hasil', { exact: true }).waitFor();
+                await target.screenshot({ path: path.join(screenshots, 'dyn02-role-editor-desktop.png') });
+                await target.setViewportSize({ width: 390, height: 844 });
+                assert.ok(await roleModal.evaluate(element => element.scrollWidth <= innerWidth + 2), 'Role editor mobile overflow');
+                await target.screenshot({ path: path.join(screenshots, 'dyn02-role-editor-mobile.png') });
+                await roleModal.locator('button[type=submit]').first().click();
+                await roleModal.waitFor({ state: 'hidden' });
+                await target.getByText('QA Peran Penerbit', { exact: true }).waitFor();
+                await open(base + '/admin/users', target);
+                await target.getByText('Analis Unit Terbatas QA', { exact: true }).scrollIntoViewIfNeeded();
+                await target.screenshot({ path: path.join(screenshots, 'dyn02-user-scope-mobile.png') });
+            }
             await target.emulateMedia({ colorScheme: 'dark' });
             await open(base + '/admin', target);
             await target.waitForFunction(() => document.documentElement.classList.contains('dark'));
@@ -967,6 +989,35 @@ try {
         } finally {
             if (target !== page) await target.close();
         }
+    }
+    const scoped = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    try {
+        await open(base + '/admin/login', scoped);
+        await loginAdmin(scoped, 'browser-qa-scoped@example.test');
+        await open(base + '/admin', scoped);
+        await scoped.getByText('Cakupan akses:', { exact: false }).waitFor();
+        await scoped.getByText('Analis Unit Browser QA', { exact: true }).waitFor();
+        const scopedPaths = await scoped.locator('.fi-sidebar-nav a[href]').evaluateAll(links => links.map(link => new URL(link.href).pathname));
+        assert.deepEqual(scopedPaths.filter(route => expectedWorkflow.includes(route) || systemPaths.includes(route)), ['/admin/aggregate-results', '/admin/unit-analytics']);
+        await open(fixture.reportUrl, scoped);
+        assert.equal(await scoped.getByText('Ekspor Laporan', { exact: true }).count(), 0);
+        await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-desktop.png') });
+        await scoped.setViewportSize({ width: 390, height: 844 });
+        await open(fixture.reportUrl, scoped);
+        await scoped.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor({ state: 'visible' });
+        assert.ok(await scoped.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Scoped result mobile overflow');
+        await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-mobile.png'), fullPage: true });
+        await scoped.emulateMedia({ colorScheme: 'dark' });
+        await open(fixture.reportUrl, scoped);
+        await scoped.waitForFunction(() => document.documentElement.classList.contains('dark'));
+        await scoped.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor({ state: 'visible' });
+        await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-dark-mobile.png'), fullPage: true });
+        assert.ok(await scoped.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Scoped result dark mobile overflow');
+        assert.equal((await scoped.goto(base + '/admin/report-files')).status(), 403);
+        assert.equal((await scoped.goto(base + '/admin/custom-admin-roles')).status(), 403);
+        console.log('PASS DYN-02 scoped analyst sidebar, result without export permission, desktop/mobile and forbidden routes');
+    } finally {
+        await scoped.close();
     }
     assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
 } catch (error) {

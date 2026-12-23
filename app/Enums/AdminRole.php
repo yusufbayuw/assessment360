@@ -9,6 +9,23 @@ enum AdminRole: string
     case Analyst = 'analyst';
     case Monitor = 'monitor';
 
+    public const array PERMISSIONS = [
+        'master.read' => 'Lihat master data', 'master.write' => 'Ubah master data',
+        'configuration' => 'Persiapan periode dan instrumen', 'reviewers' => 'Lihat daftar akun penilai',
+        'recipients' => 'Kelola penerima, akun, kredensial dan surat penilai', 'assignments' => 'Kelola penugasan',
+        'monitoring' => 'Pantau pengisian dan kecukupan', 'results' => 'Lihat hasil agregat',
+        'results.export' => 'Ekspor hasil agregat', 'results.process' => 'Proses hasil',
+        'publication' => 'Setujui publikasi hasil', 'development' => 'Kelola tindak lanjut',
+        'system' => 'Kelola pengguna dan pengaturan', 'audit' => 'Lihat log audit',
+    ];
+
+    public const array UNIT_PERMISSIONS = ['monitoring', 'results', 'results.export'];
+
+    public static function delegablePermissions(): array
+    {
+        return array_diff_key(self::PERMISSIONS, array_flip(['system', 'audit']));
+    }
+
     public function label(): string
     {
         return match ($this) {
@@ -23,10 +40,10 @@ enum AdminRole: string
     {
         $roles = match ($permission) {
             'master.read' => self::cases(),
-            'master.write', 'configuration', 'reviewers', 'assignments', 'development', 'publication' => [self::SuperAdministrator, self::HumanResources],
+            'master.write', 'configuration', 'reviewers', 'assignments', 'development', 'results.process', 'publication' => [self::SuperAdministrator, self::HumanResources],
             'recipients' => [self::SuperAdministrator, self::HumanResources],
             'monitoring' => [self::SuperAdministrator, self::HumanResources, self::Monitor],
-            'results' => [self::SuperAdministrator, self::HumanResources, self::Analyst],
+            'results', 'results.export' => [self::SuperAdministrator, self::HumanResources, self::Analyst],
             'system', 'audit' => [self::SuperAdministrator],
             default => [],
         };

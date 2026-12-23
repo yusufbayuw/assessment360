@@ -19,7 +19,7 @@ class PublishedAnalytics
             return collect();
         }
 
-        return AggregateResult::published()->with('period')
+        return AggregateResult::published()->visibleTo($actor)->with('period')
             ->where('comparability_key', $result->comparability_key)
             ->whereHas('participant', fn ($query) => $query->where('employee_id', $result->participant->employee_id))
             ->whereHas('period', fn ($query) => $query->where('starts_at', '<', $result->period->starts_at))
@@ -30,9 +30,10 @@ class PublishedAnalytics
     public function unitSummaries(User $actor, AssessmentPeriod $period): Collection
     {
         Gate::forUser($actor)->authorize('viewAny', AggregateResult::class);
+        abort_unless(AssessmentPeriod::visibleTo($actor)->whereKey($period->id)->exists(), 404);
         abort_unless(in_array($period->status, [PeriodStatus::Published, PeriodStatus::Archived], true), 404);
 
-        $groups = AggregateResult::published()->where('assessment_period_id', $period->id)
+        $groups = AggregateResult::published()->visibleTo($actor)->where('assessment_period_id', $period->id)
             ->with('participant')->get()->groupBy('participant.organizational_unit_id');
 
         return $groups->map(function (Collection $group): array {

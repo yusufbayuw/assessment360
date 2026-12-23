@@ -128,11 +128,11 @@ class CompletionProgress extends Page implements HasTable
                         default => $query,
                     }),
                 SelectFilter::make('unit')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring berdasarkan unit peserta.')->hintIcon('heroicon-o-information-circle', 'Menggunakan unit pada snapshot peserta periode, bukan unit penerima akun. Kosong berarti seluruh unit pada tabel.'))->label('Unit Organisasi')->searchable()
-                    ->options(fn (): array => $this->selectedPeriod()?->participants()->get(['organizational_unit_id', 'identity_snapshot'])
-                        ->mapWithKeys(fn (PeriodEmployee $person): array => [$person->organizational_unit_id => $person->identity_snapshot['unit']])->sort()->all() ?? [])
+                    ->options(fn (): array => $this->selectedPeriod() ? Auth::guard('web')->user()->limitParticipantUnits($this->selectedPeriod()->participants()->getQuery())->get(['organizational_unit_id', 'identity_snapshot'])
+                        ->mapWithKeys(fn (PeriodEmployee $person): array => [$person->organizational_unit_id => $person->identity_snapshot['unit']])->sort()->all() : [])
                     ->query(fn (Builder $query, array $data): Builder => $query->when(filled($data['value'] ?? null), fn (Builder $assignments): Builder => $assignments->whereHas('participant', fn (Builder $people): Builder => $people->where('organizational_unit_id', $data['value'])))),
                 SelectFilter::make('reviewer_category_id')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring kategori penilai.')->hintIcon('heroicon-o-information-circle', 'Menampilkan penugasan kategori terpilih saja. Tidak mengubah pembobotan, mapping atau isi penilaian.'))->label('Kategori Penilai')->searchable()
-                    ->options(fn (): array => collect($this->selectedPeriod()?->frozenCategories() ?? [])->map(fn (array $category): string => $category['name'])->all()),
+                    ->options(fn (): array => collect($this->selectedPeriod()?->frozenCategories(Auth::guard('web')->user()) ?? [])->map(fn (array $category): string => $category['name'])->all()),
             ])
             ->deferFilters(false)
             ->poll('60s')
@@ -154,7 +154,7 @@ class CompletionProgress extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return WorkspacePeriod::operational()->pluck('name', 'id')->all();
+        return WorkspacePeriod::operational()->visibleTo(Auth::guard('web')->user())->pluck('name', 'id')->all();
     }
 
     private function selectedPeriod(): ?AssessmentPeriod
@@ -162,6 +162,6 @@ class CompletionProgress extends Page implements HasTable
         abort_unless(static::canAccess(), 403);
         $id = $this->data['period_id'] ?? null;
 
-        return is_numeric($id) ? AssessmentPeriod::where('status', '!=', PeriodStatus::Draft->value)->find((int) $id) : null;
+        return is_numeric($id) ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->where('status', '!=', PeriodStatus::Draft->value)->find((int) $id) : null;
     }
 }

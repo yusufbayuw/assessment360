@@ -25,9 +25,10 @@ class CompletionMonitoring
         $completeStatus = AssignmentStatus::Completed->value;
         $total = (int) $counts->sum();
         $complete = (int) ($counts[$completeStatus] ?? 0);
-        $participants = $period->participants()->count();
-        $categories = $period->frozenCategories();
-        $units = $period->participants()->get(['id', 'organizational_unit_id', 'identity_snapshot', 'frozen_configuration'])->groupBy('organizational_unit_id');
+        $scopedParticipants = $actor->limitParticipantUnits($period->participants()->getQuery());
+        $participants = (clone $scopedParticipants)->count();
+        $categories = $period->frozenCategories($actor);
+        $units = $scopedParticipants->get(['id', 'organizational_unit_id', 'identity_snapshot', 'frozen_configuration'])->groupBy('organizational_unit_id');
         $byUnit = (clone $base)->join('period_employees', 'period_employees.id', '=', 'assessment_assignments.period_employee_id')
             ->selectRaw('period_employees.organizational_unit_id, assessment_assignments.status, count(*) as count')
             ->groupBy('period_employees.organizational_unit_id', 'assessment_assignments.status')->get()->groupBy('organizational_unit_id');
@@ -47,7 +48,7 @@ class CompletionMonitoring
 
         return [
             'participants' => $participants,
-            'reviewers' => ReviewerAccount::where('assessment_period_id', $period->id)->count(),
+            'reviewers' => $actor->scope_unit_id === null ? ReviewerAccount::where('assessment_period_id', $period->id)->count() : (clone $base)->distinct()->count('reviewer_account_id'),
             'assignments' => $total,
             'complete' => $complete,
             'incomplete' => $total - $complete,
@@ -71,6 +72,8 @@ class CompletionMonitoring
     {
         abort_unless(self::allowed($actor), 403);
 
-        return AssessmentAssignment::where('assessment_assignments.assessment_period_id', $period->id);
+        abort_unless(AssessmentPeriod::visibleTo($actor)->whereKey($period->id)->exists(), 404);
+
+        return AssessmentAssignment::where('assessment_assignments.assessment_period_id', $period->id)->visibleTo($actor);
     }
 }

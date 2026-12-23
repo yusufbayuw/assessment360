@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PeriodStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -64,10 +65,15 @@ class AssessmentPeriod extends Model
         return $this->hasMany(ParticipantPlan::class);
     }
 
-    public function frozenCategories(): array
+    public function scopeVisibleTo(Builder $query, User $actor): Builder
+    {
+        return $actor->scope_unit_id === null ? $query : $query->whereHas('participants', fn (Builder $people): Builder => $actor->limitParticipantUnits($people));
+    }
+
+    public function frozenCategories(?User $actor = null): array
     {
         $categories = [];
-        foreach ($this->participants()->lazyById(500) as $participant) {
+        foreach (($actor ? $actor->limitParticipantUnits($this->participants()->getQuery()) : $this->participants()->getQuery())->lazyById(500) as $participant) {
             foreach ($participant->scoringConfiguration($this)['categories'] as $id => $category) {
                 $categories[$id] ??= $category;
             }

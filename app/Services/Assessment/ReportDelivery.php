@@ -19,7 +19,12 @@ class ReportDelivery
 
     public function request(User $actor, string $type, string $format, array $parameters): ReportExport
     {
+        $actor = clone $actor;
+        $actor->freezeExportScope();
         $parameters = $this->catalog->authorize($actor, $type, $parameters);
+        if ($actor->scope_unit_id !== null) {
+            $parameters['_unit_ids'] = $actor->unitScopeIds();
+        }
         if (! in_array($format, ['xlsx', 'pdf'], true)) {
             throw ValidationException::withMessages(['format' => 'Pilih PDF atau XLSX.']);
         }
@@ -66,6 +71,7 @@ class ReportDelivery
         if ($export->expires_at <= now()) {
             return;
         }
+        $export->requester->freezeExportScope();
         if (! Gate::forUser($export->requester)->allows('view', $export)) {
             $this->markFailed($id, 'permission');
 

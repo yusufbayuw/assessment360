@@ -3,6 +3,8 @@
 namespace App\Filament\Pages;
 
 use App\Enums\AdminRole;
+use App\Filament\Resources\CustomAdminRoleResource;
+use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -30,20 +32,21 @@ class RolePermissions extends Page implements HasTable
         return Auth::guard('web')->user()?->hasPermission('system') ?? false;
     }
 
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('customRoles')->label('Kelola Peran Khusus')->icon('heroicon-o-user-group')
+                ->url(CustomAdminRoleResource::getUrl()),
+        ];
+    }
+
     private function matrix(): array
     {
         abort_unless(static::canAccess(), 403);
 
         return [
             'roles' => AdminRole::cases(),
-            'permissions' => [
-                'master.read' => 'Lihat master data', 'master.write' => 'Ubah master data',
-                'configuration' => 'Persiapan periode dan instrumen', 'reviewers' => 'Lihat daftar akun penilai',
-                'recipients' => 'Kelola penerima, akun, kredensial dan surat penilai', 'assignments' => 'Kelola penugasan',
-                'monitoring' => 'Pantau pengisian', 'results' => 'Lihat hasil agregat',
-                'publication' => 'Proses dan publikasikan hasil', 'development' => 'Kelola tindak lanjut',
-                'system' => 'Kelola pengguna dan pengaturan', 'audit' => 'Lihat log audit',
-            ],
+            'permissions' => AdminRole::PERMISSIONS,
         ];
     }
 
@@ -51,8 +54,8 @@ class RolePermissions extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return $table->heading('Matriks Hak Akses')
-            ->description('Informasi izin bawaan sistem. Matriks ini bersifat hanya baca.')
+        return $table->heading('Matriks Peran Bawaan')
+            ->description('Peran bawaan tetap tersedia dan tidak dapat diubah. Buat peran khusus untuk kombinasi izin lain.')
             ->records(function (?string $search): Collection {
                 $matrix = $this->matrix();
 

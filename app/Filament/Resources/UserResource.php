@@ -5,18 +5,22 @@ namespace App\Filament\Resources;
 use App\Enums\AdminRole;
 use App\Filament\Resources\Pages\ManageUsers;
 use App\Models\AuditEntry;
+use App\Models\CustomAdminRole;
+use App\Models\OrganizationalUnit;
 use App\Models\User;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 
@@ -45,12 +49,27 @@ class UserResource extends Resource
                 ->required(fn (string $operation): bool => $operation === 'create')->maxLength(72)
                 ->rule(Password::min(12))->dehydrated(fn (?string $state): bool => filled($state))
                 ->afterStateHydrated(fn (TextInput $component) => $component->state(null)),
+            Select::make('custom_admin_role_id')->label('Peran khusus')->placeholder('Gunakan peran bawaan')
+                ->options(fn (?User $record): array => CustomAdminRole::query()
+                    ->where(fn (Builder $query) => $query->where('active', true)->orWhere('id', $record?->custom_admin_role_id))
+                    ->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()->live()->disabled(fn (?User $record): bool => $record?->role === AdminRole::SuperAdministrator)
+                ->helperText('Peran khusus menggantikan seluruh izin peran bawaan. Peran nonaktif menolak akses.'),
             Select::make('role')
                 ->helperText('Pilih peran sesuai tugas dan kebutuhan akses.')
                 ->hintIcon('heroicon-o-information-circle', 'SDM mengelola konfigurasi, akun, mapping dan publikasi. Pemantau melihat monitoring; Analis membaca hasil. Administrator Sistem dibuat melalui terminal tepercaya dan perannya tidak dapat diganti di form ini.')->label('Peran')->options(fn (?User $record): array => collect(AdminRole::cases())
                 ->reject(fn (AdminRole $role): bool => $role === AdminRole::SuperAdministrator && $record?->role !== $role)
                 ->mapWithKeys(fn (AdminRole $role): array => [$role->value => $role->label()])->all())
-                ->disabled(fn (?User $record): bool => $record?->role === AdminRole::SuperAdministrator)->required(),
+                ->disabled(fn (?User $record): bool => $record?->role === AdminRole::SuperAdministrator)
+                ->visible(fn (Get $get): bool => blank($get('custom_admin_role_id')))->required(),
+            Select::make('scope_unit_id')->label('Cakupan unit')->placeholder('Seluruh organisasi')
+                ->options(fn (): array => OrganizationalUnit::orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()->live()->exists('organizational_units', 'id')->disabled(fn (?User $record): bool => $record?->role === AdminRole::SuperAdministrator)
+                ->helperText('Jika dibatasi, hanya monitoring, kesiapan, hasil terpublikasi dan ekspor terkait yang diizinkan. Data memakai unit snapshot peserta.'),
+            Toggle::make('scope_include_subunits')->label('Sertakan subunit')
+                ->visible(fn (Get $get): bool => filled($get('scope_unit_id')))
+                ->disabled(fn (?User $record): bool => $record?->role === AdminRole::SuperAdministrator)
+                ->helperText('Mengikuti hierarki unit saat akses diperiksa.')->default(false),
             Toggle::make('active')
                 ->helperText('Nonaktifkan untuk menghentikan akses administrasi.')
                 ->hintIcon('heroicon-o-information-circle', 'Pengguna nonaktif tidak boleh mengakses panel. Data dan riwayat aktivitasnya tidak dihapus. Administrator Sistem tidak dapat dinonaktifkan melalui form ini.')->label('Aktif')->default(true)->disabled(fn (?User $record): bool => $record?->role === AdminRole::SuperAdministrator),
@@ -59,16 +78,23 @@ class UserResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->stackedOnMobile()->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['customAdminRole', 'scopeUnit']))->columns([
             TextColumn::make('name')->label('Nama')->searchable()->sortable(),
             TextColumn::make('email')->label('Email')->searchable()->sortable(),
-            TextColumn::make('role')->label('Peran')->badge()->sortable()->formatStateUsing(fn (AdminRole $state): string => $state->label()),
+            TextColumn::make('role')->label('Peran')->badge()->state(fn (User $record): string => $record->roleLabel()),
+            TextColumn::make('scopeUnit.name')->label('Cakupan')->placeholder('Seluruh organisasi')
+                ->formatStateUsing(fn (string $state, User $record): string => $state.($record->scope_include_subunits ? ' + subunit' : ''))->wrap(),
             IconColumn::make('active')->label('Aktif')->boolean()->sortable(),
         ])->filters([
-            SelectFilter::make('role')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring pengguna berdasarkan peran.')->hintIcon('heroicon-o-information-circle', 'Hanya membatasi pengguna yang tampil. Tidak mengubah hak akses atau role.'))->label('Peran')->options(collect(AdminRole::cases())->mapWithKeys(fn (AdminRole $role): array => [$role->value => $role->label()])->all()),
+            SelectFilter::make('role')->label('Peran')->options(fn (): array => [
+                ...collect(AdminRole::cases())->mapWithKeys(fn (AdminRole $role): array => [$role->value => $role->label()])->all(),
+                ...CustomAdminRole::orderBy('name')->get()->mapWithKeys(fn (CustomAdminRole $role): array => ['custom:'.$role->id => $role->name])->all(),
+            ])->query(fn (Builder $query, array $data): Builder => $query->when(filled($data['value'] ?? null), fn (Builder $users): Builder => str_starts_with($data['value'], 'custom:')
+                    ? $users->where('custom_admin_role_id', (int) substr($data['value'], 7))
+                    : $users->whereNull('custom_admin_role_id')->where('role', $data['value']))),
             TernaryFilter::make('active')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring pengguna aktif atau nonaktif.')->hintIcon('heroicon-o-information-circle', 'Hanya membatasi daftar pengguna. Tidak mengaktifkan atau menonaktifkan akun.'))->label('Aktif'),
         ])->recordActions([
-            EditAction::make()->databaseTransaction()->after(fn (User $record) => AuditEntry::record('user.updated', $record, Auth::guard('web')->user())),
+            EditAction::make()->databaseTransaction()->after(fn (User $record) => AuditEntry::record('user.updated', $record, Auth::guard('web')->user(), ['role' => $record->roleLabel(), 'scope_unit_id' => $record->scope_unit_id, 'include_subunits' => $record->scope_include_subunits])),
         ]);
     }
 

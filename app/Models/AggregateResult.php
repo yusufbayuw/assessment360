@@ -38,6 +38,11 @@ class AggregateResult extends Model
         return $this->belongsTo(PeriodEmployee::class, 'period_employee_id');
     }
 
+    public function scopeVisibleTo(Builder $query, User $actor): Builder
+    {
+        return $actor->scope_unit_id === null ? $query : $query->whereHas('participant', fn (Builder $people): Builder => $actor->limitParticipantUnits($people));
+    }
+
     public function scopePublished(Builder $query): Builder
     {
         return $query->whereHas('period', fn (Builder $period): Builder => $period->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]));

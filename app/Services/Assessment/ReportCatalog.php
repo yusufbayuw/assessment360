@@ -35,7 +35,7 @@ class ReportCatalog
     public function available(User $user, string $type): bool
     {
         return match ($type) {
-            'individual', 'unit', 'period', 'aggregates' => Gate::forUser($user)->allows('viewAny', AggregateResult::class),
+            'individual', 'unit', 'period', 'aggregates' => $user->hasPermission('results.export') && Gate::forUser($user)->allows('viewAny', AggregateResult::class),
             'completion' => CompletionMonitoring::allowed($user),
             'assignments' => Gate::forUser($user)->allows('viewAny', AssessmentAssignment::class),
             'reviewer_accounts' => Gate::forUser($user)->allows('create', ReviewerAccount::class),
@@ -45,12 +45,14 @@ class ReportCatalog
         };
     }
 
-    public function authorize(User $actor, string $type, array $parameters): array
+    public function authorize(User $actor, string $type, array $parameters, bool $forExport = true): array
     {
-        abort_unless($this->available($actor, $type), 403);
+        abort_unless(! $forExport && in_array($type, ['individual', 'period', 'aggregates'], true)
+            ? Gate::forUser($actor)->allows('viewAny', AggregateResult::class)
+            : $this->available($actor, $type), 403);
         if (in_array($type, self::PERIOD_TYPES, true)) {
             $data = Validator::make($parameters, ['period_id' => ['required', 'integer', 'min:1']])->validate();
-            $period = AssessmentPeriod::findOrFail($data['period_id']);
+            $period = AssessmentPeriod::visibleTo($actor)->findOrFail($data['period_id']);
             $requiresPublication = in_array($type, ['unit', 'period', 'aggregates'], true);
             abort_unless($requiresPublication
                 ? in_array($period->status, [PeriodStatus::Published, PeriodStatus::Archived], true)
@@ -60,7 +62,7 @@ class ReportCatalog
         }
         if ($type === 'individual') {
             $data = Validator::make($parameters, ['result_id' => ['required', 'integer', 'min:1']])->validate();
-            $result = AggregateResult::published()->findOrFail($data['result_id']);
+            $result = AggregateResult::published()->visibleTo($actor)->findOrFail($data['result_id']);
             Gate::forUser($actor)->authorize('view', $result);
 
             return ['result_id' => $result->id];
@@ -96,13 +98,13 @@ class ReportCatalog
         $period = isset($parameters['period_id']) ? AssessmentPeriod::findOrFail($parameters['period_id']) : null;
 
         yield from match ($type) {
-            'individual' => $this->individual(AggregateResult::published()->with(['period', 'participant'])->findOrFail($parameters['result_id']), $forPdf),
+            'individual' => $this->individual(AggregateResult::published()->visibleTo($actor)->with(['period', 'participant'])->findOrFail($parameters['result_id']), $forPdf),
             'unit' => app(PublishedAnalytics::class)->unitSummaries($actor, $period)->map(fn (array $row): array => [
                 $row['unit'], ResultStatus::from($row['status'])->label(), $row['score'],
             ]),
-            'period' => $this->periodRecap($period),
-            'aggregates' => $this->aggregates($period),
-            'assignments', 'completion' => $this->completion($period),
+            'period' => $this->periodRecap($actor, $period),
+            'aggregates' => $this->aggregates($actor, $period),
+            'assignments', 'completion' => $this->completion($actor, $period),
             'reviewer_accounts' => $this->reviewerAccounts($period),
             'instrument' => $this->instrument(InstrumentVersion::with('instrumentTemplate')->findOrFail($parameters['version_id'])),
             default => app(MasterSpreadsheet::class)->records($actor, $type),
@@ -115,13 +117,13 @@ class ReportCatalog
         if (! in_array($type, ['individual', 'period', 'aggregates'], true)) {
             return null;
         }
-        $parameters = $this->authorize($actor, $type, $parameters);
+        $parameters = $this->authorize($actor, $type, $parameters, forExport: false);
         if ($type === 'individual') {
-            return $this->individualSummary(AggregateResult::published()->with(['period', 'participant'])->findOrFail($parameters['result_id']));
+            return $this->individualSummary(AggregateResult::published()->visibleTo($actor)->with(['period', 'participant'])->findOrFail($parameters['result_id']));
         }
 
         $period = AssessmentPeriod::findOrFail($parameters['period_id']);
-        $rows = collect($this->periodRecap($period));
+        $rows = collect($this->periodRecap($actor, $period));
         $total = (int) $rows->sum(2);
         $valid = (int) $rows->firstWhere(1, ResultStatus::Valid->label())[2];
         $items = [
@@ -220,10 +222,10 @@ class ReportCatalog
         }
     }
 
-    private function periodRecap(AssessmentPeriod $period): iterable
+    private function periodRecap(User $actor, AssessmentPeriod $period): iterable
     {
         $counts = [];
-        foreach ($this->periodResults($period) as $result) {
+        foreach ($this->periodResults($actor, $period) as $result) {
             $status = $result->report['overall']['status'];
             $counts[$status] = ($counts[$status] ?? 0) + 1;
         }
@@ -232,23 +234,23 @@ class ReportCatalog
         }
     }
 
-    private function aggregates(AssessmentPeriod $period): iterable
+    private function aggregates(User $actor, AssessmentPeriod $period): iterable
     {
-        foreach ($this->periodResults($period) as $result) {
+        foreach ($this->periodResults($actor, $period) as $result) {
             $identity = $result->participant->identity_snapshot;
             $overall = $result->report['overall'];
             yield [$identity['number'], $identity['name'], $identity['unit'], $period->name, ResultStatus::from($overall['status'])->label(), $overall['score']];
         }
     }
 
-    private function periodResults(AssessmentPeriod $period): iterable
+    private function periodResults(User $actor, AssessmentPeriod $period): iterable
     {
-        return AggregateResult::published()->where('assessment_period_id', $period->id)->with('participant')->lazyById(300);
+        return AggregateResult::published()->visibleTo($actor)->where('assessment_period_id', $period->id)->with('participant')->lazyById(300);
     }
 
-    private function completion(AssessmentPeriod $period): iterable
+    private function completion(User $actor, AssessmentPeriod $period): iterable
     {
-        $query = AssessmentAssignment::where('assessment_period_id', $period->id)->with(['reviewerAccount', 'participant', 'version']);
+        $query = AssessmentAssignment::where('assessment_period_id', $period->id)->visibleTo($actor)->with(['reviewerAccount', 'participant', 'version']);
         foreach ($query->lazyById(500) as $assignment) {
             $category = $assignment->participant->scoringConfiguration($period)['categories'][$assignment->reviewer_category_id];
             yield [
