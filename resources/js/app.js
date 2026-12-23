@@ -46,6 +46,15 @@ if (form) {
     let dirty = false;
     let conflicted = false;
 
+    const warnUnsaved = event => {
+        event.preventDefault();
+        event.returnValue = '';
+    };
+    const setUnsaved = unsaved => {
+        if (unsaved) window.addEventListener('beforeunload', warnUnsaved);
+        else window.removeEventListener('beforeunload', warnUnsaved);
+    };
+
     const collect = () => {
         const answers = Object.create(null);
         const answers_na = Object.create(null);
@@ -112,7 +121,10 @@ if (form) {
             if (response.ok) {
                 const data = await response.json();
                 revision.value = data.revision;
-                setSaveStatus('Draf tersimpan');
+                if (!dirty) {
+                    setUnsaved(false);
+                    setSaveStatus('Draf tersimpan');
+                }
             } else if ([401, 403, 409, 419, 423].includes(response.status)) {
                 conflicted = true;
                 setSaveStatus('Draf tidak tersimpan karena sesi, periode, atau jawaban berubah. Muat ulang halaman.', 'error');
@@ -150,6 +162,8 @@ if (form) {
         }
 
         dirty = true;
+        setUnsaved(true);
+        setSaveStatus('Perubahan belum tersimpan…');
         window.clearTimeout(timer);
         timer = window.setTimeout(save, 650);
     });
@@ -162,5 +176,6 @@ if (form) {
     form.addEventListener('submit', (event) => {
         window.clearTimeout(timer);
         if (inFlight || conflicted) event.preventDefault();
+        else setUnsaved(false);
     });
 }
