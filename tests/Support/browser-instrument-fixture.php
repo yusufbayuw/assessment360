@@ -13,6 +13,7 @@ use App\Models\ScoringPolicy;
 use App\Models\User;
 use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\InstrumentBuilder;
+use App\Services\Assessment\InstrumentBuilderState;
 use App\Services\Assessment\InstrumentSpreadsheet;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ResultPublication;
@@ -57,6 +58,15 @@ $actor = User::factory()->create([
     'role' => AdminRole::HumanResources,
     'active' => true,
 ]);
+foreach ([AdminRole::SuperAdministrator, AdminRole::Analyst, AdminRole::Monitor] as $role) {
+    User::factory()->create([
+        'name' => $role->label().' Browser QA',
+        'email' => 'browser-qa-'.$role->value.'@example.test',
+        'password' => $password,
+        'role' => $role,
+        'active' => true,
+    ]);
+}
 $template = InstrumentTemplate::create(['code' => 'BROWSER-QA', 'name' => 'Instrumen Browser QA']);
 $builder = app(InstrumentBuilder::class);
 $empty = $builder->start($actor, $template->id);
@@ -69,7 +79,7 @@ for ($n = 0; $n < 100; $n++) {
     $values[2] = 'Pertanyaan '.($n + 1);
     $rows[] = ['row' => $n + 2, ...array_combine(InstrumentSpreadsheet::HEADERS, $values)];
 }
-$builder->save($actor, $large->id, $large->revision, app(InstrumentSpreadsheet::class)->parse($rows));
+$large = $builder->save($actor, $large->id, $large->revision, app(InstrumentSpreadsheet::class)->parse($rows));
 
 $scenario = new AssessmentScenario;
 $scenario->employee->update(['full_name' => 'QA Peserta Salin Template']);
@@ -197,7 +207,38 @@ try {
 }
 $reportResult = AggregateResult::published()->where('period_employee_id', $reportTarget->id)->firstOrFail();
 
+// Use the existing large builder fixture as an actual reviewer instrument.
+$longVersion = $scenario->version->instrumentTemplate->versions()->create([
+    'version' => 4,
+    'definition' => InstrumentBuilderState::definition($large->state),
+]);
+$longPolicy = ScoringPolicy::create([
+    'name' => 'QA Penilaian Panjang',
+    'missing_policy' => 'strict',
+    'categories' => [['reviewer_category_id' => $scenario->category->id, 'weight' => 100, 'minimum' => 3, 'instrument_version_id' => $longVersion->id]],
+]);
+$longPeriod = AssessmentPeriod::create([
+    'name' => 'QA Formulir Panjang',
+    'year' => now()->year,
+    'starts_at' => now()->subMinute(),
+    'ends_at' => now()->addHours(2),
+    'scope_employee_ids' => [$scenario->employee->id],
+    'scoring_policy_id' => $longPolicy->id,
+]);
+app(PeriodLifecycle::class)->schedule($actor, $longPeriod->id);
+app(PeriodLifecycle::class)->advance($longPeriod->id);
+$longIssued = app(ReviewerCredentials::class)->issue($actor, $longPeriod->id, [
+    'type' => 'external_unidentified',
+    'quantity' => 1,
+], (string) Str::uuid())[0];
+app(AssignmentMapping::class)->confirm($actor, $longPeriod->id, [[
+    'reviewer_account_id' => $longIssued['account']->id,
+    'period_employee_id' => $longPeriod->participants()->value('id'),
+    'reviewer_category_id' => $scenario->category->id,
+]]);
+
 echo json_encode([
+    'longPortalAccount' => ['username' => $longIssued['account']->username, 'password' => $longIssued['password']],
     'reportPeriod' => $reportPeriod->id,
     'reportUrl' => AggregateResultResource::getUrl('view', ['record' => $reportResult], panel: 'admin'),
     'empty' => $empty->id,

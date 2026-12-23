@@ -30,10 +30,17 @@ const button = name => page.getByRole('button', { name, exact: true });
 const builder = id => base + '/admin/instrument-versions/builder/' + id;
 const layout = page.locator('.assessment-builder-layout');
 
-async function open(url) {
-    const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+async function open(url, target = page) {
+    const response = await target.goto(url, { waitUntil: 'domcontentloaded' });
     assert.ok(response?.ok(), 'Page failed: ' + url);
-    await page.waitForFunction(() => Boolean(window.Livewire && window.Alpine));
+    await target.waitForFunction(() => Boolean(window.Livewire && window.Alpine));
+}
+
+async function loginAdmin(target, email) {
+    await target.locator('input[type=email]').fill(email);
+    await target.locator('input[type=password]').fill(process.env.BROWSER_QA_PASSWORD);
+    await target.locator('button[type=submit]').click();
+    await target.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
 }
 async function saveNode(name, field, value, inspectOptions = false) {
     await button(name).click();
@@ -137,10 +144,7 @@ try {
     await adminLoginTip.hover();
     await page.getByRole('tooltip').filter({ hasText: 'Email harus terdaftar' }).waitFor();
     await page.screenshot({ path: path.join(screenshots, 'admin-field-tooltip.png'), animations: 'disabled' });
-    await page.locator('input[type=email]').fill('browser-qa@example.test');
-    await page.locator('input[type=password]').fill(process.env.BROWSER_QA_PASSWORD);
-    await page.locator('button[type=submit]').click();
-    await page.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
+    await loginAdmin(page, 'browser-qa@example.test');
     console.log('PASS authenticated SDM browser session');
     await checkBrandLogo();
     const sidebar = page.locator('.fi-sidebar-nav').first();
@@ -863,6 +867,43 @@ try {
         await reviewer.getByRole('link', { name: 'Kembali ke Penugasan' }).click();
         await reviewer.getByRole('link', { name: 'Lihat Status' }).waitFor({ state: 'visible' });
         console.log('PASS actual reviewer login, seven answer types, slider/manual synchronization, invalid range, N/A, autosave, reload, mobile touch targets, review, final submission and completed status');
+
+        await reviewer.getByRole('button', { name: 'Keluar', exact: true }).click();
+        await submitReviewerLogin(fixture.longPortalAccount.username, fixture.longPortalAccount.password);
+        await reviewer.getByRole('link', { name: 'Mulai Penilaian', exact: true }).click();
+        const guide = reviewer.locator('[data-dimension-guide]');
+        const sections = form.locator('.question-section');
+        assert.equal(await form.locator('[data-question]').count(), 100);
+        assert.equal(await sections.count(), 10);
+        await guide.locator('summary').click();
+        await guide.scrollIntoViewIfNeeded();
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-long-guide-mobile.png') });
+        const lastLink = guide.locator('nav a').last();
+        await lastLink.click();
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-long-dimension-mobile.png') });
+        assert.equal(await lastLink.locator('[data-dimension-progress]').count(), 1, 'Long instruments must show required progress per section');
+        assert.equal(await lastLink.locator('[data-dimension-progress]').innerText(), '0/10 wajib');
+        assert.ok(await sections.last().evaluate(element => document.activeElement === element), 'Section jump must also move keyboard focus');
+        const question = sections.last().locator('[data-question]').first();
+        const radio = question.locator('input[type=radio]').first();
+        const code = await question.getAttribute('data-question-code');
+        const value = await radio.getAttribute('value');
+        await expectSaved(() => radio.check(), payload => payload.answers[code] === value);
+        assert.equal(await lastLink.locator('[data-dimension-progress]').innerText(), '1/10 wajib');
+        await sections.last().getByRole('link', { name: 'Daftar bagian' }).click();
+        assert.ok(await guide.evaluate(element => element.open && document.activeElement === element.querySelector('summary')));
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-long-guide-completed-mobile.png') });
+        await reviewer.reload({ waitUntil: 'networkidle' });
+        await guide.locator('summary').click();
+        assert.equal(await lastLink.locator('[data-dimension-progress]').innerText(), '1/10 wajib');
+        for (const width of [320, 390, 1440]) {
+            await reviewer.setViewportSize({ width, height: 844 });
+            assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Long form overflow at ' + width);
+        }
+        await guide.scrollIntoViewIfNeeded();
+        await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-long-guide-desktop.png') });
+        console.log('PASS 100-question reviewer section navigation, required progress, focus, autosave persistence, 320/390/1440px');
+
     } catch (error) {
         if (await reviewer.locator('[data-autosave]').count()) {
             await reviewer.screenshot({ path: path.join(screenshots, 'reviewer-qa-failure.png'), fullPage: true }).catch(() => {});
@@ -870,6 +911,58 @@ try {
         throw error;
     } finally {
         await reviewer.close();
+    }
+    // Exercise the existing Filament login, dashboards and menu landing pages
+    // with synthetic users for the other configured administrative roles.
+    const common = expectedWorkflow.slice(0, 4);
+    for (const [role, title, routes, denied] of [
+        ['super_admin', 'Pusat Kendali Assessment360', [...expectedWorkflow, ...systemPaths], null],
+        ['hr', 'Ruang Kerja SDM', expectedWorkflow, '/admin/settings'],
+        ['analyst', 'Ruang Kerja Analis', [...common, '/admin/aggregate-results', '/admin/unit-analytics', '/admin/report-files'], '/admin/manage-assignments'],
+        ['monitor', 'Pusat Monitoring', [...common, '/admin/completion-progress', '/admin/report-files'], '/admin/aggregate-results'],
+    ]) {
+        const target = role === 'hr' ? page : await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+        if (target !== page) {
+            target.on('pageerror', error => errors.push(error.message));
+            target.on('response', response => {
+                if (response.status() >= 500) errors.push('HTTP ' + response.status() + ' ' + new URL(response.url()).pathname);
+            });
+        }
+        try {
+            await target.setViewportSize({ width: 1440, height: 1000 });
+            if (target !== page) {
+                await open(base + '/admin/login', target);
+                await loginAdmin(target, 'browser-qa-' + role + '@example.test');
+            }
+            await open(base + '/admin', target);
+            await target.getByText(title, { exact: true }).waitFor({ state: 'visible' });
+            const paths = await target.locator('.fi-sidebar-nav a[href]').evaluateAll(links => links.map(link => new URL(link.href).pathname));
+            assert.deepEqual(paths.filter(route => expectedWorkflow.includes(route) || systemPaths.includes(route)).sort(), [...routes].sort(), role + ' sidebar');
+            for (const route of ['/admin', ...routes]) {
+                await target.setViewportSize({ width: 1440, height: 1000 });
+                await open(base + route, target);
+                assert.equal(new URL(target.url()).pathname, route);
+                for (const width of [1440, 390]) {
+                    await target.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+                    assert.ok(await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), role + ' ' + route + ' overflow at ' + width);
+                    if (route === '/admin') {
+                        await target.screenshot({ path: path.join(screenshots, 'workspace-' + role + '-' + width + '.png') });
+                    }
+                }
+            }
+            await target.emulateMedia({ colorScheme: 'dark' });
+            await open(base + '/admin', target);
+            await target.waitForFunction(() => document.documentElement.classList.contains('dark'));
+            assert.ok(await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), role + ' dark workspace overflow');
+            await target.screenshot({ path: path.join(screenshots, 'workspace-' + role + '-dark-mobile.png') });
+            await target.setViewportSize({ width: 1440, height: 1000 });
+            await target.screenshot({ path: path.join(screenshots, 'workspace-' + role + '-dark-desktop.png') });
+            await target.emulateMedia({ colorScheme: 'light' });
+            if (denied) assert.equal((await target.goto(base + denied)).status(), 403, role + ' forbidden route');
+            console.log('PASS ' + role + ' dashboard and ' + routes.length + ' menu landing pages at 1440/390px');
+        } finally {
+            if (target !== page) await target.close();
+        }
     }
     assert.equal(errors.length, 0, 'Browser or HTTP errors: ' + errors.join('; '));
 } catch (error) {

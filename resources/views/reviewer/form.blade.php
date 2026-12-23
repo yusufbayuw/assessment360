@@ -30,7 +30,13 @@
                 <nav aria-labelledby="dimension-heading">
                 <ul>
                     @foreach($dimensions as $dimension)
-                        <li><a href="#dimensi-{{ $dimension['code'] }}">{{ $dimension['label'] }} @svg('heroicon-o-chevron-right', 'portal-icon')</a></li>
+                        @php
+                            $sectionRequired = array_filter(\App\Services\Assessment\InstrumentDefinition::questions([$dimension]), fn (array $question) => $question['required']);
+                        @endphp
+                        <li><a href="#dimensi-{{ $dimension['code'] }}">
+                            <span>{{ $dimension['label'] }}</span>
+                            <span class="dimension-progress" data-dimension-progress>{{ count($sectionRequired) ? count(array_intersect_key($answers, $sectionRequired)).'/'.count($sectionRequired).' wajib' : 'Opsional' }}</span>
+                        </a></li>
                     @endforeach
                 </ul>
                 </nav>
@@ -66,8 +72,8 @@
                 <div class="form-privacy">@include('reviewer.privacy-notice')</div>
             </div>
             @foreach($dimensions as $dimension)
-                <section id="dimensi-{{ $dimension['code'] }}" class="portal-card question-section">
-                    <header><h2>{{ $dimension['label'] }}</h2></header>
+                <section id="dimensi-{{ $dimension['code'] }}" class="portal-card question-section" tabindex="-1" aria-labelledby="dimension-title-{{ $dimension['code'] }}">
+                    <header><h2 id="dimension-title-{{ $dimension['code'] }}">{{ $dimension['label'] }}</h2></header>
                     @foreach($dimension['indicators'] as $indicator)
                         @continue(! collect($indicator['questions'])->contains('active', true))
                         <div class="question-group">
@@ -78,6 +84,11 @@
                             @endforeach
                         </div>
                     @endforeach
+                    @if($dimensions->count() > 1)
+                        <div class="section-navigation">
+                            <a class="button button-quiet" href="#dimension-heading" data-dimension-return>@svg('heroicon-o-list-bullet', 'portal-icon') Daftar bagian</a>
+                        </div>
+                    @endif
                 </section>
             @endforeach
             <div class="portal-card form-footer">
