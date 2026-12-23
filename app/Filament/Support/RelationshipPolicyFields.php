@@ -17,6 +17,7 @@ final class RelationshipPolicyFields
         return [
             Select::make('relationship_policy.type')->label('Aturan hubungan penilai')
                 ->options(ReviewerRelationshipPolicy::TYPES)->default('manual')->required()->live()
+                ->afterStateHydrated(fn (Select $component, mixed $state) => $component->state($state ?? 'manual'))
                 ->helperText('Manual mempertahankan perilaku lama. Aturan struktural memakai snapshot peserta periode, bukan master terbaru.')
                 ->hidden($self),
             Toggle::make('relationship_policy.cross_unit')->label('Izinkan lintas unit')->default(false)

@@ -26,6 +26,9 @@ class ScoringConfiguration
                 $row['minimum'] = max((int) $row['minimum'], (int) $oldThreshold);
             }
             unset($row['anonymity_threshold']);
+            // A copied legacy row must explicitly hydrate the native select.
+            // Never inherit a newer master relationship when editing old data.
+            $row['relationship_policy'] ??= ['type' => 'manual'];
 
             return $row;
         }, $rows);

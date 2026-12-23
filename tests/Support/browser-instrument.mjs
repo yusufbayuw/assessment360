@@ -610,6 +610,10 @@ try {
     await weights.nth(1).waitFor({ state: 'visible' });
     assert.equal(await weights.nth(0).inputValue(), '60');
     assert.equal(await weights.nth(1).inputValue(), '40');
+    // Copied pre-DYN-01 templates must hydrate Manual, not an empty required select.
+    const relationshipFields = page.locator('.fi-modal-window:visible select[id$=".relationship_policy.type"]');
+    assert.equal(await relationshipFields.nth(0).inputValue(), 'manual');
+    assert.equal(await relationshipFields.nth(1).inputValue(), 'manual');
     await weights.nth(0).fill('70');
     await weights.nth(1).fill('30');
     await page.screenshot({ path: path.join(screenshots, 'participant-template-override.png') });

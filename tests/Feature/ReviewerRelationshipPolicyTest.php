@@ -63,6 +63,8 @@ class ReviewerRelationshipPolicyTest extends TestCase
         ])->assertHasNoActionErrors();
         $category = ReviewerCategory::where('code', 'REL-QA')->firstOrFail();
         $this->assertSame($rule, $category->relationship_policy);
+        $legacy = ['reviewer_category_id' => $category->id, 'minimum' => 3, 'weight' => 100];
+        $this->assertSame(['type' => 'manual'], ScoringConfiguration::formRows([$legacy])[0]['relationship_policy']);
         $this->reject(fn () => $category->update(['relationship_policy' => [...$rule, 'maximum' => 2]]), 'Target');
         $category->refresh();
         $row = ['reviewer_category_id' => $category->id, ...$category->policyDefaults(), 'instrument_version_id' => $s->version->id];
