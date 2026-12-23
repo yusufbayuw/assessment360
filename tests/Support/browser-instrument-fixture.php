@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AdminRole;
+use App\Enums\PublicationApprovalPolicy;
 use App\Filament\Resources\AggregateResultResource;
 use App\Filament\Resources\AssessmentPeriodResource;
 use App\Models\AggregateResult;
@@ -149,7 +150,7 @@ app(AssignmentMapping::class)->confirm($actor, $portalPeriod->id, [[
 
 // A finalized period with no responses: exercise the actual pre-publication modal.
 $finalized = AssessmentPeriod::create([
-    'name' => 'QA Tinjau Publikasi', 'year' => now()->year,
+    'name' => 'QA Tinjau Publikasi', 'year' => now()->year, 'publication_policy' => PublicationApprovalPolicy::Direct,
     'starts_at' => now()->subMinute(), 'ends_at' => now()->addMinute(),
     'scope_employee_ids' => [$scenario->employee->id], 'scoring_policy_id' => $portalPolicy->id,
 ]);
@@ -158,6 +159,20 @@ try {
     Carbon::setTestNow($finalized->ends_at);
     app(PeriodLifecycle::class)->advance($finalized->id);
     app(ResultPublication::class)->process($actor, $finalized->id);
+} finally {
+    Carbon::setTestNow();
+}
+
+$strict = AssessmentPeriod::create([
+    'name' => 'QA Maker Checker', 'year' => now()->year,
+    'starts_at' => now()->subMinute(), 'ends_at' => now()->addMinute(),
+    'scope_employee_ids' => [$scenario->employee->id], 'scoring_policy_id' => $portalPolicy->id,
+]);
+app(PeriodLifecycle::class)->schedule($actor, $strict->id);
+try {
+    Carbon::setTestNow($strict->ends_at);
+    app(PeriodLifecycle::class)->advance($strict->id);
+    app(ResultPublication::class)->process($actor, $strict->id);
 } finally {
     Carbon::setTestNow();
 }
@@ -202,7 +217,7 @@ try {
     Carbon::setTestNow($reportPeriod->ends_at);
     app(PeriodLifecycle::class)->advance($reportPeriod->id);
     app(ResultPublication::class)->process($actor, $reportPeriod->id);
-    app(ResultPublication::class)->publish($actor, $reportPeriod->id);
+    app(ResultPublication::class)->publish(User::where('email', 'browser-qa-super_admin@example.test')->firstOrFail(), $reportPeriod->id);
 } finally {
     Carbon::setTestNow();
 }

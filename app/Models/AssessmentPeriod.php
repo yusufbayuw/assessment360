@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PeriodStatus;
+use App\Enums\PublicationApprovalPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,9 +12,9 @@ use Illuminate\Validation\ValidationException;
 
 class AssessmentPeriod extends Model
 {
-    protected $fillable = ['name', 'description', 'year', 'starts_at', 'ends_at', 'scope_unit_ids', 'scope_employee_ids', 'scoring_policy_id', 'publish_not_before', 'include_subunits'];
+    protected $fillable = ['name', 'description', 'year', 'starts_at', 'ends_at', 'scope_unit_ids', 'scope_employee_ids', 'scoring_policy_id', 'publish_not_before', 'include_subunits', 'publication_policy'];
 
-    protected $attributes = ['status' => 'draft', 'scope_unit_ids' => '[]', 'scope_employee_ids' => '[]'];
+    protected $attributes = ['status' => 'draft', 'scope_unit_ids' => '[]', 'scope_employee_ids' => '[]', 'publication_policy' => 'maker_checker'];
 
     protected function casts(): array
     {
@@ -27,12 +28,17 @@ class AssessmentPeriod extends Model
             'frozen_scoring_policy' => 'array',
             'publish_not_before' => 'immutable_datetime',
             'published_at' => 'immutable_datetime',
+            'publication_policy' => PublicationApprovalPolicy::class,
+            'processed_at' => 'immutable_datetime',
         ];
     }
 
     protected static function booted(): void
     {
         static::saving(function (self $period): void {
+            if ($period->exists && $period->isDirty('publication_policy') && $period->getOriginal('status') !== PeriodStatus::Draft) {
+                throw ValidationException::withMessages(['publication_policy' => 'Kebijakan publikasi hanya dapat diubah pada draf.']);
+            }
             foreach (['scope_unit_ids' => OrganizationalUnit::class, 'scope_employee_ids' => Employee::class] as $field => $model) {
                 if (! $period->isDirty($field)) {
                     continue;
@@ -43,6 +49,21 @@ class AssessmentPeriod extends Model
                 }
             }
         });
+    }
+
+    public function processedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'processed_by');
+    }
+
+    public function publishedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'published_by');
+    }
+
+    public function approvalSubmittedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approval_submitted_by');
     }
 
     public function scoringPolicy(): BelongsTo

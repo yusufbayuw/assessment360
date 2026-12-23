@@ -69,3 +69,7 @@ Native configuration in category defaults, templates and participant overrides; 
 ## DYN-02 — Dynamic administration roles (review candidate)
 
 The existing role matrix links to a native custom-role management page. User administration supports choosing a custom role and optional unit/subunit scope. Built-in roles are unchanged; scoped read-only access covers monitoring, readiness and published analytics/exports, while global operations are denied. Result read, process, publish and export are independently authorized. Regression tests cover role actions, reserved authority, unit snapshot access, direct routes, scoped export and queue/download revocation. Mandatory maker/checker and scoped writes are intentionally not implemented. Exact-commit CI and acceptance are required before merge.
+
+### DYN-03 — Publication Approval Policy
+
+Per-period draft configuration, maker/checker identity, approval and clarification/resubmission use native period and result actions. Existing direct-mode periods remain usable. Tests cover default, authority, frozen policy, separate actors, missing processor fail-closed, immutable results, clarification and audit; browser QA exercises maker and checker review on desktop/mobile using synthetic fixtures. Exact-commit CI and acceptance remain required before merge.

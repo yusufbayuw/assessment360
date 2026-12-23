@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Enums\AdminRole;
+use App\Enums\PublicationApprovalPolicy;
 use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\InstrumentTemplate;
@@ -24,7 +25,7 @@ class AssessmentScenario
 
     public AssessmentPeriod $period;
 
-    public function __construct()
+    public function __construct(PublicationApprovalPolicy $publicationPolicy = PublicationApprovalPolicy::Direct)
     {
         $this->hr = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
         $this->employee = Employee::factory()->create();
@@ -37,7 +38,7 @@ class AssessmentScenario
         ]);
         $this->period = AssessmentPeriod::create([
             'name' => 'Penilaian Contoh', 'year' => now()->year, 'starts_at' => now()->subMinute(), 'ends_at' => now()->addHour(),
-            'scope_employee_ids' => [$this->employee->id], 'scoring_policy_id' => $policy->id,
+            'scope_employee_ids' => [$this->employee->id], 'scoring_policy_id' => $policy->id, 'publication_policy' => $publicationPolicy,
         ]);
         $this->period->instrumentRules()->create([
             'position_id' => $this->employee->position_id,
