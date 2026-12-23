@@ -6,6 +6,7 @@ use App\Enums\ResultStatus;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\CategoryPrivacy;
+use App\Services\Assessment\ResultInterpretationPolicy;
 use App\Services\Assessment\ReviewerRelationshipPolicy;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
@@ -65,6 +66,22 @@ final class ReadOnlyPresentation
             ...($readiness['ready'] ? [] : [Text::make('Pemeriksaan berhenti pada kendala pertama. Perbaiki bagian terkait, lalu periksa kembali.')->size('sm')]),
             Text::make('Pemeriksaan ini tidak mengubah data. Sistem memvalidasi ulang ketika periode dijadwalkan.')->size('sm'),
         ];
+    }
+
+    public static function interpretationPolicy(AssessmentPeriod $period): array
+    {
+        if ($period->result_interpretation_policy === null) {
+            return [];
+        }
+        $policy = ResultInterpretationPolicy::settings($period->result_interpretation_policy);
+        $bands = collect($policy['bands'])->map(fn (array $band): string => $band['label'].' (≥ '.number_format($band['minimum_score'], 2, ',', '.').')')->implode('; ');
+
+        return [Section::make('Kebijakan Interpretasi Hasil')->compact()->schema([
+            TextEntry::make('interpretation_bands')->label('Predikat dan batas bawah')->state($bands ?: 'Tidak diatur'),
+            TextEntry::make('interpretation_target')->label('Target skor')->state($policy['target'] === null ? 'Tidak diatur' : number_format($policy['target'], 2, ',', '.')),
+            TextEntry::make('interpretation_self')->label('Pembanding diri')->state(ResultInterpretationPolicy::SELF_COMPARISONS[$policy['self_comparison']]),
+            TextEntry::make('interpretation_unit')->label('Minimum peserta rekap unit')->state((string) $policy['unit_minimum']),
+        ])];
     }
 
     public static function publication(AssessmentPeriod $period, array $summary, bool $canApprove): array

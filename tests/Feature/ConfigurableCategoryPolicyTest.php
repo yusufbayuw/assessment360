@@ -126,6 +126,7 @@ class ConfigurableCategoryPolicyTest extends TestCase
         // Edit master and template after copying; the saved participant override is independent.
         $peer->update(['default_minimum' => 5, 'default_weight' => 60]);
         $policy->update(['categories' => [[...$rows[0], 'weight' => 100, 'minimum' => 5]]]);
+        $s->period->update(['result_interpretation_policy' => ['self_comparison' => 'others']]);
         $this->open($s);
         $participant = $s->period->participants()->firstOrFail();
         $frozen = $participant->frozen_configuration;
@@ -156,8 +157,10 @@ class ConfigurableCategoryPolicyTest extends TestCase
         $this->assertStringNotContainsString('Rahasia sintetis', json_encode($result->report));
 
         $this->actingAs($s->hr)->get(AggregateResultResource::getUrl('view', ['record' => $result], panel: 'admin'))
-            ->assertOk()->assertSee('Tidak anonim')->assertSee('Minimum 2 memiliki risiko identifikasi lebih tinggi')->assertDontSee('Rahasia sintetis');
+            ->assertOk()->assertSee('Tidak anonim')->assertSee('Minimum 2 memiliki risiko identifikasi lebih tinggi')->assertSee('Selisih penilaian diri dari penilai lain')->assertSee('-87,50 poin')->assertDontSee('Rahasia sintetis');
         $export = iterator_to_array(app(ReportCatalog::class)->records($s->hr, 'individual', ['result_id' => $result->id]));
+        $this->assertContains('Selisih dari Penilai Lain', array_column($export, 3));
+        $this->assertEquals(-87.5, collect($export)->firstWhere(3, 'Selisih dari Penilai Lain')[5]);
         $this->assertStringContainsString('Atasan QA (tidak anonim)', json_encode($export));
         $this->assertStringContainsString('Rekan Sejawat (anonim, minimum 2; risiko identifikasi)', json_encode($export));
         $this->assertStringNotContainsString('Rahasia sintetis', json_encode($export));

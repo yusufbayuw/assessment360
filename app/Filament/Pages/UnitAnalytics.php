@@ -9,6 +9,7 @@ use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
 use App\Services\Assessment\PublishedAnalytics;
 use App\Services\Assessment\ReportCatalog;
+use App\Services\Assessment\ResultInterpretationPolicy;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
@@ -68,7 +69,7 @@ class UnitAnalytics extends Page implements HasTable
         Gate::authorize('viewAny', AggregateResult::class);
 
         return $table->heading('Rekap Unit Organisasi')
-            ->description('Skor hanya ditampilkan untuk unit dengan hasil yang memenuhi aturan agregasi.')
+            ->description(fn (): string => 'Minimum '.ResultInterpretationPolicy::settings($this->selectedPeriod()?->result_interpretation_policy)['unit_minimum'].' peserta per unit; seluruh skor harus tersedia dan sebanding.')
             ->records(function (?string $search, ?string $sortColumn, ?string $sortDirection): Collection {
                 Gate::authorize('viewAny', AggregateResult::class);
                 $period = $this->selectedPeriod();

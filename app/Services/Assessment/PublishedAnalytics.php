@@ -30,14 +30,16 @@ class PublishedAnalytics
     public function unitSummaries(User $actor, AssessmentPeriod $period): Collection
     {
         Gate::forUser($actor)->authorize('viewAny', AggregateResult::class);
-        abort_unless(AssessmentPeriod::visibleTo($actor)->whereKey($period->id)->exists(), 404);
+        $period = AssessmentPeriod::visibleTo($actor)->whereKey($period->id)->firstOrFail();
         abort_unless(in_array($period->status, [PeriodStatus::Published, PeriodStatus::Archived], true), 404);
 
         $groups = AggregateResult::published()->visibleTo($actor)->where('assessment_period_id', $period->id)
             ->with('participant')->get()->groupBy('participant.organizational_unit_id');
 
-        return $groups->map(function (Collection $group): array {
-            $included = $group->count() >= 3 && $group->pluck('comparability_key')->unique()->count() === 1
+        $minimum = max(ResultInterpretationPolicy::MINIMUM_UNIT_SIZE, ResultInterpretationPolicy::settings($period->result_interpretation_policy)['unit_minimum']);
+
+        return $groups->map(function (Collection $group) use ($minimum): array {
+            $included = $group->count() >= $minimum && $group->pluck('comparability_key')->unique()->count() === 1
                 && $group->every(fn (AggregateResult $item): bool => $item->report['overall']['status'] === ResultStatus::Valid->value);
 
             return [

@@ -60,6 +60,7 @@ class PeriodLifecycle
                 'starts_at' => $start, 'ends_at' => $end, 'publish_not_before' => null,
                 'scope_unit_ids' => $unitIds, 'scope_employee_ids' => $employeeIds,
                 'include_subunits' => $source->include_subunits, 'scoring_policy_id' => $source->scoring_policy_id,
+                'result_interpretation_policy' => $source->result_interpretation_policy,
             ]);
             $rules = $source->instrumentRules()->get();
             $positions = Position::whereKey($rules->pluck('position_id'))->where('active', true)->pluck('id')->flip();
@@ -204,6 +205,7 @@ class PeriodLifecycle
 
     private function validateSchedule(AssessmentPeriod $period): void
     {
+        ResultInterpretationPolicy::normalize($period->result_interpretation_policy);
         $this->require($period->status === PeriodStatus::Draft, 'Hanya periode draf yang dapat dijadwalkan.');
         $this->require($period->starts_at < $period->ends_at && $period->ends_at > now(), 'Tanggal mulai dan tenggat tidak valid.');
         $this->require($period->publish_not_before === null || $period->publish_not_before >= $period->ends_at, 'Tanggal publikasi harus setelah tenggat.');
