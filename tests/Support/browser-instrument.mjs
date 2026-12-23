@@ -973,7 +973,7 @@ try {
                 await roleModal.waitFor({ state: 'hidden' });
                 await target.getByText('QA Peran Penerbit', { exact: true }).waitFor();
                 await open(base + '/admin/users', target);
-                await target.getByText('Analis Unit Terbatas QA', { exact: true }).waitFor();
+                await target.getByText('Analis Unit Terbatas QA', { exact: true }).scrollIntoViewIfNeeded();
                 await target.screenshot({ path: path.join(screenshots, 'dyn02-user-scope-mobile.png') });
             }
             await target.emulateMedia({ colorScheme: 'dark' });
@@ -1003,8 +1003,16 @@ try {
         assert.equal(await scoped.getByText('Ekspor Laporan', { exact: true }).count(), 0);
         await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-desktop.png') });
         await scoped.setViewportSize({ width: 390, height: 844 });
+        await open(fixture.reportUrl, scoped);
+        await scoped.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor({ state: 'visible' });
         assert.ok(await scoped.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Scoped result mobile overflow');
-        await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-mobile.png') });
+        await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-mobile.png'), fullPage: true });
+        await scoped.emulateMedia({ colorScheme: 'dark' });
+        await open(fixture.reportUrl, scoped);
+        await scoped.waitForFunction(() => document.documentElement.classList.contains('dark'));
+        await scoped.getByText('Ringkasan Hasil Individu', { exact: true }).waitFor({ state: 'visible' });
+        await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-dark-mobile.png'), fullPage: true });
+        assert.ok(await scoped.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Scoped result dark mobile overflow');
         assert.equal((await scoped.goto(base + '/admin/report-files')).status(), 403);
         assert.equal((await scoped.goto(base + '/admin/custom-admin-roles')).status(), 403);
         console.log('PASS DYN-02 scoped analyst sidebar, result without export permission, desktop/mobile and forbidden routes');
