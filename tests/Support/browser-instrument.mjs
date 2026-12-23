@@ -1052,14 +1052,26 @@ try {
                 const labels = target.locator('input[id*="administrative_master_data.development."][id$=".label"]');
                 await codes.first().waitFor({ state: 'visible' });
                 assert.equal(await codes.count(), 3);
-                await masterHeading.scrollIntoViewIfNeeded();
+                await codes.first().scrollIntoViewIfNeeded();
                 await target.screenshot({ path: path.join(screenshots, 'dyn05-master-before-edit-desktop.png') });
                 await target.getByRole('button', { name: 'Tambah pilihan', exact: true }).first().click();
                 await codes.nth(3).waitFor({ state: 'visible' });
                 await codes.nth(3).fill('browser_mentoring');
                 await labels.nth(3).fill('Mentoring Browser QA');
-                await target.getByRole('button', { name: 'Simpan Pengaturan', exact: true }).click();
-                await target.getByText('Pengaturan disimpan', { exact: true }).waitFor();
+                const invalidInputs = await target.locator('form[wire\\:submit="save"] :invalid').evaluateAll(inputs => inputs.map(input => ({ id: input.id, message: input.validationMessage })).filter(input => input.id));
+                assert.deepEqual(invalidInputs, [], 'Settings HTML validation before save');
+                const saveResponse = target.waitForResponse(response => {
+                    if (response.request().method() !== 'POST') return false;
+                    try {
+                        return response.request().postDataJSON()?.components?.some(component => component.calls?.some(call => call.method === 'save'));
+                    } catch { return false; }
+                });
+                const [saved] = await Promise.all([saveResponse, target.getByRole('button', { name: 'Simpan Pengaturan', exact: true }).click()]);
+                assert.ok(saved.ok(), 'Settings save response failed');
+                await target.getByRole('button', { name: 'Simpan Pengaturan', exact: true }).waitFor({ state: 'visible' });
+                await target.waitForFunction(() => !document.querySelector('form[wire\\:submit="save"] button[type=submit]')?.hasAttribute('aria-disabled'));
+                const formErrors = await target.locator('.fi-fo-field-wrp-error-message:visible').allTextContents();
+                assert.deepEqual(formErrors, [], 'Settings server validation errors');
                 await open(base + '/admin/settings', target);
                 await masterHeading.click();
                 await labels.nth(3).waitFor({ state: 'visible' });
@@ -1106,6 +1118,10 @@ try {
             await target.emulateMedia({ colorScheme: 'light' });
             if (denied) assert.equal((await target.goto(base + denied)).status(), 403, role + ' forbidden route');
             console.log('PASS ' + role + ' dashboard and ' + routes.length + ' menu landing pages at 1440/390px');
+        } catch (error) {
+            await target.screenshot({ path: path.join(screenshots, 'dyn05-role-failure-' + role + '.png'), fullPage: true }).catch(() => {});
+            console.log('Role QA errors: ' + JSON.stringify(await target.locator('.fi-fo-field-wrp-error-message:visible').allTextContents()));
+            throw error;
         } finally {
             if (target !== page) await target.close();
         }

@@ -57,6 +57,7 @@ class AdministrativeMasterDataTest extends TestCase
         $this->assertSame($config, ApplicationSetting::current()->administrative_master_data);
         $audit = AuditEntry::where('event', 'settings.administrative_master_data_changed')->sole();
         $this->assertSame($admin->id, $audit->actor_id);
+        $this->assertSame('1', (string) $audit->subject_id);
         $this->assertSame(Master::rows(), json_decode($audit->context['before'], true));
         $this->assertSame($config, json_decode($audit->context['after'], true));
         $this->assertSame('Mentoring QA', Master::options('development')['custom_development']);
@@ -69,6 +70,7 @@ class AdministrativeMasterDataTest extends TestCase
     {
         $config = $this->configured();
         $setting = ApplicationSetting::create(['administrative_master_data' => $config]);
+        $this->assertSame(1, $setting->id);
         $invalid = [
             array_replace($config, ['period' => []]),
             array_replace($config, ['period' => [['code' => 'BAD CODE', 'label' => 'QA']]]),
