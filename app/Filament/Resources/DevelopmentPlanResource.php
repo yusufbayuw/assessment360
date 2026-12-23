@@ -6,7 +6,9 @@ use App\Enums\PeriodStatus;
 use App\Filament\Resources\Pages\ManageDevelopmentPlans;
 use App\Models\AuditEntry;
 use App\Models\DevelopmentPlan;
+use App\Models\Employee;
 use App\Models\PeriodEmployee;
+use App\Services\Assessment\AdministrativeMasterData;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -48,6 +50,14 @@ class DevelopmentPlanResource extends Resource
             Textarea::make('objective')
                 ->helperText('Tujuan dan hasil pengembangan yang diharapkan.')
                 ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 5.000 karakter. Diisi berdasarkan pertimbangan SDM atas hasil penilaian dan kebutuhan nyata; tidak mengubah skor yang sudah dipublikasikan.')->label('Tujuan Pengembangan')->required()->maxLength(5000),
+            Select::make('responsible_employee_id')
+                ->label('Penanggung Jawab (opsional)')->searchable()
+                ->helperText('Pilih pegawai aktif yang mengoordinasikan rencana. Tidak memberikan akses sistem.')
+                ->getSearchResultsUsing(fn (string $search): array => Employee::where('active', true)
+                    ->where(fn (Builder $query): Builder => $query->where('full_name', 'like', '%'.$search.'%')->orWhere('employee_number', 'like', '%'.$search.'%'))
+                    ->orderBy('full_name')->limit(50)->get()->mapWithKeys(fn (Employee $employee): array => [$employee->id => $employee->full_name.' · '.$employee->employee_number])->all())
+                ->getOptionLabelUsing(fn ($value, ?DevelopmentPlan $record): ?string => $record && (int) $record->responsible_employee_id === (int) $value
+                    ? $record->responsible_name : Employee::whereKey($value)->where('active', true)->value('full_name')),
             DatePicker::make('target_date')
                 ->helperText('Tanggal target penyelesaian rencana.')
                 ->hintIcon('heroicon-o-information-circle', 'Wajib. Berfungsi sebagai tanggal sasaran tindak lanjut, bukan tenggat penilaian. Tidak otomatis menyelesaikan atau mengubah status rencana.')->label('Target Penyelesaian')->required(),
@@ -59,7 +69,7 @@ class DevelopmentPlanResource extends Resource
                 ->hintIcon('heroicon-o-information-circle', 'Tambahkan 1–30 aktivitas. Setiap aktivitas memerlukan jenis, uraian, target dan status. Gunakan untuk tindak lanjut manusia, bukan perhitungan ulang hasil.')->label('Aktivitas dan Pelatihan')->minItems(1)->maxItems(30)->columns(2)->schema([
                     Select::make('type')
                         ->helperText('Pilih jenis kegiatan pengembangan.')
-                        ->hintIcon('heroicon-o-information-circle', 'Rekomendasi pelatihan, aktivitas tindak lanjut atau pendampingan. Menjelaskan bentuk kegiatan; tidak otomatis mendaftarkan peserta pada pelatihan.')->label('Jenis')->options(['training' => 'Rekomendasi Pelatihan', 'follow_up' => 'Aktivitas Tindak Lanjut', 'coaching' => 'Pendampingan'])->required(),
+                        ->hintIcon('heroicon-o-information-circle', 'Pilihan dikelola Administrator Sistem. Jenis historis tetap dapat dilihat; tidak otomatis mendaftarkan peserta pada pelatihan.')->label('Jenis')->options(fn (?DevelopmentPlan $record): array => $record?->activityTypeOptions() ?? AdministrativeMasterData::options('development'))->required(),
                     TextInput::make('activity')
                         ->helperText('Uraikan kegiatan yang akan dilakukan.')
                         ->hintIcon('heroicon-o-information-circle', 'Wajib, maksimal 255 karakter. Buat tindakan yang konkret dan dapat dievaluasi.')->label('Aktivitas')->required()->maxLength(255),
@@ -80,6 +90,7 @@ class DevelopmentPlanResource extends Resource
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('participant', fn (Builder $people): Builder => $people->where('identity_snapshot->name', 'like', '%'.$search.'%'))),
             TextColumn::make('participant.period.name')->label('Periode')->searchable()->sortable(),
             TextColumn::make('title')->label('Rencana')->searchable()->sortable()->wrap(),
+            TextColumn::make('responsible_name')->label('Penanggung Jawab')->placeholder('Belum ditetapkan')->searchable()->wrap(),
             TextColumn::make('target_date')->label('Target')->date()->sortable(),
             TextColumn::make('status')->label('Status')->badge()->formatStateUsing(fn (string $state): string => DevelopmentPlan::STATUSES[$state])
                 ->color(fn (string $state): string => match ($state) {
@@ -92,7 +103,7 @@ class DevelopmentPlanResource extends Resource
             SelectFilter::make('status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring status rencana pengembangan.')->hintIcon('heroicon-o-information-circle', 'Menggunakan status rencana keseluruhan, bukan status tiap kegiatan. Filter tidak menandai rencana selesai.'))->label('Status')->options(DevelopmentPlan::STATUSES),
         ])->recordActions([
             EditAction::make()->databaseTransaction()
-                ->after(fn (DevelopmentPlan $record) => AuditEntry::record('development.updated', $record, Auth::guard('web')->user())),
+                ->after(fn (DevelopmentPlan $record) => AuditEntry::record('development.updated', $record, Auth::guard('web')->user(), ['responsible_employee_id' => $record->responsible_employee_id])),
         ])->defaultSort('target_date');
     }
 

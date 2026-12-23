@@ -76,3 +76,24 @@ New periods (including duplicates) default to maker-checker. Existing periods ar
 ### DYN-04 — Result Interpretation Policy
 
 Interpretation is optional configuration on the existing draft period, using existing configuration permissions and audit. New and legacy periods without a policy retain neutral 0–100 scores, no automatic label/target, existing self-vs-overall gap and unit minimum three. Named bands have unique inclusive lower bounds from 0, spanning the full range (up to 100); the optional target is inclusive and not an employment decision. Values are frozen by the existing draft-only period lifecycle and copied when duplicating a period for review. Reports derive labels, target and self comparison from immutable released scores and the immutable period policy, without changing score, result statuses, snapshot checksum or numerical history comparability. The non-self comparator uses the configured positive category weights renormalized, only when the overall score, self and all positive non-self scores have been released. It never reads responses; unavailable scores are not zero. The gap may be disabled. Organizational recap minimum can only be increased above the existing privacy floor of three; all scores must still be valid and comparable, and frozen unit/access scope remains unchanged. Individual UI/PDF/XLSX share interpretation; aggregate-period spreadsheet columns and recap status counts remain backwards compatible. No new score filtering or ranking. Additive migration keeps old rows null, and refuses rollback once a policy is stored.
+
+### DYN-05 — Development and administrative master data
+
+The four previously fixed option lists (development activities, period changes,
+assignment corrections, reviewer access changes) are configured in existing
+Pengaturan Aplikasi by Administrator Sistem. Defaults reproduce the legacy codes
+and labels; each list requires at least one unique code and label. Subsequent
+operations validate the currently configured group on the server. Audit events
+retain both the selected code and label; older events retain their original code.
+Renaming or removing an option does not change previous audit records.
+
+Development plans remain manually managed for published/archived participants.
+Activity labels are captured from the catalogue at save; existing plans retain
+the historical label for types already used, including retired choices, without
+allowing additional retired-type activities. A plan may nominate an active
+employee as coordinator (optional, from existing employee master); the saved
+name is retained until the owner changes. This field grants no access or role,
+and the existing employee deletion guard protects its reference. No changes to
+status transitions, scoring, anonymity, publication, assignment guards or
+free-text clarification/exception reasons. See AdministrativeMasterDataTest
+for settings, validation, operational audit and plan compatibility coverage.

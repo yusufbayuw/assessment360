@@ -23,6 +23,7 @@ class MasterDataDeletion
                 ['period_employees', 'employee_id', 'Peserta periode'],
                 ['reviewer_recipients', 'employee_id', 'Referensi penerima akun penilai (rahasia)'],
                 ['participant_plans', 'employee_id', 'Konfigurasi khusus peserta'],
+                ['development_plans', 'responsible_employee_id', 'Penanggung jawab pengembangan'],
             ],
             $record instanceof OrganizationalUnit => [
                 ['organizational_units', 'parent_id', 'Subunit'],

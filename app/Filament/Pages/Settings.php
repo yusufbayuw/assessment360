@@ -4,10 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Models\ApplicationSetting;
 use App\Models\AuditEntry;
+use App\Services\Assessment\AdministrativeMasterData;
 use App\Services\Assessment\ReviewerUsername;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -19,6 +21,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class Settings extends Page
 {
@@ -44,6 +47,7 @@ class Settings extends Page
         $this->form->fill([
             ...$settings->attributesToArray(),
             'enabled_modules' => $settings->enabled_modules ?? array_keys(ApplicationSetting::MODULES),
+            'administrative_master_data' => AdministrativeMasterData::rows($settings->administrative_master_data),
         ]);
     }
 
@@ -107,6 +111,16 @@ class Settings extends Page
                         ? 'Contoh: '.ReviewerUsername::normalizePrefix($state).'-K7M4X9AB. Gunakan 1–7 huruf atau angka.'
                         : 'Gunakan 1–7 huruf atau angka tanpa spasi atau tanda hubung.'),
             ]),
+            Section::make('Master Tindak Lanjut dan Alasan Administratif')
+                ->description('Kelola pilihan untuk tindakan baru. Gunakan kode huruf kecil, angka dan garis bawah, dimulai dengan huruf. Menghapus pilihan tidak menghapus riwayat atau mengubah kewenangan.')
+                ->statePath('administrative_master_data')->collapsible()->collapsed()->schema(
+                    array_map(fn (string $group): Repeater => Repeater::make($group)
+                        ->label(AdministrativeMasterData::GROUPS[$group])->minItems(1)->maxItems(50)->columns(2)
+                        ->addActionLabel('Tambah pilihan')->schema([
+                            TextInput::make('code')->label('Kode')->required()->maxLength(40)->rule('regex:/^[a-z][a-z0-9_]*$/D')->distinct(),
+                            TextInput::make('label')->label('Nama pilihan')->required()->maxLength(80),
+                        ]), array_keys(AdministrativeMasterData::GROUPS)),
+                ),
             Section::make('Modul dan Penyimpanan')->columns(2)->schema([
                 CheckboxList::make('enabled_modules')
                     ->helperText('Centang modul yang boleh digunakan.')
@@ -125,12 +139,20 @@ class Settings extends Page
     {
         Gate::authorize('update', ApplicationSetting::current());
         $data = $this->form->getState();
+        try {
+            $data['administrative_master_data'] = AdministrativeMasterData::normalize($data['administrative_master_data']);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(
+                collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => ['data.'.$key => $messages])->all(),
+            );
+        }
         $data['organization_name'] = trim((string) ($data['organization_name'] ?? ''));
         $data['reviewer_username_prefix'] = ReviewerUsername::normalizePrefix($data['reviewer_username_prefix']);
         DB::transaction(function () use ($data): void {
             $record = ApplicationSetting::query()->lockForUpdate()->find(1) ?? new ApplicationSetting;
             $previousPrefix = $record->reviewer_username_prefix;
             $previousList = $record->letter_show_assessed_employees;
+            $previousMaster = $record->administrative_master_data;
             $record->fill($data)->save();
             $context = $previousPrefix !== $record->reviewer_username_prefix ? [
                 'reviewer_username_prefix_before' => $previousPrefix,
@@ -139,6 +161,12 @@ class Settings extends Page
             if ($previousList !== $record->letter_show_assessed_employees) {
                 $context['letter_show_assessed_employees_before'] = $previousList;
                 $context['letter_show_assessed_employees_after'] = $record->letter_show_assessed_employees;
+            }
+            if ($previousMaster != $record->administrative_master_data) {
+                AuditEntry::record('settings.administrative_master_data_changed', $record, Auth::guard('web')->user(), [
+                    'before' => json_encode(AdministrativeMasterData::rows($previousMaster), JSON_THROW_ON_ERROR),
+                    'after' => json_encode(AdministrativeMasterData::rows($record->administrative_master_data), JSON_THROW_ON_ERROR),
+                ]);
             }
             AuditEntry::record('settings.updated', $record, Auth::guard('web')->user(), $context);
         }, 3);

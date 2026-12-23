@@ -17,6 +17,6 @@ class ManageDevelopmentPlans extends ManageRecords
     {
         return [CreateAction::make()->databaseTransaction()
             ->mutateDataUsing(fn (array $data): array => [...$data, 'created_by' => Auth::guard('web')->id()])
-            ->after(fn (DevelopmentPlan $record) => AuditEntry::record('development.created', $record, Auth::guard('web')->user()))];
+            ->after(fn (DevelopmentPlan $record) => AuditEntry::record('development.created', $record, Auth::guard('web')->user(), ['responsible_employee_id' => $record->responsible_employee_id]))];
     }
 }

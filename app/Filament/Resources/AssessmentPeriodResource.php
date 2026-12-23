@@ -16,6 +16,7 @@ use App\Models\InstrumentVersion;
 use App\Models\OrganizationalUnit;
 use App\Models\Position;
 use App\Models\ReviewerCategory;
+use App\Services\Assessment\AdministrativeMasterData;
 use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ResultInterpretationPolicy;
 use Carbon\CarbonImmutable;
@@ -253,7 +254,7 @@ class AssessmentPeriodResource extends Resource
                     ->schema([
                         Select::make('reason')
                             ->helperText('Catat alasan kembali ke draf.')
-                            ->hintIcon('heroicon-o-information-circle', 'Alasan wajib dicatat untuk audit. Hanya dapat kembali ke draf sebelum ada draf jawaban, respons atau hasil. Penugasan yang belum disentuh dan snapshot peserta dihapus, tetapi akun tetap ada.')->label('Alasan')->options(PeriodLifecycle::DEADLINE_REASONS)->required(),
+                            ->hintIcon('heroicon-o-information-circle', 'Alasan wajib dicatat untuk audit. Hanya dapat kembali ke draf sebelum ada draf jawaban, respons atau hasil. Penugasan yang belum disentuh dan snapshot peserta dihapus, tetapi akun tetap ada.')->label('Alasan')->options(fn (): array => AdministrativeMasterData::options('period'))->required(),
                         Checkbox::make('confirmed')
                             ->helperText('Centang setelah memahami dampaknya.')
                             ->hintIcon('heroicon-o-information-circle', 'Wajib untuk melanjutkan. Mapping lama yang belum disentuh dibuang dan harus dibuat ulang setelah jadwal baru; akun penilai tetap ada dan versi instrumen yang pernah dibekukan tetap beku.')->label('Saya memahami penugasan yang belum disentuh akan dihapus dan perlu dibuat ulang. Akun penilai tetap ada.')->accepted()->required(),
@@ -272,7 +273,7 @@ class AssessmentPeriodResource extends Resource
                             ->hintIcon('heroicon-o-information-circle', 'Harus lebih lambat dari tenggat lama dan sekarang. Berlaku untuk periode terjadwal, terbuka atau ditutup sebelum pengolahan. Jika batas publikasi paling awal lebih cepat dari tenggat baru, batas itu ikut digeser. Akun dengan batas akses khusus perlu ditinjau terpisah.')->label('Tenggat Baru')->timezone($timezone)->seconds(false)->required(),
                         Select::make('reason')
                             ->helperText('Catat alasan perpanjangan tenggat.')
-                            ->hintIcon('heroicon-o-information-circle', 'Alasan wajib untuk audit perubahan periode. Perpanjangan periode tertutup dapat membukanya kembali sebelum pengolahan; hasil yang sudah final tidak dapat dibuka melalui tindakan ini.')->label('Alasan')->options(PeriodLifecycle::DEADLINE_REASONS)->required(),
+                            ->hintIcon('heroicon-o-information-circle', 'Alasan wajib untuk audit perubahan periode. Perpanjangan periode tertutup dapat membukanya kembali sebelum pengolahan; hasil yang sudah final tidak dapat dibuka melalui tindakan ini.')->label('Alasan')->options(fn (): array => AdministrativeMasterData::options('period'))->required(),
                     ])->action(fn (AssessmentPeriod $record, array $data) => app(PeriodLifecycle::class)->changeDeadline(
                         Auth::guard('web')->user(), $record->id, CarbonImmutable::parse($data['deadline'], 'UTC'), $data['reason'],
                     )),

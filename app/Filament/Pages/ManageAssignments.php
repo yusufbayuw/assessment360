@@ -7,6 +7,7 @@ use App\Enums\PeriodStatus;
 use App\Models\AssessmentAssignment;
 use App\Models\PeriodEmployee;
 use App\Models\ReviewerAccount;
+use App\Services\Assessment\AdministrativeMasterData;
 use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\WorkspacePeriod;
 use Filament\Actions\Action;
@@ -163,7 +164,7 @@ class ManageAssignments extends Page implements HasTable
             Hidden::make('revision')->required(),
             Select::make('reason')
                 ->helperText('Catat alasan koreksi atau pembatalan.')
-                ->hintIcon('heroicon-o-information-circle', 'Alasan wajib untuk audit perubahan penugasan. Tidak memberikan hak mengubah penilaian terkirim. Jika penugasan sudah berubah, konfirmasi ditolak dan perlu dimuat ulang.')->label('Alasan')->options(AssignmentMapping::CORRECTION_REASONS)->required(),
+                ->hintIcon('heroicon-o-information-circle', 'Alasan wajib untuk audit perubahan penugasan. Tidak memberikan hak mengubah penilaian terkirim. Jika penugasan sudah berubah, konfirmasi ditolak dan perlu dimuat ulang.')->label('Alasan')->options(fn (): array => AdministrativeMasterData::options('assignment'))->required(),
             Checkbox::make('confirmed')
                 ->helperText('Centang setelah memahami bahwa draf akan dibuang.')
                 ->hintIcon('heroicon-o-information-circle', 'Konfirmasi mengizinkan penghapusan draf belum terkirim saat koreksi atau pembatalan. Akun penilai dan penilaian yang sudah terkirim tidak dihapus. Tindakan ini tidak dapat mengembalikan isi draf lama.')->label('Saya memahami draf yang belum dikirim akan dibuang.')->accepted()->required(),

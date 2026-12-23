@@ -10,6 +10,7 @@ use App\Filament\Pages\MapReviewers;
 use App\Filament\Resources\Pages\ListReviewerAccounts;
 use App\Models\ApplicationSetting;
 use App\Models\ReviewerAccount;
+use App\Services\Assessment\AdministrativeMasterData;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerLetterSecrets;
 use Carbon\CarbonImmutable;
@@ -151,7 +152,7 @@ class ReviewerAccountResource extends Resource
                 ->timezone(ApplicationSetting::current()->timezone)->seconds(false),
             Select::make('reason')
                 ->helperText('Catat alasan perubahan akses akun.')
-                ->hintIcon('heroicon-o-information-circle', 'Alasan wajib dicatat untuk audit perpanjangan atau pemulihan. Hanya berlaku untuk akun dan periode yang memenuhi syarat; tidak mengubah jawaban yang telah terkirim.')->label('Alasan')->options(ReviewerCredentials::ACCESS_REASONS)->required(),
+                ->hintIcon('heroicon-o-information-circle', 'Alasan wajib dicatat untuk audit perpanjangan atau pemulihan. Hanya berlaku untuk akun dan periode yang memenuhi syarat; tidak mengubah jawaban yang telah terkirim.')->label('Alasan')->options(fn (): array => AdministrativeMasterData::options('access'))->required(),
         ];
     }
 

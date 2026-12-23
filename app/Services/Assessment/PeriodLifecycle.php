@@ -26,12 +26,6 @@ use Illuminate\Validation\ValidationException;
 
 class PeriodLifecycle
 {
-    public const array DEADLINE_REASONS = [
-        'technical' => 'Gangguan teknis',
-        'operational' => 'Kebutuhan operasional',
-        'calendar' => 'Perubahan kalender',
-    ];
-
     /** Copy editable preparation only; the new period always requires review and scheduling. */
     public function duplicate(User $actor, int $sourceId, array $details): array
     {
@@ -140,7 +134,7 @@ class PeriodLifecycle
         return DB::transaction(function () use ($actor, $periodId, $deadline, $reason): AssessmentPeriod {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             Gate::forUser($actor)->authorize('transition', $period);
-            $this->require(array_key_exists($reason, self::DEADLINE_REASONS), 'Alasan perubahan diperlukan.');
+            $reasonLabel = AdministrativeMasterData::reasonLabel('period', $reason);
             $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open, PeriodStatus::Closed], true), 'Status periode tidak mengizinkan perpanjangan.');
             $this->require($deadline > now() && $deadline > $period->ends_at, 'Tenggat baru harus lebih lambat dari tenggat lama dan waktu saat ini.');
 
@@ -156,7 +150,7 @@ class PeriodLifecycle
             AuditEntry::record('period.deadline_extended', $period, $actor, [
                 'old_deadline' => $oldDeadline->toIso8601String(),
                 'new_deadline' => $deadline->toIso8601String(),
-                'reason_code' => $reason,
+                'reason_code' => $reason, 'reason_label' => $reasonLabel,
             ]);
 
             return $period;
@@ -168,7 +162,7 @@ class PeriodLifecycle
         return DB::transaction(function () use ($actor, $periodId, $reason): AssessmentPeriod {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             Gate::forUser($actor)->authorize('transition', $period);
-            $this->require(array_key_exists($reason, self::DEADLINE_REASONS), 'Alasan perubahan diperlukan.');
+            $reasonLabel = AdministrativeMasterData::reasonLabel('period', $reason);
             $this->require(in_array($period->status, [PeriodStatus::Scheduled, PeriodStatus::Open], true) && $period->ends_at > now(),
                 'Hanya periode terjadwal atau dibuka yang belum berakhir dapat dikembalikan ke draf.');
             $assignments = AssessmentAssignment::where('assessment_period_id', $period->id);
@@ -184,7 +178,7 @@ class PeriodLifecycle
             $period->forceFill(['frozen_scoring_policy' => null])->save();
             $this->transition($period, PeriodStatus::Draft, $actor);
             AuditEntry::record('period.returned_to_draft', $period, $actor, [
-                'reason_code' => $reason, 'pending_assignments_removed' => $removed, 'participant_snapshots_removed' => $participants,
+                'reason_code' => $reason, 'reason_label' => $reasonLabel, 'pending_assignments_removed' => $removed, 'participant_snapshots_removed' => $participants,
             ]);
 
             return $period;

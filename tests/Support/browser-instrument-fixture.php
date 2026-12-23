@@ -8,6 +8,7 @@ use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
 use App\Models\AssessmentPeriod;
 use App\Models\CustomAdminRole;
+use App\Models\DevelopmentPlan;
 use App\Models\Employee;
 use App\Models\InstrumentTemplate;
 use App\Models\ReviewerCategory;
@@ -230,6 +231,13 @@ try {
     Carbon::setTestNow();
 }
 $reportResult = AggregateResult::published()->where('period_employee_id', $reportTarget->id)->firstOrFail();
+DevelopmentPlan::create([
+    'period_employee_id' => $reportTarget->id, 'created_by' => $actor->id,
+    'title' => 'QA Rencana Pengembangan', 'objective' => 'Latihan kolaborasi QA',
+    'target_date' => now()->addWeek()->toDateString(), 'status' => 'planned',
+    'responsible_employee_id' => $manual->id,
+    'activities' => [['type' => 'training', 'activity' => 'Latihan QA', 'target' => now()->addWeek()->toDateString(), 'status' => 'planned']],
+]);
 
 $qaScopedRole = CustomAdminRole::create(['name' => 'Analis Unit Browser QA', 'permissions' => ['results'], 'active' => true]);
 User::factory()->create([

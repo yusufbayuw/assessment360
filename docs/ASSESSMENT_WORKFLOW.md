@@ -24,4 +24,4 @@ The workflow states are Draft, Scheduled, Open, Closed, Processing, Finalized, P
 
 Use Pengolahan Hasil to process a closed period. Review the completion indicators and applicable privacy rules. Make a separate publication decision with the Setujui Publikasi action. The results panel and related exports show approved snapshots only.
 
-Track any development plan under Tindak Lanjut Pengembangan. Staff choose the activities, dates, training and progress. The workflow does not make employment decisions.
+Track any development plan under Tindak Lanjut Pengembangan. Staff choose the activities, dates, training, optional employee coordinator and progress. Administrator Sistem manages the activity types and the three administrative reason lists under Pengaturan Aplikasi. Changes affect new choices, not the historical labels or existing permissions. The workflow does not make employment decisions.
