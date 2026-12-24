@@ -70,6 +70,14 @@ foreach ([AdminRole::SuperAdministrator, AdminRole::Analyst, AdminRole::Monitor]
         'active' => true,
     ]);
 }
+// A separate authorized identity for settings conflict recovery.
+User::factory()->create([
+    'name' => 'Admin Pengaturan QA',
+    'email' => 'browser-qa-settings-admin@example.test',
+    'password' => $password,
+    'role' => AdminRole::SuperAdministrator,
+    'active' => true,
+]);
 // Distinct administrator identities for the shared-NAT regression; ordinary native login.
 foreach (range(1, 10) as $index) {
     User::factory()->create([
