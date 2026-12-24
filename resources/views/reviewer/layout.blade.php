@@ -36,7 +36,7 @@
     </header>
     <main id="portal-content" class="portal-wrap" tabindex="-1">
         @if($errors->any() && ! $__env->hasSection('form-errors'))
-            <div class="portal-error" role="alert">
+            <div id="portal-errors" class="portal-error" role="alert">
                 @svg('heroicon-o-exclamation-circle', 'portal-icon')
                 <ul>
                     @foreach(array_unique($errors->all()) as $error)<li>{{ $error }}</li>@endforeach

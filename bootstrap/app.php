@@ -37,7 +37,22 @@ return Application::configure(basePath: dirname(__DIR__))
                 default => null,
             };
 
-            return $destination === null ? null : redirect()->route($destination, $request->route()->parameters())
+            if ($destination === null) {
+                return null;
+            }
+
+            $redirect = redirect()->route($destination, $request->route()->parameters())
                 ->withErrors($exception->errors(), $exception->errorBag);
+
+            if ($destination === 'employee-portal.result') {
+                // Restore only explicit checkbox choices on the same result; never flash response text or credentials.
+                $redirect->withInput([
+                    'employee_result_id' => (string) $request->route('result'),
+                    'confirmed' => in_array($request->input('confirmed'), [1, '1', true], true),
+                    'clarification_requested' => in_array($request->input('clarification_requested'), [1, '1', true], true),
+                ]);
+            }
+
+            return $redirect;
         });
     })->create();

@@ -42,6 +42,43 @@ async function loginAdmin(target, email) {
     await target.locator('button[type=submit]').click();
     await target.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
 }
+// REV-05 samples a representative task per persona at narrow reflow widths.
+async function checkReleasePage(target, id) {
+    const original = target.viewportSize();
+    for (const width of [1440, 720, 320]) {
+        await target.setViewportSize({ width, height: width === 320 ? 800 : 1000 });
+        await target.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth + 2);
+        assert.equal(await target.locator('main').count(), 1, id + ' main landmark');
+        assert.equal(await target.locator('html').getAttribute('lang'), 'id', id + ' page language');
+    }
+    const session = await target.context().newCDPSession(target);
+    try {
+        const { nodes } = await session.send('Accessibility.getFullAXTree');
+        const focusable = nodes.filter(node => !node.ignored &&
+            node.properties?.some(property => property.name === 'focusable' && property.value?.value === true) &&
+            ['button', 'link', 'textbox', 'combobox', 'checkbox', 'radio', 'slider'].includes(node.role?.value));
+        assert.ok(focusable.length > 0, id + ' accessible controls');
+        assert.deepEqual(focusable.filter(node => !node.name?.value?.trim()).map(node => node.role.value), [], id + ' unnamed focusable controls');
+    } finally {
+        await session.detach();
+    }
+    await target.screenshot({ path: path.join(screenshots, 'rev05-' + id + '-320.png'), animations: 'disabled' });
+    await target.setViewportSize(original);
+    console.log('PASS REV-05 representative reflow, landmark and accessible names: ' + id);
+}
+
+async function checkSkipLink(target) {
+    await target.keyboard.press('Tab');
+    assert.equal(await target.evaluate(() => document.activeElement.getAttribute('href')), '#portal-content');
+    await target.keyboard.press('Enter');
+    await target.waitForFunction(() => document.activeElement.id === 'portal-content');
+}
+
+async function checkFieldError(field) {
+    assert.equal(await field.getAttribute('aria-invalid'), 'true');
+    assert.ok((await field.getAttribute('aria-describedby'))?.split(/\s+/).includes('portal-errors'));
+}
+
 async function saveNode(name, field, value, inspectOptions = false) {
     await button(name).click();
     const input = page.getByTestId('builder-node-label');
@@ -818,6 +855,8 @@ try {
         const loginPage = await reviewer.goto(base + '/', { waitUntil: 'networkidle' });
         assert.equal(await loginPage.headerValue('referrer-policy'), 'no-referrer');
         await reviewer.locator('.portal-brand img').evaluate(image => image.decode());
+        await checkSkipLink(reviewer);
+        await checkReleasePage(reviewer, 'reviewer-login');
         const username = reviewer.locator('#username');
         const password = reviewer.locator('#password');
         const loginButton = reviewer.getByRole('button', { name: 'Masuk', exact: true });
@@ -842,10 +881,12 @@ try {
         await submitReviewerLogin('format-salah', 'Sandi sintetis salah');
         await reviewer.locator('#username[aria-invalid=true]').waitFor();
         await validation.waitFor();
+        await checkFieldError(username);
         assert.equal(await username.inputValue(), '');
         assert.equal(await password.inputValue(), '');
         await submitReviewerLogin(fixture.portalAccount.username, fixture.portalAccount.password);
         await reviewer.getByRole('link', { name: 'Mulai Penugasan Berikutnya', exact: true }).waitFor();
+        await checkReleasePage(reviewer, 'reviewer-dashboard');
         for (const width of [1440, 390]) {
             await reviewer.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
             for (const selector of ['.portal-next', '.assignment-filter']) {
@@ -1110,6 +1151,14 @@ try {
                     }
                 }
             }
+            const releasePath = {
+                super_admin: '/admin/settings',
+                hr: '/admin/employee-acknowledgements',
+                analyst: new URL(fixture.reportUrl).pathname,
+                monitor: '/admin/completion-progress',
+            }[role];
+            await open(base + releasePath, target);
+            await checkReleasePage(target, role);
             if (role === 'super_admin') {
                 await target.setViewportSize({ width: 1440, height: 1000 });
                 await open(base + '/admin/role-permissions', target);
@@ -1229,6 +1278,7 @@ try {
         const scopedPaths = await scoped.locator('.fi-sidebar-nav a[href]').evaluateAll(links => links.map(link => new URL(link.href).pathname));
         assert.deepEqual(scopedPaths.filter(route => expectedWorkflow.includes(route) || systemPaths.includes(route)), ['/admin/aggregate-results', '/admin/unit-analytics']);
         await open(fixture.reportUrl, scoped);
+        await checkReleasePage(scoped, 'scoped');
         assert.equal(await scoped.getByText('Ekspor Laporan', { exact: true }).count(), 0);
         await scoped.screenshot({ path: path.join(screenshots, 'dyn02-scoped-result-desktop.png') });
         await scoped.setViewportSize({ width: 390, height: 844 });
@@ -1269,6 +1319,16 @@ try {
     try {
         const login = await employee.goto(base + '/pegawai');
         assert.equal(login.status(), 200);
+        await checkSkipLink(employee);
+        await checkReleasePage(employee, 'employee-login');
+        await employee.setViewportSize({ width: 320, height: 800 });
+        await employee.getByLabel('Nomor pegawai').fill(fixture.employeePortal.username);
+        await employee.getByLabel('Kata sandi', { exact: true }).fill('Wrong-synthetic-password');
+        await employee.getByRole('button', { name: 'Masuk', exact: true }).click();
+        await employee.locator('#portal-errors[role=alert]').waitFor();
+        await checkFieldError(employee.locator('#username'));
+        assert.equal(await employee.locator('#password').inputValue(), '');
+        await employee.screenshot({ path: path.join(screenshots, 'rev05-employee-login-recovery-320.png') });
         await employee.getByLabel('Nomor pegawai').fill(fixture.employeePortal.username);
         await employee.getByLabel('Kata sandi', { exact: true }).fill(process.env.BROWSER_QA_PASSWORD);
         await employee.getByRole('button', { name: 'Masuk', exact: true }).click();
@@ -1276,6 +1336,14 @@ try {
         assert.equal((await employee.goto(base + '/pegawai/hasil/' + fixture.employeePortal.result)).status(), 403);
         await employee.goto(base + '/pegawai');
         const personalPassword = process.env.BROWSER_QA_PASSWORD + '-employee';
+        await employee.getByLabel('Kata sandi baru', { exact: true }).fill(personalPassword);
+        await employee.getByLabel('Ulangi kata sandi baru', { exact: true }).fill(process.env.BROWSER_QA_PASSWORD);
+        await employee.getByRole('button', { name: 'Simpan kata sandi' }).click();
+        await employee.locator('#portal-errors[role=alert]').waitFor();
+        await checkFieldError(employee.locator('#password'));
+        assert.equal(await employee.locator('#password').inputValue(), '');
+        assert.equal(await employee.locator('#password_confirmation').inputValue(), '');
+        await employee.screenshot({ path: path.join(screenshots, 'rev05-employee-password-recovery-320.png') });
         await employee.getByLabel('Kata sandi baru', { exact: true }).fill(personalPassword);
         await employee.getByLabel('Ulangi kata sandi baru', { exact: true }).fill(personalPassword);
         await employee.getByRole('button', { name: 'Simpan kata sandi' }).click();
@@ -1285,15 +1353,23 @@ try {
         assert.equal(resultPage.status(), 200);
         assert.match(resultPage.headers()['cache-control'], /no-store/);
         await employee.getByRole('heading', { name: 'Skor agregat' }).waitFor();
+        await checkReleasePage(employee, 'employee-result');
         assert.equal(await employee.getByText('Rekan Sejawat', { exact: true }).count(), 0);
         for (const width of [1440, 390]) {
             await employee.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
             assert.ok(await employee.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Employee result overflow at ' + width);
             await employee.screenshot({ path: path.join(screenshots, 'dyn06-employee-result-' + width + '.png'), fullPage: true });
         }
+        await employee.setViewportSize({ width: 320, height: 800 });
         await employee.getByLabel('Saya telah menerima dan membaca hasil penilaian ini.').check();
-        await employee.getByLabel('Tanggapan (opsional, maksimal 2.000 karakter)').fill('Mohon klarifikasi sintetis terkait hasil.');
         await employee.getByLabel('Saya meminta klarifikasi SDM atas tanggapan ini.').check();
+        await employee.getByRole('button', { name: 'Kirim konfirmasi' }).click();
+        await employee.locator('#portal-errors[role=alert]').waitFor();
+        await checkFieldError(employee.locator('#response'));
+        assert.ok(await employee.locator('[name=confirmed]').isChecked());
+        assert.ok(await employee.locator('[name=clarification_requested]').isChecked());
+        await employee.screenshot({ path: path.join(screenshots, 'rev05-employee-clarification-recovery-320.png'), fullPage: true });
+        await employee.getByLabel('Tanggapan (opsional, maksimal 2.000 karakter)').fill('Mohon klarifikasi sintetis terkait hasil.');
         await employee.getByRole('button', { name: 'Kirim konfirmasi' }).click();
         await employee.getByText('Menunggu klarifikasi', { exact: false }).waitFor();
         await open(base + '/admin/employee-acknowledgements');

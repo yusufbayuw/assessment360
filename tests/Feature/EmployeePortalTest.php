@@ -86,17 +86,28 @@ class EmployeePortalTest extends TestCase
         $portal->reset($scenario->hr, $result->id, self::TEMPORARY);
         $account = EmployeePortalAccount::sole();
         $this->assertTrue(Hash::check(self::TEMPORARY, $account->password));
-        $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => 'invalid-password'])->assertSessionHasErrors('username');
+        $this->from('/pegawai')->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => 'invalid-password'])->assertSessionHasErrors('username');
         $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => self::TEMPORARY])->assertRedirect('/pegawai');
         $this->get('/pegawai')->assertOk()->assertSee('Buat kata sandi pribadi');
         $this->get(route('employee-portal.result', $result))->assertForbidden();
+        $this->from('/pegawai')->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::TEMPORARY])->assertSessionHasErrors('password');
+        $this->assertTrue($account->fresh()->must_change_password);
         $this->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::PERSONAL])->assertRedirect('/pegawai');
         $this->get('/pegawai')->assertOk()->assertSee('Hasil Saya');
         $this->get(route('employee-portal.result', $other))->assertNotFound();
         $this->post(route('employee-portal.acknowledge', $other), ['confirmed' => 1])->assertNotFound();
         $url = route('employee-portal.result', $result);
         $this->get($url)->assertOk()->assertSee('75,00 / 100')->assertSee('Konfirmasi wajib')->assertDontSee('Rekan Sejawat')->assertHeader('X-Frame-Options', 'DENY');
-        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1, 'clarification_requested' => 1])->assertSessionHasErrors('response');
+        $this->from($url)->post(route('employee-portal.acknowledge', $result), ['confirmed' => '1', 'clarification_requested' => '1'])->assertSessionHasErrors('response')
+            ->assertSessionHasInput('employee_result_id', (string) $result->id)
+            ->assertSessionHasInput('confirmed', true)
+            ->assertSessionHasInput('clarification_requested', true);
+        $this->assertDatabaseCount('employee_result_acknowledgements', 0);
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => '1', 'clarification_requested' => '1', 'response' => str_repeat('x', 2001)])
+            ->assertSessionHasErrors('response')
+            ->assertSessionMissing('_old_input.response')
+            ->assertSessionMissing('_old_input.password');
+        $this->assertDatabaseCount('employee_result_acknowledgements', 0);
         $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1, 'clarification_requested' => 1, 'response' => 'Klarifikasi sintetis'])->assertRedirect($url);
         $this->get($url)->assertOk()->assertSee('Menunggu klarifikasi')->assertSee('Klarifikasi sintetis');
         $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1, 'response' => 'Duplikasi'])->assertRedirect($url);
