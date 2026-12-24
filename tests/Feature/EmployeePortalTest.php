@@ -255,10 +255,18 @@ class EmployeePortalTest extends TestCase
         $this->assertStringContainsString('1 periode perlu tinjauan', $review::preview($admin));
         $this->assertDatabaseCount('assessment_responses', 3);
         $this->assertDatabaseCount('aggregate_results', 2);
-        $review->setHold($admin, $period->id, true, 'Audit sintetis');
+        Livewire::test(ManageAssessmentPeriods::class)->mountAction(TestAction::make('holdRetention')->table($period))
+            ->fillForm(['reason' => 'Audit sintetis'])->callMountedAction()->assertHasNoActionErrors();
+        try {
+            $review->setHold($admin, $period->id, true, 'Aksi lama');
+            $this->fail('Stale hold must never become release');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('reason', $exception->errors());
+        }
         $this->assertSame('Ditahan', $review::status($period->fresh()));
         $this->assertFalse($review::due(AssessmentPeriod::whereKey($period->id))->exists());
-        $review->setHold($admin, $period->id, false, 'Audit selesai');
+        Livewire::test(ManageAssessmentPeriods::class)->mountAction(TestAction::make('releaseRetention')->table($period->fresh()))
+            ->fillForm(['reason' => 'Audit selesai'])->callMountedAction()->assertHasNoActionErrors();
         $this->assertSame('Perlu tinjauan', $review::status($period->fresh()));
         app(ResultCorrection::class)->request($scenario->hr, $period->id, 'Peninjauan');
         $this->assertSame('Belum memenuhi syarat', $review::status($period->fresh()));

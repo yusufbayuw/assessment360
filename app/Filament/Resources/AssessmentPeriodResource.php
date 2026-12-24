@@ -245,12 +245,18 @@ class AssessmentPeriodResource extends Resource
                 ->authorize('view')
                 ->url(fn (AssessmentPeriod $record): string => self::getUrl('participants', ['period' => $record->id])),
             ActionGroup::make([
-                Action::make('retentionHold')->label(fn (AssessmentPeriod $record): string => $record->retention_hold_at === null ? 'Tahan Tinjauan Retensi' : 'Lepas Penahanan Retensi')
+                Action::make('holdRetention')->label('Tahan Tinjauan Retensi')
                     ->color('warning')->authorize(fn (): bool => RetentionReview::allowed(Auth::guard('web')->user()))
-                    ->visible(fn (): bool => RetentionReview::allowed(Auth::guard('web')->user()))
+                    ->visible(fn (AssessmentPeriod $record): bool => RetentionReview::allowed(Auth::guard('web')->user()) && $record->retention_hold_at === null)
                     ->modalDescription('Penahanan berlaku pada tinjauan retensi, bukan pada publikasi hasil. Tidak ada data yang dihapus.')
                     ->schema([TextInput::make('reason')->label('Alasan (tanpa data pribadi)')->required()->maxLength(500)])
-                    ->action(fn (AssessmentPeriod $record, array $data) => app(RetentionReview::class)->setHold(Auth::guard('web')->user(), $record->id, $record->retention_hold_at === null, $data['reason'])),
+                    ->action(fn (AssessmentPeriod $record, array $data) => app(RetentionReview::class)->setHold(Auth::guard('web')->user(), $record->id, true, $data['reason'])),
+                Action::make('releaseRetention')->label('Lepas Penahanan Retensi')
+                    ->color('warning')->authorize(fn (): bool => RetentionReview::allowed(Auth::guard('web')->user()))
+                    ->visible(fn (AssessmentPeriod $record): bool => RetentionReview::allowed(Auth::guard('web')->user()) && $record->retention_hold_at !== null)
+                    ->modalDescription('Periode kembali dinilai berdasarkan kebijakan retensi tersimpan. Tidak ada data yang dihapus.')
+                    ->schema([TextInput::make('reason')->label('Alasan (tanpa data pribadi)')->required()->maxLength(500)])
+                    ->action(fn (AssessmentPeriod $record, array $data) => app(RetentionReview::class)->setHold(Auth::guard('web')->user(), $record->id, false, $data['reason'])),
                 EditAction::make()->mutateRecordDataUsing(fn (array $data, AssessmentPeriod $record): array => [...$data, 'rules' => $record->instrumentRules()->get()->toArray(), 'result_interpretation_policy' => ResultInterpretationPolicy::settings($record->result_interpretation_policy), 'employee_portal_policy' => $record->employee_portal_policy ?? EmployeePortalPolicy::DEFAULTS])
                     ->using(fn (AssessmentPeriod $record, array $data): AssessmentPeriod => self::persist($data, $record)),
                 Action::make('viewInterpretation')->label('Lihat Kebijakan Interpretasi')->icon('heroicon-o-eye')
