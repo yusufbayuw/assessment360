@@ -17,6 +17,7 @@ use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,9 +44,9 @@ class EmployeeAcknowledgements extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return $table->stackedOnMobile()->query(EmployeePortal::results()->with(['participant.employee.portalAccount', 'period', 'acknowledgement']))
+        return $table->stackedOnMobile()->query(EmployeePortal::results()->with(['participant.employee.portalAccount', 'period', 'acknowledgement', 'administrativeFollowup.recorder']))
             ->heading('Penerimaan hasil dan klarifikasi')
-            ->description('Akun pegawai berlaku untuk seluruh periode yang mengaktifkan portal. Konfirmasi tidak mengubah skor atau status publikasi.')
+            ->description('Akun pegawai berlaku untuk seluruh periode yang mengaktifkan portal. Konfirmasi tidak mengubah skor atau status publikasi. Penyelesaian administratif bukan konfirmasi pegawai.')
             ->headerActions([
                 Action::make('portal')->label('Buka Portal Pegawai')->url(route('employee-portal.home'))->openUrlInNewTab(),
             ])
@@ -72,12 +73,34 @@ class EmployeeAcknowledgements extends Page implements HasTable
                         'Menunggu klarifikasi', 'Tenggat terlewati' => 'warning',
                         default => 'gray',
                     }),
+                TextColumn::make('administrative_status')->label('Tindak lanjut SDM')->state(fn (AggregateResult $record): string => $record->administrativeFollowup === null ? '—' : ($record->acknowledgement === null ? 'Selesai administratif · Belum dikonfirmasi' : 'Selesai administratif · Konfirmasi diterima kemudian'))->wrap()
+                    ->description(fn (AggregateResult $record): ?string => $record->administrativeFollowup?->created_at?->setTimezone(ApplicationSetting::current()->timezone)->format('d/m/Y H:i')),
                 TextColumn::make('deadline')->label('Tenggat')->state(fn (AggregateResult $record) => EmployeePortalPolicy::deadline($record->period))->dateTime('d/m/Y H:i', timezone: ApplicationSetting::current()->timezone)->placeholder('—'),
                 TextColumn::make('acknowledgement.confirmed_at')->label('Dikonfirmasi pada')->dateTime('d/m/Y H:i', timezone: ApplicationSetting::current()->timezone)->placeholder('—'),
             ])->filters([
+                Filter::make('overdue_required')->label('Wajib, tenggat terlewati, belum selesai')->query(fn (Builder $query): Builder => EmployeePortal::overdueRequired($query)),
+                Filter::make('pending_clarification')->label('Klarifikasi belum selesai')->query(fn (Builder $query): Builder => $query->whereHas('acknowledgement', fn (Builder $ack): Builder => $ack->where('clarification_requested', true)->whereNull('resolved_at'))),
+                Filter::make('administratively_closed')->label('Selesai administratif')->query(fn (Builder $query): Builder => $query->whereHas('administrativeFollowup')),
                 SelectFilter::make('assessment_period_id')->label('Periode')->options(fn (): array => AssessmentPeriod::whereIn('id', EmployeePortal::results()->select('assessment_period_id'))->orderBy('name')->pluck('name', 'id')->all()),
             ])->recordActions([
                 ActionGroup::make([
+                    Action::make('closeAdministratively')->label('Selesaikan Administratif')->color('warning')
+                        ->visible(fn (AggregateResult $record): bool => EmployeePortal::canCloseAdministratively($record))
+                        ->authorize(fn (): bool => static::canAccess())
+                        ->modalDescription('Gunakan hanya setelah tindak lanjut SDM. Pegawai belum mengonfirmasi; catatan ini tidak membuat bukti penerimaan, tidak mengubah skor, dan tidak mencegah konfirmasi yang masih diizinkan.')
+                        ->schema([Textarea::make('reason')->label('Alasan tindak lanjut (tanpa identitas penilai atau jawaban pribadi)')->required()->maxLength(500)])
+                        ->action(function (AggregateResult $record, array $data, EmployeePortal $portal): void {
+                            $portal->closeAdministratively(Auth::guard('web')->user(), $record->id, $data['reason']);
+                            Notification::make()->success()->title('Penyelesaian administratif tercatat — bukan konfirmasi pegawai')->send();
+                        }),
+                    Action::make('administrativeDetail')->label('Riwayat Administratif')->color('gray')
+                        ->visible(fn (AggregateResult $record): bool => $record->administrativeFollowup !== null)
+                        ->authorize(fn (): bool => static::canAccess())
+                        ->schema(fn (AggregateResult $record): array => [
+                            TextEntry::make('recorded_by')->label('Dicatat oleh')->state($record->administrativeFollowup?->recorder?->name),
+                            TextEntry::make('recorded_at')->label('Waktu')->state($record->administrativeFollowup?->created_at)->dateTime('d/m/Y H:i', timezone: ApplicationSetting::current()->timezone),
+                            TextEntry::make('reason')->label('Alasan')->state($record->administrativeFollowup?->reason),
+                        ])->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
                     Action::make('reset')->label('Buat / Reset Akun')
                         ->visible(fn (AggregateResult $record): bool => $record->participant->employee->active)
                         ->authorize(fn (): bool => static::canAccess())

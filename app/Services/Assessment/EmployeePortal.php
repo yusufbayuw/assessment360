@@ -121,6 +121,54 @@ final class EmployeePortal
         }, 3);
     }
 
+    public static function canCloseAdministratively(AggregateResult $result): bool
+    {
+        if (! $result->period->isReleased()
+            || ($result->period->employee_portal_policy['confirmation'] ?? 'none') !== 'required'
+            || $result->acknowledgement !== null || $result->administrativeFollowup !== null) {
+            return false;
+        }
+        $employee = $result->participant->employee;
+        $deadline = EmployeePortalPolicy::deadline($result->period);
+
+        return ($deadline !== null && $deadline <= now())
+            || ! $employee->active
+            || ($employee->portalAccount !== null && ! $employee->portalAccount->active);
+    }
+
+    public function closeAdministratively(User $actor, int $resultId, string $reason): void
+    {
+        abort_unless(self::canManage($actor), 403);
+        $reason = trim($reason);
+        Validator::make(['reason' => $reason], ['reason' => ['required', 'string', 'max:500']])->validate();
+        DB::transaction(function () use ($actor, $resultId, $reason): void {
+            $candidate = self::results()->with('participant')->findOrFail($resultId);
+            $employee = Employee::lockForUpdate()->findOrFail($candidate->participant->employee_id);
+            $account = EmployeePortalAccount::where('employee_id', $employee->id)->lockForUpdate()->first();
+            $result = self::results()->with('participant')->lockForUpdate()->findOrFail($resultId);
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($result->assessment_period_id);
+            $employee->setRelation('portalAccount', $account);
+            $result->participant->setRelation('employee', $employee);
+            $result->setRelation('period', $period);
+            if (! self::canCloseAdministratively($result)) {
+                throw ValidationException::withMessages(['reason' => 'Konfirmasi tidak memenuhi syarat penyelesaian administratif atau telah diproses.']);
+            }
+            $followup = $result->administrativeFollowup()->create(['recorded_by' => $actor->id, 'reason' => $reason]);
+            AuditEntry::record('employee_portal.administratively_closed', $followup, $actor, ['result_id' => $result->id]);
+        }, 3);
+    }
+
+    /** Deadline uses the same frozen policy and boundary as the employee receipt. */
+    public static function overdueRequired(Builder $query): Builder
+    {
+        $periodIds = AssessmentPeriod::released()->where('employee_portal_policy->confirmation', 'required')
+            ->get(['id', 'published_at', 'employee_portal_policy'])
+            ->filter(fn (AssessmentPeriod $period): bool => ($deadline = EmployeePortalPolicy::deadline($period)) !== null && $deadline <= now())
+            ->pluck('id');
+
+        return $query->whereIn('assessment_period_id', $periodIds)->whereDoesntHave('acknowledgement')->whereDoesntHave('administrativeFollowup');
+    }
+
     public static function status(AggregateResult $result): string
     {
         if (! $result->period->isReleased()) {

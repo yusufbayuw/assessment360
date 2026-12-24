@@ -33,6 +33,11 @@ class AggregateResult extends Model
         return $this->hasOne(EmployeeResultAcknowledgement::class);
     }
 
+    public function administrativeFollowup(): HasOne
+    {
+        return $this->hasOne(EmployeeResultFollowup::class);
+    }
+
     public function period(): BelongsTo
     {
         return $this->belongsTo(AssessmentPeriod::class, 'assessment_period_id');
