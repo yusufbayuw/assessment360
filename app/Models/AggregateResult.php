@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\PeriodStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -51,6 +50,6 @@ class AggregateResult extends Model
 
     public function scopePublished(Builder $query): Builder
     {
-        return $query->whereHas('period', fn (Builder $period): Builder => $period->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]));
+        return $query->whereHas('period', fn (Builder $period): Builder => $period->released());
     }
 }

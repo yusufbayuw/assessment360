@@ -29,6 +29,8 @@ class ReportDelivery
             throw ValidationException::withMessages(['format' => 'Pilih PDF atau XLSX.']);
         }
         $export = DB::transaction(function () use ($actor, $type, $format, $parameters): ReportExport {
+            $this->catalog->lockResultPeriod($type, $parameters);
+            $this->catalog->authorize($actor, $type, $parameters);
             $export = ReportExport::create([
                 'requested_by' => $actor->id,
                 'type' => $type,
@@ -107,7 +109,8 @@ class ReportDelivery
                     throw new \RuntimeException('Berkas laporan tidak dapat ditulis.');
                 }
             }
-            DB::transaction(function () use ($id, $disk, $tempPath): void {
+            DB::transaction(function () use ($id, $disk, $tempPath, $export): void {
+                $this->catalog->lockResultPeriod($export->type, $export->parameters);
                 $current = ReportExport::lockForUpdate()->findOrFail($id);
                 if ($current->status !== 'queued' || $current->expires_at <= now()) {
                     return;
@@ -117,6 +120,7 @@ class ReportDelivery
 
                     return;
                 }
+                $this->catalog->authorize($current->requester, $current->type, $current->parameters);
                 if (! $disk->move($tempPath, $current->path())) {
                     throw new \RuntimeException('Berkas laporan tidak dapat disimpan.');
                 }
@@ -129,6 +133,7 @@ class ReportDelivery
 
     public function download(User $actor, ReportExport $export): StreamedResponse
     {
+        $export = $export->fresh() ?? abort(404);
         Gate::forUser($actor)->authorize('view', $export);
         $this->catalog->authorize($actor, $export->type, $export->parameters);
         $disk = Storage::disk('local');

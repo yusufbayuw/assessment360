@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Enums\AdminRole;
 use App\Enums\PeriodStatus;
 use App\Enums\ResultStatus;
+use App\Enums\ResultValidity;
 use App\Filament\Pages\EmployeeAcknowledgements;
+use App\Filament\Pages\ProcessResults;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
@@ -17,17 +19,23 @@ use App\Services\Assessment\AssignmentMapping;
 use App\Services\Assessment\EmployeePortal;
 use App\Services\Assessment\EmployeePortalPolicy;
 use App\Services\Assessment\PeriodLifecycle;
+use App\Services\Assessment\ReportDelivery;
+use App\Services\Assessment\ResultCorrection;
 use App\Services\Assessment\ResultPublication;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerSubmissions;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\AssessmentScenario;
 use Tests\TestCase;
 
@@ -152,6 +160,74 @@ class EmployeePortalTest extends TestCase
         $scenario->employee->update(['active' => false]);
         $this->get($url)->assertForbidden();
         $this->assertDatabaseCount('employee_result_acknowledgements', 0);
+    }
+
+    public function test_correction_hold_restoration_and_replacement_preserve_snapshot_and_receipt(): void
+    {
+        [$scenario, $result, $other] = $this->published(self::POLICY);
+        $period = $result->period;
+        $checker = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
+        $correction = app(ResultCorrection::class);
+        $portal = app(EmployeePortal::class);
+        $portal->reset($scenario->hr, $result->id, self::TEMPORARY);
+        $this->post('/pegawai/masuk', ['username' => $scenario->employee->employee_number, 'password' => self::TEMPORARY])->assertRedirect('/pegawai');
+        $this->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::PERSONAL])->assertRedirect('/pegawai');
+        $url = route('employee-portal.result', $result);
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1])->assertRedirect($url);
+        $checksum = $result->checksum;
+        $receipt = EmployeeResultAcknowledgement::sole()->getRawOriginal();
+        Queue::fake();
+        $delivery = app(ReportDelivery::class);
+        $export = $delivery->request($scenario->hr, 'individual', 'xlsx', ['result_id' => $result->id]);
+        $periodExport = $delivery->request($scenario->hr, 'aggregates', 'xlsx', ['period_id' => $period->id]);
+        $this->actingAs($scenario->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ProcessResults::class)
+            ->mountAction(TestAction::make('requestCorrection')->table($period))->fillForm(['reason' => 'Verifikasi sintetis'])
+            ->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame(ResultValidity::Review, $period->fresh()->result_validity);
+        $this->assertFalse(AggregateResult::published()->whereKey($result->id)->exists());
+        $this->assertFalse(Gate::forUser($scenario->hr)->allows('view', $result->fresh()));
+        $this->assertTrue($export->fresh()->expires_at <= now());
+        $this->assertTrue($periodExport->fresh()->expires_at <= now());
+        $this->get($url)->assertOk()->assertDontSee('75,00 / 100')->assertDontSee('Kirim konfirmasi');
+        $this->post(route('employee-portal.acknowledge', $result), ['confirmed' => 1])->assertForbidden();
+        try {
+            $correction->restore($scenario->hr, $period->id, 'Tidak boleh sendiri');
+            $this->fail('Self approval must fail');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+        $correction->restore($checker, $period->id, 'Hasil sah');
+        $this->get($url)->assertOk()->assertSee('75,00 / 100');
+        $this->assertTrue($export->fresh()->expires_at <= now());
+        $correction->request($scenario->hr, $period->id, 'Butuh penilaian ulang');
+        $replacement = app(PeriodLifecycle::class)->duplicate($scenario->hr, $period->id, [
+            'name' => 'Penilaian Pengganti Sintetis', 'starts_at' => now()->addHour(), 'ends_at' => now()->addDay(),
+        ])['period'];
+        $correction->approve($checker, $period->id, $replacement->id, 'Setujui penilaian ulang');
+        $lifecycle = app(PeriodLifecycle::class);
+        $lifecycle->schedule($scenario->hr, $replacement->id);
+        $this->travelTo($replacement->starts_at);
+        $lifecycle->advance($replacement->id);
+        $this->travelTo($replacement->ends_at);
+        $lifecycle->advance($replacement->id);
+        $publication = app(ResultPublication::class);
+        $publication->process($scenario->hr, $replacement->id);
+        try {
+            $publication->publish($scenario->hr, $replacement->id);
+            $this->fail('Requester cannot publish replacement');
+        } catch (AuthorizationException|HttpException $exception) {
+            $this->assertTrue($exception instanceof AuthorizationException || $exception->getStatusCode() === 403);
+        }
+        $publication->publish($checker, $replacement->id);
+        $this->assertSame(ResultValidity::Superseded, $period->fresh()->result_validity);
+        $this->assertTrue($replacement->fresh()->isReleased());
+        $this->assertSame($checksum, $result->fresh()->checksum);
+        $this->assertSame($receipt, EmployeeResultAcknowledgement::sole()->getRawOriginal());
+        $this->assertDatabaseCount('aggregate_results', 4);
+        $this->get($url)->assertOk()->assertDontSee('75,00 / 100')->assertSee('Lihat hasil pengganti');
+        $this->get(route('employee-portal.result', $other))->assertNotFound();
     }
 
     private function published(array $policy): array

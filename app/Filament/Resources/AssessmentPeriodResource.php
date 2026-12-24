@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Enums\PeriodStatus;
 use App\Enums\PublicationApprovalPolicy;
+use App\Enums\ResultValidity;
 use App\Filament\Pages\IssueReviewerAccounts;
 use App\Filament\Resources\Pages\ConfigureParticipants;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
@@ -228,6 +229,7 @@ class AssessmentPeriodResource extends Resource
                     PeriodStatus::Processing => 'warning',
                     default => 'gray',
                 }),
+            TextColumn::make('result_validity')->label('Validitas hasil')->badge()->formatStateUsing(fn (ResultValidity $state): string => $state->label())->color(fn (ResultValidity $state): string => $state === ResultValidity::Normal ? 'gray' : 'warning'),
         ])->filters([
             SelectFilter::make('status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring berdasarkan tahap siklus periode.')->hintIcon('heroicon-o-information-circle', 'Filter hanya menampilkan periode dengan status terpilih, tanpa menjadwalkan, membuka, menutup atau mengubah periode.'))->label('Status')->options(collect(PeriodStatus::cases())->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
         ])->recordActions([

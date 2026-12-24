@@ -25,6 +25,6 @@ final class WorkspacePeriod
 
     public static function published(): Builder
     {
-        return AssessmentPeriod::query()->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->latest('starts_at')->latest('id');
+        return AssessmentPeriod::query()->released()->latest('starts_at')->latest('id');
     }
 }

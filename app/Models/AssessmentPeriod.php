@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PeriodStatus;
 use App\Enums\PublicationApprovalPolicy;
+use App\Enums\ResultValidity;
 use App\Services\Assessment\EmployeePortalPolicy;
 use App\Services\Assessment\ResultInterpretationPolicy;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,12 +17,13 @@ class AssessmentPeriod extends Model
 {
     protected $fillable = ['name', 'description', 'year', 'starts_at', 'ends_at', 'scope_unit_ids', 'scope_employee_ids', 'scoring_policy_id', 'publish_not_before', 'include_subunits', 'publication_policy', 'result_interpretation_policy', 'employee_portal_policy'];
 
-    protected $attributes = ['status' => 'draft', 'scope_unit_ids' => '[]', 'scope_employee_ids' => '[]', 'publication_policy' => 'maker_checker'];
+    protected $attributes = ['status' => 'draft', 'scope_unit_ids' => '[]', 'scope_employee_ids' => '[]', 'publication_policy' => 'maker_checker', 'result_validity' => 'normal'];
 
     protected function casts(): array
     {
         return [
             'status' => PeriodStatus::class,
+            'result_validity' => ResultValidity::class,
             'starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
             'scope_unit_ids' => 'array',
@@ -100,6 +102,23 @@ class AssessmentPeriod extends Model
     public function participantPlans(): HasMany
     {
         return $this->hasMany(ParticipantPlan::class);
+    }
+
+    public function scopeReleased(Builder $query): Builder
+    {
+        return $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])
+            ->where('result_validity', ResultValidity::Normal->value);
+    }
+
+    public function isReleased(): bool
+    {
+        return $this->result_validity === ResultValidity::Normal
+            && in_array($this->status, [PeriodStatus::Published, PeriodStatus::Archived], true);
+    }
+
+    public function replacementPeriod(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'replacement_period_id');
     }
 
     public function scopeVisibleTo(Builder $query, User $actor): Builder

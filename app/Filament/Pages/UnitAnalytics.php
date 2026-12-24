@@ -2,7 +2,6 @@
 
 namespace App\Filament\Pages;
 
-use App\Enums\PeriodStatus;
 use App\Enums\ResultStatus;
 use App\Filament\Support\ReadOnlyPresentation;
 use App\Models\AggregateResult;
@@ -121,7 +120,7 @@ class UnitAnalytics extends Page implements HasTable
     {
         Gate::authorize('viewAny', AggregateResult::class);
 
-        return AssessmentPeriod::visibleTo(Auth::guard('web')->user())->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->latest('starts_at')->pluck('name', 'id')->all();
+        return AssessmentPeriod::visibleTo(Auth::guard('web')->user())->released()->latest('starts_at')->pluck('name', 'id')->all();
     }
 
     private function selectedPeriod(): ?AssessmentPeriod
@@ -129,6 +128,6 @@ class UnitAnalytics extends Page implements HasTable
         Gate::authorize('viewAny', AggregateResult::class);
         $id = $this->data['period_id'] ?? null;
 
-        return is_numeric($id) ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->find((int) $id) : null;
+        return is_numeric($id) ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->released()->find((int) $id) : null;
     }
 }

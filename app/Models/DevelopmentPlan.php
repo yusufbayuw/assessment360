@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\PeriodStatus;
 use App\Services\Assessment\AdministrativeMasterData;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,7 +35,7 @@ class DevelopmentPlan extends Model
             }
         });
         static::creating(function (self $plan): void {
-            if (! in_array($plan->participant?->period?->status, [PeriodStatus::Published, PeriodStatus::Archived], true)) {
+            if (! $plan->participant?->period?->isReleased()) {
                 throw ValidationException::withMessages(['period_employee_id' => 'Pilih pegawai dari periode yang dipublikasikan.']);
             }
         });

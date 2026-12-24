@@ -107,7 +107,7 @@ class EmployeeAcknowledgements extends Page implements HasTable
                             TextEntry::make('resolution')->label('Klarifikasi SDM')->state($record->acknowledgement?->resolution)->placeholder('—'),
                         ])->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
                     Action::make('resolve')->label('Selesaikan Klarifikasi')->modalSubmitActionLabel('Simpan klarifikasi')
-                        ->visible(fn (AggregateResult $record): bool => $record->acknowledgement?->clarification_requested && $record->acknowledgement->resolved_at === null)
+                        ->visible(fn (AggregateResult $record): bool => $record->period->isReleased() && $record->acknowledgement?->clarification_requested && $record->acknowledgement->resolved_at === null)
                         ->authorize(fn (): bool => static::canAccess())
                         ->schema([
                             TextEntry::make('response')->label('Permintaan pegawai')->state(fn (AggregateResult $record) => $record->acknowledgement?->response),
