@@ -89,7 +89,7 @@ jobs:
 
       - name: Browser QA on isolated synthetic data
         env:
-          CACHE_STORE: database
+          CACHE_STORE: array
           SESSION_DRIVER: file
           APP_URL: http://127.0.0.1:8765
           SESSION_SECURE_COOKIE: 'false'
@@ -104,16 +104,36 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/assessment360-browser-tool" --no-save --no-package-lock --ignore-scripts playwright-core@1.57.0
           php artisan migrate --force --no-interaction
           php tests/Support/browser-instrument-fixture.php > "$RUNNER_TEMP/assessment360-browser.json"
-          php artisan serve --host=127.0.0.1 --port=8765 > "$RUNNER_TEMP/assessment360-browser-server.log" 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true; rm -f "$DB_DATABASE" "$RUNNER_TEMP/assessment360-browser.json"' EXIT
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent --output /dev/null http://127.0.0.1:8765/up; then break; fi
-            sleep 1
-          done
-          curl --fail --silent --output /dev/null http://127.0.0.1:8765/up
+          server=''
+          stop_browser_server() {
+            if [[ -n "$server" ]]; then
+              kill "$server" 2>/dev/null || true
+              wait "$server" 2>/dev/null || true
+              server=''
+            fi
+          }
+          start_browser_server() {
+            (cd public && exec php -S 127.0.0.1:8765 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php) > "$RUNNER_TEMP/assessment360-browser-${CACHE_STORE}.log" 2>&1 &
+            server=$!
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --output /dev/null "$APP_URL/up"; then break; fi
+              sleep 1
+            done
+            curl --fail --silent --output /dev/null "$APP_URL/up"
+          }
+          trap 'stop_browser_server; rm -f "$DB_DATABASE" "$RUNNER_TEMP/assessment360-browser.json"' EXIT
+
+          # Preserve the legacy UI scenarios' request-local cache. Their synthetic
+          # administrator sign-ins must not consume the concurrency suite's budget.
+          start_browser_server
           node tests/Support/browser-instrument.mjs
           node tests/Support/browser-scoring-policy.mjs
+          stop_browser_server
+
+          # The concurrency suite requires a cache shared across actual HTTP requests.
+          # Restart the loopback server with the isolated synthetic database cache.
+          export CACHE_STORE=database
+          start_browser_server
           node tests/Support/browser-operational-concurrency.mjs
 
       - name: Upload synthetic browser screenshots
