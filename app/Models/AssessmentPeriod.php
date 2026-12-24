@@ -24,6 +24,7 @@ class AssessmentPeriod extends Model
         return [
             'status' => PeriodStatus::class,
             'result_validity' => ResultValidity::class,
+            'retention_hold_at' => 'immutable_datetime',
             'starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
             'scope_unit_ids' => 'array',
