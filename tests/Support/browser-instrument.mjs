@@ -626,10 +626,97 @@ try {
     // Both dimensions can stay expanded. Identical indicator names must resolve
     // to their own parent, even while Livewire is updating the navigation.
     await assertSelection(firstIndicator, 'Dimensi 1', ['pertanyaan_9', 'pertanyaan_10'], 'pertanyaan_100');
+    await firstIndicator.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshots, 'rev03-after-selection-1440.png'), animations: 'disabled' });
+    await workspace.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshots, 'rev03-after-editor-1440.png'), animations: 'disabled' });
+    await page.screenshot({ path: path.join(screenshots, 'rev03-after-full-1440.png'), fullPage: true, animations: 'disabled' });
     await lastDimensionButton.click();
     await lastDimensionButton.and(page.locator('[aria-current="true"][aria-expanded="true"]')).waitFor({ state: 'visible' });
     await assertSelection(lastIndicator, 'Dimensi 10', ['pertanyaan_99', 'pertanyaan_100'], 'pertanyaan_10');
     await checkLayout(2, 'desktop-large-instrument');
+    await button('Ke editor indikator').waitFor({ state: 'hidden' });
+    await button('Kembali ke struktur').waitFor({ state: 'hidden' });
+
+    async function assertNavigationFocus(target) {
+        await target.waitFor({ state: 'visible' });
+        assert.ok(await target.evaluate(element => {
+            const rect = element.getBoundingClientRect();
+            const topbar = document.querySelector('.fi-topbar')?.getBoundingClientRect();
+            return document.activeElement === element
+                && rect.top >= Math.max(0, topbar?.bottom ?? 0) - 2
+                && rect.top + Math.min(rect.height, 44) <= innerHeight;
+        }), 'Navigation must focus a target visible below the topbar');
+    }
+
+    // REV-03: keep the same tree and editor, with a direct round trip on
+    // narrow stacked layouts. No navigation request may change the draft.
+    for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await open(builder(fixture.large));
+        await assertSelection(firstIndicator, 'Dimensi 1', ['pertanyaan_9', 'pertanyaan_10'], 'pertanyaan_100');
+        const revision = page.getByText(/^Draf tersimpan · Revisi /);
+        const initialRevision = await revision.innerText();
+        const toEditor = button('Ke editor indikator');
+        const toStructure = button('Kembali ke struktur');
+        await firstIndicator.scrollIntoViewIfNeeded();
+        await toEditor.waitFor({ state: 'visible' });
+        assert.equal(await toEditor.count(), 1, 'One shortcut for the selected node');
+        assert.ok(await toEditor.evaluate(element => element.getBoundingClientRect().height >= 44), 'Mobile editor shortcut target size');
+        await page.screenshot({ path: path.join(screenshots, 'rev03-after-selection-' + width + '.png'), animations: 'disabled' });
+        await firstIndicator.focus();
+        await page.keyboard.press('Tab');
+        await assertNavigationFocus(toEditor);
+        await page.keyboard.press('Enter');
+        await assertNavigationFocus(workspace);
+        await page.screenshot({ path: path.join(screenshots, 'rev03-after-editor-' + width + '.png'), animations: 'disabled' });
+        await page.keyboard.press('Tab');
+        await assertNavigationFocus(toStructure);
+        await page.keyboard.press('Enter');
+        await assertNavigationFocus(firstIndicator);
+        assert.equal(await firstIndicator.getAttribute('aria-current'), 'true');
+        assert.equal(await revision.innerText(), initialRevision);
+        await page.screenshot({ path: path.join(screenshots, 'rev03-after-full-' + width + '.png'), fullPage: true, animations: 'disabled' });
+        await lastDimensionButton.click();
+        await lastDimensionButton.and(page.locator('[aria-current="true"][aria-expanded="true"]')).waitFor();
+        await button('Ke editor dimensi').click();
+        await assertNavigationFocus(workspace);
+        await toStructure.click();
+        await assertNavigationFocus(lastDimensionButton);
+        await assertSelection(lastIndicator, 'Dimensi 10', ['pertanyaan_99', 'pertanyaan_100'], 'pertanyaan_10');
+        await toEditor.click();
+        await assertNavigationFocus(workspace);
+        await toStructure.click();
+        await assertNavigationFocus(lastIndicator);
+        assert.equal(await lastIndicator.getAttribute('aria-current'), 'true');
+        assert.equal(await revision.innerText(), initialRevision);
+
+        // When the selected indicator's parent is manually collapsed, the
+        // shortcut returns to its still-visible parent without changing selection.
+        const toggle = lastDimension.getByRole('button', { name: 'Buka atau tutup Dimensi 10' });
+        await toggle.click();
+        await lastIndicator.waitFor({ state: 'hidden' });
+        await toEditor.click();
+        await assertNavigationFocus(workspace);
+        await toStructure.click();
+        await assertNavigationFocus(lastDimensionButton);
+        await toggle.click();
+        await lastIndicator.and(page.locator('[aria-current="true"]')).waitFor();
+        assert.equal(await revision.innerText(), initialRevision);
+        await checkLayout(1, 'rev03-last-indicator-' + width);
+    }
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await open(builder(fixture.large));
+    await page.waitForFunction(() => document.documentElement.classList.contains('dark'));
+    await assertSelection(firstIndicator, 'Dimensi 1', ['pertanyaan_9', 'pertanyaan_10'], 'pertanyaan_100');
+    await button('Ke editor indikator').click();
+    await assertNavigationFocus(workspace);
+    await page.screenshot({ path: path.join(screenshots, 'rev03-after-editor-dark-390.png'), animations: 'disabled' });
+    await button('Kembali ke struktur').click();
+    await assertNavigationFocus(firstIndicator);
+    await page.emulateMedia({ colorScheme: 'light' });
+    console.log('PASS REV-03 mobile builder round trip, keyboard focus, collapsed parent, draft revision, dark mode, 320/390/1440px');
+
     await page.setViewportSize({ width: 390, height: 844 });
     await open(builder(fixture.large));
     await assertSelection(firstIndicator, 'Dimensi 1', ['pertanyaan_9', 'pertanyaan_10'], 'pertanyaan_100');

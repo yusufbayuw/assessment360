@@ -58,7 +58,11 @@
 .assessment-builder-layout { display: grid; gap: var(--builder-section-gap); align-items: start; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1280px) {
     .assessment-builder-layout { grid-template-columns: minmax(17rem, 1fr) minmax(0, 2fr); }
+    .assessment-builder-layout .assessment-builder-mobile-navigation { display: none; }
 }
+.assessment-builder-mobile-navigation.fi-btn { justify-self: start; min-height: 44px; }
+.assessment-builder-nav, .assessment-builder-workspace { scroll-margin-top: 5rem; }
+.assessment-builder-workspace:focus-visible { outline: 2px solid var(--assessment-muted); outline-offset: 2px; }
 .assessment-builder-nav { flex: 1; min-width: 0; padding: .45rem .55rem; border-radius: .45rem; text-align: left; overflow-wrap: anywhere; color: var(--assessment-ink); }
 .assessment-builder-nav:hover, .assessment-builder-selected { background: var(--assessment-tint); }
 .assessment-builder-selected { font-weight: 700; box-shadow: inset 3px 0 var(--assessment-muted); }

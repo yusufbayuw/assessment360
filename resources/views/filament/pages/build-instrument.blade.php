@@ -74,7 +74,15 @@
             </x-filament::section>
         @endif
 
-        <div class="assessment-builder-layout">
+        <div class="assessment-builder-layout" x-data="{
+            jumpToBuilderTarget(id) {
+                const target = document.getElementById(id)
+                if (target) {
+                    target.focus({ preventScroll: true })
+                    target.scrollIntoView({ block: 'start' })
+                }
+            }
+        }">
             <x-filament::section heading="Struktur Instrumen" description="Pilih dimensi, lalu indikator.">
                 <div class="assessment-builder-stack">
                     <x-filament::button wire:click="mountAction('editNode', { level: 'dimension', index: -1 })" wire:loading.attr="disabled" icon="heroicon-o-plus">Tambah Dimensi</x-filament::button>
@@ -82,17 +90,23 @@
                         <div wire:key="dimension-{{ $item['code'] }}" data-testid="builder-dimension-{{ $d }}" class="assessment-builder-dimension">
                             <div class="assessment-builder-nav-row">
                                 <x-filament::icon-button :icon="in_array($d, $this->expanded, true) ? 'heroicon-o-chevron-down' : 'heroicon-o-chevron-right'" :label="'Buka atau tutup '.$item['label']" wire:click="toggleDimension({{ $d }})" wire:loading.attr="disabled" />
-                                <button type="button" wire:click="selectDimension({{ $d }})" wire:loading.attr="disabled" data-testid="builder-select-dimension-{{ $d }}" aria-expanded="{{ in_array($d, $this->expanded, true) ? 'true' : 'false' }}" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === null]) @if($this->selectedDimension === $d && $this->selectedIndicator === null) aria-current="true" @endif>{{ $d + 1 }}. {{ $item['label'] }}</button>
+                                <button type="button" wire:click="selectDimension({{ $d }})" wire:loading.attr="disabled" id="builder-select-dimension-{{ $d }}" data-testid="builder-select-dimension-{{ $d }}" aria-expanded="{{ in_array($d, $this->expanded, true) ? 'true' : 'false' }}" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === null]) @if($this->selectedDimension === $d && $this->selectedIndicator === null) aria-current="true" @endif>{{ $d + 1 }}. {{ $item['label'] }}</button>
                                 <x-filament::badge color="gray">{{ count($item['indicators']) }} ind.</x-filament::badge>
                                 <span class="text-xs text-gray-500">{{ $item['weight'] }}%</span>
                             </div>
+                            @if ($this->selectedDimension === $d && ($this->selectedIndicator === null || ! in_array($d, $this->expanded, true)))
+                                <x-filament::button wire:key="dimension-editor-jump-{{ $d }}" class="assessment-builder-mobile-navigation" color="gray" size="sm" icon="heroicon-o-arrow-down" aria-controls="builder-editor" wire:loading.attr="disabled" x-on:click="jumpToBuilderTarget('builder-editor')">{{ $this->selectedIndicator === null ? 'Ke editor dimensi' : 'Ke editor indikator' }}</x-filament::button>
+                            @endif
                             @if (in_array($d, $this->expanded, true))
                                 <div class="assessment-builder-children">
                                     @foreach ($item['indicators'] as $i => $child)
                                         <div wire:key="indicator-{{ $item['code'] }}-{{ $child['code'] }}" class="assessment-builder-nav-row">
-                                            <button type="button" wire:click="selectIndicator({{ $d }}, {{ $i }})" wire:loading.attr="disabled" data-testid="builder-select-indicator-{{ $d }}-{{ $i }}" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === $i]) @if($this->selectedDimension === $d && $this->selectedIndicator === $i) aria-current="true" @endif>{{ $child['label'] }}</button>
+                                            <button type="button" wire:click="selectIndicator({{ $d }}, {{ $i }})" wire:loading.attr="disabled" id="builder-select-indicator-{{ $d }}-{{ $i }}" data-testid="builder-select-indicator-{{ $d }}-{{ $i }}" @class(['assessment-builder-nav', 'assessment-builder-selected' => $this->selectedDimension === $d && $this->selectedIndicator === $i]) @if($this->selectedDimension === $d && $this->selectedIndicator === $i) aria-current="true" @endif>{{ $child['label'] }}</button>
                                             <x-filament::badge color="gray">{{ count($child['questions']) }} soal</x-filament::badge>
                                         </div>
+                                        @if ($this->selectedDimension === $d && $this->selectedIndicator === $i)
+                                            <x-filament::button wire:key="indicator-editor-jump-{{ $d }}-{{ $i }}" class="assessment-builder-mobile-navigation" color="gray" size="sm" icon="heroicon-o-arrow-down" aria-controls="builder-editor" wire:loading.attr="disabled" x-on:click="jumpToBuilderTarget('builder-editor')">Ke editor indikator</x-filament::button>
+                                        @endif
                                     @endforeach
                                 </div>
                             @endif
@@ -104,7 +118,11 @@
                 </div>
             </x-filament::section>
 
-            <div class="assessment-builder-workspace" data-testid="builder-workspace">
+            <div id="builder-editor" class="assessment-builder-workspace" data-testid="builder-workspace" role="region" aria-label="Editor instrumen" tabindex="-1">
+                @if ($dimension !== null)
+                    @php($structureTarget = $indicator !== null && in_array($this->selectedDimension, $this->expanded, true) ? "builder-select-indicator-{$this->selectedDimension}-{$this->selectedIndicator}" : "builder-select-dimension-{$this->selectedDimension}")
+                    <x-filament::button class="assessment-builder-mobile-navigation" color="gray" size="sm" icon="heroicon-o-arrow-up" wire:loading.attr="disabled" x-on:click="jumpToBuilderTarget('{{ $structureTarget }}')">Kembali ke struktur</x-filament::button>
+                @endif
                 @if ($dimension === null)
                     <x-filament::section heading="Susun dimensi penilaian" description="Dimensi adalah aspek utama yang dinilai. Tambahkan dimensi, lalu indikator, kemudian pertanyaan.">
                         <x-filament::empty-state heading="Pilih atau tambahkan dimensi" description="Gunakan panel Struktur Instrumen untuk melanjutkan." icon="heroicon-o-rectangle-stack" compact :contained="false" />
