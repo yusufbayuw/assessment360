@@ -1041,7 +1041,13 @@ try {
                 await roleModal.locator('button[type=submit]').first().click();
                 await roleModal.waitFor({ state: 'hidden' });
                 await target.getByText('QA Peran Penerbit', { exact: true }).waitFor();
+                // The shared-NAT fixture adds administrators; the scoped user may
+                // no longer be on page one. Find it with native table search.
+                await target.setViewportSize({ width: 1440, height: 1000 });
                 await open(base + '/admin/users', target);
+                await target.locator('.fi-ta-search-field input[type=search]').fill('Analis Unit Terbatas QA');
+                await target.getByText('Analis Unit Terbatas QA', { exact: true }).waitFor({ state: 'visible' });
+                await target.setViewportSize({ width: 390, height: 844 });
                 await target.getByText('Analis Unit Terbatas QA', { exact: true }).scrollIntoViewIfNeeded();
                 await target.screenshot({ path: path.join(screenshots, 'dyn02-user-scope-mobile.png') });
                 await target.setViewportSize({ width: 1440, height: 1000 });
