@@ -157,7 +157,7 @@ class WorkspaceDashboard extends Dashboard
         }
         $reportPeriod = null;
         if ($canResults) {
-            $reportPeriod = in_array($period?->status?->value, ['published', 'archived'], true) ? $period : $published;
+            $reportPeriod = $period?->isReleased() ? $period : $published;
             if ($reportPeriod) {
                 $stats[$reportPeriod->is($period) ? 'Hasil terpublikasi' : 'Hasil publikasi terakhir'] = AggregateResult::published()->visibleTo($actor)->where('assessment_period_id', $reportPeriod->id)->count();
                 $add('Analitik unit', 'Hasil publikasi: '.$reportPeriod->name.'.', UnitAnalytics::getUrl(['period' => $reportPeriod->id]), 'heroicon-o-chart-pie');

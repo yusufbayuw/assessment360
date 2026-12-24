@@ -94,6 +94,7 @@ class PeriodLifecycle
             $this->validateSchedule($period);
 
             $policy = $this->freezeConfiguration($period);
+            app(ResultCorrection::class)->validateReplacement($period);
             $period->forceFill(['frozen_scoring_policy' => $policy])->save();
             $this->transition($period, PeriodStatus::Scheduled, $actor);
 

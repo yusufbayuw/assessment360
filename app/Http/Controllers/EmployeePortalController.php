@@ -101,7 +101,10 @@ class EmployeePortalController extends Controller
 
         AuditEntry::record('employee_portal.result_viewed', $record, null, ['employee_id' => $account->employee_id]);
 
-        return view('employee-portal.result', ['result' => $record, 'report' => EmployeePortalPolicy::employeeReport($record)]);
+        $replacement = $record->period->replacement_period_id === null ? null : EmployeePortal::ownResults($account->employee_id)
+            ->where('assessment_period_id', $record->period->replacement_period_id)->whereHas('period', fn ($period) => $period->released())->first();
+
+        return view('employee-portal.result', ['result' => $record, 'report' => $record->period->isReleased() ? EmployeePortalPolicy::employeeReport($record) : null, 'replacement' => $replacement]);
     }
 
     public function acknowledge(Request $request, int $result, EmployeePortal $portal): RedirectResponse

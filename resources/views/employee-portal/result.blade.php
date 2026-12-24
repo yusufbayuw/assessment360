@@ -9,6 +9,15 @@
         <a class="button button-quiet" href="{{ route('employee-portal.home') }}">Kembali ke hasil saya</a>
         <h1 id="result-heading">{{ $result->period->name }}</h1>
         <p>{{ $result->participant->identity_snapshot['name'] }} · {{ $result->participant->identity_snapshot['position'] }} · {{ $result->participant->identity_snapshot['unit'] }}</p>
+        @if($report === null)
+            <section class="portal-field" role="status">
+                <h2>{{ $result->period->result_validity->label() }}</h2>
+                <p>Hasil ini tidak berlaku untuk penggunaan resmi. Hubungi SDM untuk informasi berikutnya. Konfirmasi lama tetap tercatat sebagai histori.</p>
+                @if($replacement)
+                    <a class="button button-primary" href="{{ route('employee-portal.result', $replacement) }}">Lihat hasil pengganti</a>
+                @endif
+            </section>
+        @else
         <section class="portal-field" aria-labelledby="score-heading">
             <h2 id="score-heading">Skor agregat</h2>
             <p><strong>{{ $report['score'] === null ? 'Tidak tersedia' : number_format($report['score'], 2, ',', '.').' / 100' }}</strong></p>
@@ -64,6 +73,7 @@
                     <p>Tenggat konfirmasi telah berakhir. Hasil tetap dapat Anda baca. Hubungi SDM jika memerlukan bantuan.</p>
                 @endif
             </section>
+        @endif
         @endif
     </article>
 @endsection

@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources;
 
-use App\Enums\PeriodStatus;
 use App\Filament\Resources\Pages\ManageDevelopmentPlans;
 use App\Models\AuditEntry;
 use App\Models\DevelopmentPlan;
@@ -40,7 +39,7 @@ class DevelopmentPlanResource extends Resource
                 ->helperText('Pilih pegawai dengan hasil pada periode terkait.')
                 ->hintIcon('heroicon-o-information-circle', 'Menghubungkan rencana dengan peserta dan periode penilaian yang dipilih. Pilihan dikunci saat edit agar riwayat tindak lanjut tidak berpindah ke pegawai lain.')->label('Pegawai dan Periode')->required()->disabledOn('edit')->searchable()
                 ->unique('development_plans', 'period_employee_id', ignoreRecord: true)
-                ->getSearchResultsUsing(fn (string $search): array => PeriodEmployee::whereHas('period', fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]))
+                ->getSearchResultsUsing(fn (string $search): array => PeriodEmployee::whereHas('period', fn ($query) => $query->released())
                     ->where('identity_snapshot->name', 'like', '%'.$search.'%')->with('period')->limit(50)->get()
                     ->mapWithKeys(fn (PeriodEmployee $person): array => [$person->id => static::label($person)])->all())
                 ->getOptionLabelUsing(fn ($value): ?string => ($person = PeriodEmployee::with('period')->find($value)) ? static::label($person) : null),
@@ -88,7 +87,7 @@ class DevelopmentPlanResource extends Resource
         return $table->modifyQueryUsing(fn ($query) => $query->with('participant.period'))->columns([
             TextColumn::make('participant.identity_snapshot.name')->label('Pegawai')->wrap()
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('participant', fn (Builder $people): Builder => $people->where('identity_snapshot->name', 'like', '%'.$search.'%'))),
-            TextColumn::make('participant.period.name')->label('Periode')->searchable()->sortable(),
+            TextColumn::make('participant.period.name')->label('Periode')->searchable()->sortable()->description(fn (DevelopmentPlan $record): ?string => $record->participant->period->isReleased() ? null : $record->participant->period->result_validity->label()),
             TextColumn::make('title')->label('Rencana')->searchable()->sortable()->wrap(),
             TextColumn::make('responsible_name')->label('Penanggung Jawab')->placeholder('Belum ditetapkan')->searchable()->wrap(),
             TextColumn::make('target_date')->label('Target')->date()->sortable(),

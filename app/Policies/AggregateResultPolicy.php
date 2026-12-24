@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Enums\PeriodStatus;
 use App\Enums\PublicationApprovalPolicy;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
@@ -18,7 +17,7 @@ class AggregateResultPolicy
 
     public function view(User $user, AggregateResult $result): bool
     {
-        return $this->viewAny($user) && ($user->scope_unit_id === null || in_array((int) $result->participant->organizational_unit_id, $user->unitScopeIds(), true)) && in_array($result->period->status, [PeriodStatus::Published, PeriodStatus::Archived], true);
+        return $this->viewAny($user) && ($user->scope_unit_id === null || in_array((int) $result->participant->organizational_unit_id, $user->unitScopeIds(), true)) && $result->period->isReleased();
     }
 
     public function process(User $user, AssessmentPeriod $period): bool

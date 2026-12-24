@@ -5,6 +5,7 @@ namespace App\Services\Assessment;
 use App\Enums\PeriodStatus;
 use App\Enums\PublicationApprovalPolicy;
 use App\Enums\ResultStatus;
+use App\Enums\ResultValidity;
 use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
@@ -87,13 +88,18 @@ class ResultPublication
         DB::transaction(function () use ($actor, $periodId): void {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             Gate::forUser($actor)->authorize('publish', [AggregateResult::class, $period]);
+            $this->require($period->result_validity === ResultValidity::Normal, 'Hasil ditahan atau digantikan.');
             $this->require($period->status === PeriodStatus::Finalized && $period->published_at === null, 'Hasil belum siap atau sudah dipublikasikan.');
             $this->require($period->approval_return_reason === null, 'Hasil masih menunggu klarifikasi dan harus diajukan kembali.');
             $this->require($period->publish_not_before === null || $period->publish_not_before <= now(), 'Waktu publikasi belum tiba.');
             $this->require(AggregateResult::where('assessment_period_id', $period->id)->count() === $period->participants()->count(), 'Snapshot periode belum lengkap.');
 
+            $source = app(ResultCorrection::class)->validateReplacement($period, $actor);
             $period->forceFill(['published_at' => now(), 'published_by' => $actor->id])->save();
             $this->transition($period, PeriodStatus::Published, $actor);
+            if ($source !== null) {
+                app(ResultCorrection::class)->complete($source, $period, $actor);
+            }
             AuditEntry::record('publication.approved', $period, $actor, [
                 'policy' => $period->publication_policy->value,
                 'processed_by' => $period->processed_by,
@@ -107,7 +113,7 @@ class ResultPublication
         DB::transaction(function () use ($actor, $periodId, $reason): void {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             Gate::forUser($actor)->authorize('publish', [AggregateResult::class, $period]);
-            $this->require($period->status === PeriodStatus::Finalized && $period->published_at === null
+            $this->require($period->result_validity === ResultValidity::Normal && $period->status === PeriodStatus::Finalized && $period->published_at === null
                 && $period->publication_policy === PublicationApprovalPolicy::MakerChecker
                 && $period->approval_return_reason === null, 'Hasil tidak dapat dikembalikan.');
             $reason = $this->validatedReason($reason);
@@ -121,7 +127,7 @@ class ResultPublication
         DB::transaction(function () use ($actor, $periodId, $reason): void {
             $period = AssessmentPeriod::lockForUpdate()->findOrFail($periodId);
             Gate::forUser($actor)->authorize('process', [AggregateResult::class, $period]);
-            $this->require($period->status === PeriodStatus::Finalized && $period->published_at === null
+            $this->require($period->result_validity === ResultValidity::Normal && $period->status === PeriodStatus::Finalized && $period->published_at === null
                 && $period->publication_policy === PublicationApprovalPolicy::MakerChecker
                 && $period->processed_by !== null && $period->approval_return_reason !== null, 'Tidak ada klarifikasi yang dapat diajukan kembali.');
             $reason = $this->validatedReason($reason);

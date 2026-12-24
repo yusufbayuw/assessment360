@@ -2,8 +2,10 @@
 
 namespace App\Services\Assessment;
 
+use App\Enums\PeriodStatus;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
+use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
 use App\Models\Employee;
 use App\Models\EmployeePortalAccount;
@@ -19,7 +21,7 @@ final class EmployeePortal
 {
     public static function results(): Builder
     {
-        return AggregateResult::published()->whereHas('period', fn (Builder $period) => $period->whereNotNull('employee_portal_policy')->whereNotNull('published_at'));
+        return AggregateResult::query()->whereHas('period', fn (Builder $period) => $period->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value])->whereNotNull('employee_portal_policy')->whereNotNull('published_at'));
     }
 
     public static function ownResults(int $employeeId): Builder
@@ -83,6 +85,9 @@ final class EmployeePortal
             $account = EmployeePortalAccount::lockForUpdate()->findOrFail($sessionAccount->id);
             abort_unless($employee->active && $account->active && ! $account->must_change_password && $account->credential_version === $sessionAccount->credential_version, 403);
             $result = self::ownResults($employee->id)->with('period')->lockForUpdate()->findOrFail($resultId);
+            $period = AssessmentPeriod::lockForUpdate()->findOrFail($result->assessment_period_id);
+            abort_unless($period->isReleased(), 403);
+            $result->setRelation('period', $period);
             if ($result->acknowledgement()->exists()) {
                 return;
             }
@@ -108,6 +113,7 @@ final class EmployeePortal
         Validator::make(['resolution' => $resolution], ['resolution' => ['required', 'string', 'max:2000']])->validate();
         DB::transaction(function () use ($actor, $resultId, $resolution): void {
             $result = self::results()->lockForUpdate()->findOrFail($resultId);
+            abort_unless(AssessmentPeriod::lockForUpdate()->findOrFail($result->assessment_period_id)->isReleased(), 403);
             $ack = $result->acknowledgement()->lockForUpdate()->firstOrFail();
             abort_unless($ack->clarification_requested && $ack->resolved_at === null, 409);
             $ack->update(['resolution' => $resolution, 'resolved_by' => $actor->id, 'resolved_at' => now()]);
@@ -117,6 +123,9 @@ final class EmployeePortal
 
     public static function status(AggregateResult $result): string
     {
+        if (! $result->period->isReleased()) {
+            return $result->period->result_validity->label();
+        }
         if ($result->acknowledgement) {
             return $result->acknowledgement->statusLabel();
         }

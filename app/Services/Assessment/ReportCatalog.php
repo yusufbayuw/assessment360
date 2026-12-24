@@ -55,7 +55,7 @@ class ReportCatalog
             $period = AssessmentPeriod::visibleTo($actor)->findOrFail($data['period_id']);
             $requiresPublication = in_array($type, ['unit', 'period', 'aggregates'], true);
             abort_unless($requiresPublication
-                ? in_array($period->status, [PeriodStatus::Published, PeriodStatus::Archived], true)
+                ? $period->isReleased()
                 : $period->status !== PeriodStatus::Draft, 404);
 
             return ['period_id' => $period->id];
@@ -76,6 +76,19 @@ class ReportCatalog
         }
 
         return [];
+    }
+
+    /** Lock the source before creating or finalizing an official result export. */
+    public function lockResultPeriod(string $type, array $parameters): void
+    {
+        $periodId = match ($type) {
+            'individual' => AggregateResult::findOrFail($parameters['result_id'])->assessment_period_id,
+            'unit', 'period', 'aggregates' => $parameters['period_id'],
+            default => null,
+        };
+        if ($periodId !== null) {
+            abort_unless(AssessmentPeriod::lockForUpdate()->findOrFail($periodId)->isReleased(), 404);
+        }
     }
 
     public function headers(string $type): array

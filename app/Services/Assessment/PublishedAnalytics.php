@@ -2,7 +2,6 @@
 
 namespace App\Services\Assessment;
 
-use App\Enums\PeriodStatus;
 use App\Enums\ResultStatus;
 use App\Models\AggregateResult;
 use App\Models\AssessmentPeriod;
@@ -31,7 +30,7 @@ class PublishedAnalytics
     {
         Gate::forUser($actor)->authorize('viewAny', AggregateResult::class);
         $period = AssessmentPeriod::visibleTo($actor)->whereKey($period->id)->firstOrFail();
-        abort_unless(in_array($period->status, [PeriodStatus::Published, PeriodStatus::Archived], true), 404);
+        abort_unless($period->isReleased(), 404);
 
         $groups = AggregateResult::published()->visibleTo($actor)->where('assessment_period_id', $period->id)
             ->with('participant')->get()->groupBy('participant.organizational_unit_id');

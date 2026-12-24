@@ -50,7 +50,7 @@ class ReportFiles extends Page implements HasTable
         $type = is_string($type) && array_key_exists($type, static::types()) ? $type : null;
         $period = in_array($type, ReportCatalog::PERIOD_TYPES, true)
             ? AssessmentPeriod::visibleTo(Auth::guard('web')->user())->when(in_array($type, ['unit', 'period', 'aggregates'], true),
-                fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
+                fn ($query) => $query->released(),
                 fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))->find(request()->integer('period'))
             : null;
         $result = $type === 'individual' ? AggregateResult::published()->visibleTo(Auth::guard('web')->user())->find(request()->integer('result')) : null;
@@ -85,7 +85,7 @@ class ReportFiles extends Page implements HasTable
 
                     return AssessmentPeriod::visibleTo(Auth::guard('web')->user())
                         ->when(in_array($type, ['unit', 'period', 'aggregates'], true),
-                            fn ($query) => $query->whereIn('status', [PeriodStatus::Published->value, PeriodStatus::Archived->value]),
+                            fn ($query) => $query->released(),
                             fn ($query) => $query->where('status', '!=', PeriodStatus::Draft->value))
                         ->latest('starts_at')->pluck('name', 'id')->all();
                 }),

@@ -47,7 +47,7 @@ final class EmployeePortalPolicy
     {
         $deadline = self::deadline($result->period);
 
-        return in_array($result->period->employee_portal_policy['confirmation'] ?? 'none', ['optional', 'required'], true)
+        return $result->period->isReleased() && in_array($result->period->employee_portal_policy['confirmation'] ?? 'none', ['optional', 'required'], true)
             && ($deadline === null || now() < $deadline);
     }
 
