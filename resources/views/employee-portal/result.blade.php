@@ -57,14 +57,14 @@
                 @elseif(\App\Services\Assessment\EmployeePortalPolicy::canConfirm($result))
                     <form method="post" action="{{ route('employee-portal.acknowledge', $result) }}" class="portal-form">
                         @csrf
-                        <label><input type="checkbox" name="confirmed" value="1" required> Saya telah menerima dan membaca hasil penilaian ini.</label>
+                        <label><input type="checkbox" name="confirmed" value="1" required @checked($errors->any() && old('employee_result_id') === (string) $result->id && old('confirmed') === true) @error('confirmed') aria-invalid="true" aria-describedby="portal-errors" @enderror> Saya telah menerima dan membaca hasil penilaian ini.</label>
                         @if($policy['allow_response'])
                             <div class="portal-field">
                                 <label for="response">Tanggapan (opsional, maksimal 2.000 karakter)</label>
-                                <textarea id="response" name="response" rows="5" maxlength="2000" aria-describedby="response-help"></textarea>
+                                <textarea id="response" name="response" rows="5" maxlength="2000" aria-describedby="response-help{{ $errors->has('response') ? ' portal-errors' : '' }}" @error('response') aria-invalid="true" @enderror></textarea>
                                 <small id="response-help">Jangan sertakan nama atau dugaan identitas penilai. Tanggapan disampaikan kepada SDM yang berwenang.</small>
                             </div>
-                            <label><input type="checkbox" name="clarification_requested" value="1"> Saya meminta klarifikasi SDM atas tanggapan ini.</label>
+                            <label><input type="checkbox" name="clarification_requested" value="1" @checked($errors->any() && old('employee_result_id') === (string) $result->id && old('clarification_requested') === true) @error('clarification_requested') aria-invalid="true" aria-describedby="portal-errors" @enderror> Saya meminta klarifikasi SDM atas tanggapan ini.</label>
                         @endif
                         <p class="login-description">Konfirmasi dan tanggapan tidak dapat diedit setelah dikirim.</p>
                         <button class="button button-primary" type="submit">Kirim konfirmasi</button>

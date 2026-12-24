@@ -97,3 +97,17 @@ and the existing employee deletion guard protects its reference. No changes to
 status transitions, scoring, anonymity, publication, assignment guards or
 free-text clarification/exception reasons. See AdministrativeMasterDataTest
 for settings, validation, operational audit and plan compatibility coverage.
+
+### REV-05 — Accessible validation recovery
+
+The shared portal error summary keeps its existing alert semantics and gains
+a stable ID. Failed reviewer/employee login, password setup and employee
+acknowledgement fields reference that error when applicable. Existing
+field guidance remains associated; passwords are never re-populated. The
+employee receipt and clarification choices survive a failed validation retry
+using explicitly allowlisted flashed boolean input scoped to the same result; there is no draft acknowledgement or new store
+and no confirmation is saved until the existing service accepts the request.
+Response text and credentials are never flashed by this redirect. No changes to policy, authorization,
+anonymity, scoring, or status transitions. Extend the existing browser suite,
+rather than introduce another QA framework. See [Release acceptance](RELEASE_ACCEPTANCE.md)
+for coverage boundaries and separately owned operational gates.

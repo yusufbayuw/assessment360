@@ -10,10 +10,12 @@ Set PHP `zend.exception_ignore_args=On`, `upload_max_filesize=6M`, `post_max_siz
 
 ## Build and release
 
+Complete the [Release acceptance checklist](RELEASE_ACCEPTANCE.md) with the responsible owners before an authorized deployment. Green CI alone is not production sign-off.
+
 1. Build a tested release artifact with `composer install --no-dev --prefer-dist --optimize-autoloader`, `npm ci`, and `npm run build`.
 2. Back up the intended application database and private storage. Review additive migrations and verify the target database before applying `php artisan migrate --force`. Reserve production migrations for the authorized deployment operator.
 3. Run `php artisan optimize` and `php artisan queue:restart` after switching the release. Keep the original application key during an upgrade.
-4. Verify `/up`, `/admin`, the reviewer login, scheduler heartbeats, queue age, and a private export using approved synthetic staging records.
+4. Verify `/up`, `/admin`, the reviewer login, employee portal if enabled, scheduler logs and expected synthetic period transition, queue age, and an authorized private export using approved synthetic staging records.
 5. Provision the first system administrator through `php artisan assessment:admin <email>` with the hidden password prompt. The production seeder creates no users or assessment data.
 
 ## Web server

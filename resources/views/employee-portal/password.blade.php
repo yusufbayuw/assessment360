@@ -8,11 +8,11 @@
             @csrf
             <div class="portal-field">
                 <label for="password">Kata sandi baru</label>
-                <input id="password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+                <input id="password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required @error('password') aria-invalid="true" aria-describedby="portal-errors" @enderror>
             </div>
             <div class="portal-field">
                 <label for="password_confirmation">Ulangi kata sandi baru</label>
-                <input id="password_confirmation" name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+                <input id="password_confirmation" name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required @if($errors->has('password')) aria-describedby="portal-errors" @endif>
             </div>
             <button class="button button-primary" type="submit">Simpan kata sandi</button>
         </form>
