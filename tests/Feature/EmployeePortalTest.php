@@ -280,6 +280,58 @@ class EmployeePortalTest extends TestCase
         }
     }
 
+    public function test_administrative_closure_is_not_a_receipt_and_keeps_real_confirmation_possible(): void
+    {
+        [$scenario, $result, $other] = $this->published(self::POLICY);
+        $portal = app(EmployeePortal::class);
+        $this->assertFalse(EmployeePortal::canCloseAdministratively($result));
+        $this->assertFalse(EmployeePortal::overdueRequired(EmployeePortal::results())->exists());
+        $other->participant->employee->update(['active' => false]);
+        $this->actingAs($scenario->hr, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(EmployeeAcknowledgements::class)
+            ->mountAction(TestAction::make('closeAdministratively')->table($other))
+            ->fillForm(['reason' => 'Pegawai nonaktif, tindak lanjut sintetis selesai'])
+            ->callMountedAction()->assertHasNoActionErrors();
+        $this->assertDatabaseCount('employee_result_followups', 1);
+        $this->assertDatabaseCount('employee_result_acknowledgements', 0);
+        $this->assertSame('Belum dikonfirmasi', EmployeePortal::status($other->fresh()));
+        $this->assertFalse(EmployeePortal::canCloseAdministratively($other->fresh()));
+        $this->assertStringNotContainsString('tindak lanjut sintetis', DB::table('employee_result_followups')->value('reason'));
+        $this->assertDatabaseHas('audit_entries', ['event' => 'employee_portal.administratively_closed', 'actor_id' => $scenario->hr->id]);
+        $otherEmployee = $other->participant->employee;
+        $otherEmployee->update(['active' => true]);
+        $portal->reset($scenario->hr, $other->id, self::TEMPORARY);
+        $this->post('/pegawai/masuk', ['username' => $otherEmployee->employee_number, 'password' => self::TEMPORARY])->assertRedirect('/pegawai');
+        $this->post('/pegawai/kata-sandi', ['password' => self::PERSONAL, 'password_confirmation' => self::PERSONAL])->assertRedirect('/pegawai');
+        $this->post(route('employee-portal.acknowledge', $other), ['confirmed' => 1])->assertRedirect(route('employee-portal.result', $other));
+        $this->assertDatabaseCount('employee_result_acknowledgements', 1);
+        $this->assertSame('Dikonfirmasi', EmployeePortal::status($other->fresh()));
+        $this->assertSame($other->checksum, $other->fresh()->checksum);
+        $this->travelTo(EmployeePortalPolicy::deadline($result->period));
+        $this->assertTrue(EmployeePortal::overdueRequired(EmployeePortal::results())->whereKey($result->id)->exists());
+        $this->assertTrue(EmployeePortal::canCloseAdministratively($result->fresh()));
+        $analyst = User::factory()->create(['role' => AdminRole::Analyst, 'active' => true]);
+        try {
+            $portal->closeAdministratively($analyst, $result->id, 'Tidak berwenang');
+            $this->fail('Analis must not close');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+        app(ResultCorrection::class)->request($scenario->hr, $result->assessment_period_id, 'Tahan hasil');
+        $this->assertFalse(EmployeePortal::canCloseAdministratively($result->fresh()));
+        $this->assertFalse(EmployeePortal::overdueRequired(EmployeePortal::results())->exists());
+        $checker = User::factory()->create(['role' => AdminRole::HumanResources, 'active' => true]);
+        app(ResultCorrection::class)->restore($checker, $result->assessment_period_id, 'Hasil sah');
+        $portal->closeAdministratively($scenario->hr, $result->id, 'Tenggat terlewati, sudah ditindaklanjuti');
+        $this->assertDatabaseCount('employee_result_followups', 2);
+        $this->assertDatabaseCount('employee_result_acknowledgements', 1);
+        $this->assertNull($result->fresh()->acknowledgement);
+        $this->assertSame($result->checksum, $result->fresh()->checksum);
+        $this->assertFalse(EmployeePortal::overdueRequired(EmployeePortal::results())->exists());
+        $this->assertFalse(EmployeePortal::canCloseAdministratively($result->fresh()));
+    }
+
     private function published(array $policy): array
     {
         $scenario = new AssessmentScenario;
