@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\ApplicationSetting;
 use App\Models\AuditEntry;
 use App\Services\Assessment\AdministrativeMasterData;
+use App\Services\Assessment\RetentionReview;
 use App\Services\Assessment\ReviewerUsername;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
@@ -14,6 +15,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -53,6 +55,7 @@ class Settings extends Page
             ...$settings->attributesToArray(),
             'enabled_modules' => $settings->enabled_modules ?? array_keys(ApplicationSetting::MODULES),
             'administrative_master_data' => AdministrativeMasterData::rows($settings->administrative_master_data),
+            'retention_review_policy' => $settings->retention_review_policy ?? array_fill_keys(array_keys(RetentionReview::LABELS), null),
         ]);
     }
 
@@ -126,6 +129,12 @@ class Settings extends Page
                             TextInput::make('label')->label('Nama pilihan')->required()->maxLength(80),
                         ]), array_keys(AdministrativeMasterData::GROUPS)),
                 ),
+            Section::make('Tinjauan Retensi Data')->description('Hanya penanda tinjauan administratif. Tidak ada penghapusan otomatis respons, snapshot, konfirmasi atau log audit. Kosongkan untuk tidak menetapkan tenggat tinjauan.')->columns(2)->schema([
+                ...array_map(fn (string $key): TextInput => TextInput::make('retention_review_policy.'.$key)
+                    ->label(RetentionReview::LABELS[$key].' (hari)')->integer()->minValue(1)->maxValue(36500)
+                    ->helperText('Kosong = belum ditetapkan.'), array_keys(RetentionReview::LABELS)),
+                TextEntry::make('retention_preview')->label('Ringkasan kebijakan tersimpan')->state(fn (): string => RetentionReview::preview(Auth::guard('web')->user()))->columnSpanFull(),
+            ]),
             Section::make('Modul dan Penyimpanan')->columns(2)->schema([
                 CheckboxList::make('enabled_modules')
                     ->helperText('Centang modul yang boleh digunakan.')
@@ -163,6 +172,8 @@ class Settings extends Page
             $previousPrefix = $record->reviewer_username_prefix;
             $previousList = $record->letter_show_assessed_employees;
             $previousMaster = $record->administrative_master_data;
+            $previousRetention = $record->retention_review_policy;
+            $data['retention_review_policy'] = RetentionReview::normalize($data['retention_review_policy'] ?? null);
             $record->fill($data)->save();
             $context = $previousPrefix !== $record->reviewer_username_prefix ? [
                 'reviewer_username_prefix_before' => $previousPrefix,
@@ -176,6 +187,12 @@ class Settings extends Page
                 AuditEntry::record('settings.administrative_master_data_changed', $record, Auth::guard('web')->user(), [
                     'before' => json_encode(AdministrativeMasterData::rows($previousMaster), JSON_THROW_ON_ERROR),
                     'after' => json_encode(AdministrativeMasterData::rows($record->administrative_master_data), JSON_THROW_ON_ERROR),
+                ]);
+            }
+            if ($previousRetention !== $record->retention_review_policy) {
+                AuditEntry::record('retention.policy_changed', $record, Auth::guard('web')->user(), [
+                    'before' => json_encode($previousRetention, JSON_THROW_ON_ERROR),
+                    'after' => json_encode($record->retention_review_policy, JSON_THROW_ON_ERROR),
                 ]);
             }
             AuditEntry::record('settings.updated', $record, Auth::guard('web')->user(), $context);

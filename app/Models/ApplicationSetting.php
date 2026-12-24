@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Assessment\AdministrativeMasterData;
+use App\Services\Assessment\RetentionReview;
 use App\Services\Assessment\ReviewerUsername;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
@@ -40,12 +41,15 @@ class ApplicationSetting extends Model
 
     protected function casts(): array
     {
-        return ['enabled_modules' => 'array', 'administrative_master_data' => 'array', 'letter_show_assessed_employees' => 'boolean'];
+        return ['enabled_modules' => 'array', 'administrative_master_data' => 'array', 'retention_review_policy' => 'array', 'letter_show_assessed_employees' => 'boolean'];
     }
 
     protected static function booted(): void
     {
         static::saving(function (self $setting): void {
+            if ($setting->isDirty('retention_review_policy')) {
+                $setting->retention_review_policy = RetentionReview::normalize($setting->retention_review_policy);
+            }
             if ($setting->isDirty('administrative_master_data')) {
                 $setting->administrative_master_data = AdministrativeMasterData::normalize($setting->administrative_master_data);
             }

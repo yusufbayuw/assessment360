@@ -8,9 +8,11 @@ use App\Enums\ResultStatus;
 use App\Enums\ResultValidity;
 use App\Filament\Pages\EmployeeAcknowledgements;
 use App\Filament\Pages\ProcessResults;
+use App\Filament\Pages\Settings;
 use App\Filament\Resources\Pages\ManageAssessmentPeriods;
 use App\Models\AggregateResult;
 use App\Models\ApplicationSetting;
+use App\Models\AssessmentPeriod;
 use App\Models\Employee;
 use App\Models\EmployeePortalAccount;
 use App\Models\EmployeeResultAcknowledgement;
@@ -22,6 +24,7 @@ use App\Services\Assessment\PeriodLifecycle;
 use App\Services\Assessment\ReportDelivery;
 use App\Services\Assessment\ResultCorrection;
 use App\Services\Assessment\ResultPublication;
+use App\Services\Assessment\RetentionReview;
 use App\Services\Assessment\ReviewerCredentials;
 use App\Services\Assessment\ReviewerSubmissions;
 use Filament\Actions\Testing\TestAction;
@@ -228,6 +231,45 @@ class EmployeePortalTest extends TestCase
         $this->assertDatabaseCount('aggregate_results', 4);
         $this->get($url)->assertOk()->assertDontSee('75,00 / 100')->assertSee('Lihat hasil pengganti');
         $this->get(route('employee-portal.result', $other))->assertNotFound();
+    }
+
+    public function test_retention_is_review_only_with_dynamic_policy_and_hold(): void
+    {
+        [$scenario, $result] = $this->published(self::POLICY);
+        $period = $result->period;
+        $admin = User::factory()->create(['role' => AdminRole::SuperAdministrator, 'active' => true]);
+        $review = app(RetentionReview::class);
+        $this->assertNull(ApplicationSetting::current()->retention_review_policy);
+        $this->assertSame('Belum diatur', $review::status($period));
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(Settings::class)
+            ->fillForm(['retention_review_policy' => ['responses' => 2, 'snapshots' => 2, 'acknowledgements' => 2, 'audit' => 2]])
+            ->call('save')->assertHasNoErrors();
+        $this->assertSame(2, ApplicationSetting::current()->retention_review_policy['responses']);
+        $this->assertDatabaseHas('audit_entries', ['event' => 'retention.policy_changed', 'actor_id' => $admin->id]);
+        $this->assertSame('Belum jatuh tempo', $review::status($period));
+        $this->travel(3)->days();
+        $this->assertSame('Perlu tinjauan', $review::status($period));
+        $this->assertTrue($review::due(AssessmentPeriod::whereKey($period->id))->exists());
+        $this->assertStringContainsString('1 periode perlu tinjauan', $review::preview($admin));
+        $this->assertDatabaseCount('assessment_responses', 3);
+        $this->assertDatabaseCount('aggregate_results', 2);
+        $review->setHold($admin, $period->id, true, 'Audit sintetis');
+        $this->assertSame('Ditahan', $review::status($period->fresh()));
+        $this->assertFalse($review::due(AssessmentPeriod::whereKey($period->id))->exists());
+        $review->setHold($admin, $period->id, false, 'Audit selesai');
+        $this->assertSame('Perlu tinjauan', $review::status($period->fresh()));
+        app(ResultCorrection::class)->request($scenario->hr, $period->id, 'Peninjauan');
+        $this->assertSame('Belum memenuhi syarat', $review::status($period->fresh()));
+        $this->assertDatabaseCount('assessment_responses', 3);
+        $this->assertDatabaseCount('aggregate_results', 2);
+        try {
+            $review->setHold($scenario->hr, $period->id, true, 'Tidak berwenang');
+            $this->fail('Only system administrator can hold retention');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
     }
 
     private function published(array $policy): array
