@@ -2,11 +2,16 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\PeriodStatus;
 use App\Models\ApplicationSetting;
+use App\Models\AssessmentPeriod;
 use App\Models\AuditEntry;
 use App\Services\Assessment\AdministrativeMasterData;
+use App\Services\Assessment\EmployeePortal;
+use App\Services\Assessment\EmployeePortalPolicy;
 use App\Services\Assessment\RetentionReview;
 use App\Services\Assessment\ReviewerUsername;
+use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
@@ -23,6 +28,8 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
@@ -41,6 +48,12 @@ class Settings extends Page
     #[Locked]
     public string $settingsVersion = '';
 
+    #[Locked]
+    public bool $settingsConflict = false;
+
+    #[Locked]
+    public ?array $pendingModuleImpact = null;
+
     public static function canAccess(): bool
     {
         return Gate::allows('update', ApplicationSetting::current());
@@ -48,9 +61,17 @@ class Settings extends Page
 
     public function mount(): void
     {
+        $this->loadSettings();
+    }
+
+    private function loadSettings(): void
+    {
         $settings = ApplicationSetting::current();
         Gate::authorize('update', $settings);
         $this->settingsVersion = $this->versionOf($settings);
+        $this->settingsConflict = false;
+        $this->pendingModuleImpact = null;
+        $this->resetErrorBag();
         $this->form->fill([
             ...$settings->attributesToArray(),
             'enabled_modules' => $settings->enabled_modules ?? array_keys(ApplicationSetting::MODULES),
@@ -149,16 +170,59 @@ class Settings extends Page
         ]);
     }
 
+    public function reloadSettingsAction(): Action
+    {
+        return Action::make('reloadSettings')->label('Muat ulang pengaturan')->color('warning')
+            ->icon('heroicon-o-arrow-path')->requiresConfirmation()
+            ->authorize(fn (): bool => static::canAccess() && $this->settingsConflict)
+            ->modalHeading('Buang draf dan muat ulang pengaturan?')
+            ->modalDescription('Semua perubahan pada formulir yang belum tersimpan akan dibuang. Catat dulu perubahan yang masih diperlukan, termasuk pilihan master data.')
+            ->modalSubmitActionLabel('Buang draf dan muat ulang')
+            ->modalCancelActionLabel('Pertahankan draf')
+            ->mountUsing(fn () => $this->dispatch('close-notification', id: 'settings-conflict'))
+            ->action(function (): void {
+                $this->loadSettings();
+                Notification::make()->success()->title('Pengaturan terbaru dimuat')->body('Terapkan kembali perubahan yang masih diperlukan.')->send();
+            });
+    }
+
+    public function confirmModuleImpactAction(): Action
+    {
+        return Action::make('confirmModuleImpact')->label('Tinjau dampak modul')->color('warning')
+            ->requiresConfirmation()
+            ->authorize(fn (): bool => static::canAccess() && $this->pendingModuleImpact !== null)
+            ->modalHeading('Nonaktifkan modul yang berdampak?')
+            ->modalDescription(fn (): string => $this->moduleImpactDescription())
+            ->modalSubmitActionLabel('Nonaktifkan dan simpan')
+            ->modalCancelActionLabel('Kembali ke pengaturan')
+            ->action(fn () => $this->saveSettings($this->pendingModuleImpact));
+    }
+
     public function save(): void
     {
+        $this->pendingModuleImpact = null;
+        $this->saveSettings();
+    }
+
+    private function saveSettings(?array $confirmedImpact = null): void
+    {
         Gate::authorize('update', ApplicationSetting::current());
-        $saved = DB::transaction(function (): ?array {
+        $saved = DB::transaction(function () use ($confirmedImpact): ?array {
             $record = ApplicationSetting::query()->lockForUpdate()->find(1) ?? new ApplicationSetting;
             if ($this->settingsVersion !== $this->versionOf($record)) {
                 return null;
             }
 
-            // Check the loaded version before dehydrating the form (including file uploads).
+            // Review only the module selection before dehydrating the form (including file uploads).
+            $selected = Validator::make(['data' => $this->data], [
+                'data.enabled_modules' => ['present', 'array'],
+                'data.enabled_modules.*' => ['string', Rule::in(array_keys(ApplicationSetting::MODULES))],
+            ])->validate()['data']['enabled_modules'];
+            $impact = $this->moduleImpact($record, $selected);
+            if ($confirmedImpact === null ? $impact !== [] : $impact !== $confirmedImpact) {
+                return ['impact' => $impact];
+            }
+
             $data = $this->form->getState();
             try {
                 $data['administrative_master_data'] = AdministrativeMasterData::normalize($data['administrative_master_data']);
@@ -195,6 +259,9 @@ class Settings extends Page
                     'after' => json_encode($record->retention_review_policy, JSON_THROW_ON_ERROR),
                 ]);
             }
+            if ($confirmedImpact !== null) {
+                $context['confirmed_module_impact'] = json_encode($confirmedImpact, JSON_THROW_ON_ERROR);
+            }
             AuditEntry::record('settings.updated', $record, Auth::guard('web')->user(), $context);
 
             return [
@@ -204,17 +271,87 @@ class Settings extends Page
         }, 3);
 
         if ($saved === null) {
-            Notification::make()->warning()->persistent()
+            $this->settingsConflict = true;
+            $this->pendingModuleImpact = null;
+            Notification::make('settings-conflict')->warning()->persistent()
                 ->title('Pengaturan telah berubah')
-                ->body('Perubahan Anda belum tersimpan. Catat perubahan Anda, muat ulang halaman, lalu terapkan kembali pada pengaturan terbaru.')
+                ->body('Draf tetap tersedia. Tinjau atau catat perubahan Anda, lalu gunakan Muat ulang pengaturan di dekat tombol simpan.')
                 ->send();
 
             return;
         }
 
+        if (array_key_exists('impact', $saved)) {
+            if ($confirmedImpact !== null) {
+                $this->pendingModuleImpact = null;
+                Notification::make()->warning()->persistent()
+                    ->title('Dampak modul telah berubah')
+                    ->body('Pengaturan belum disimpan. Tekan Simpan Pengaturan untuk meninjau dampak terbaru.')
+                    ->send();
+
+                return;
+            }
+
+            $this->pendingModuleImpact = $saved['impact'];
+            $this->mountAction('confirmModuleImpact');
+
+            return;
+        }
+
+        $this->pendingModuleImpact = null;
+        $this->settingsConflict = false;
         $this->settingsVersion = $saved['version'];
         $this->data['reviewer_username_prefix'] = $saved['prefix'];
         Notification::make()->success()->title('Pengaturan disimpan')->send();
+    }
+
+    private function moduleImpact(ApplicationSetting $record, array $selected): array
+    {
+        $disabled = array_diff($record->enabled_modules ?? array_keys(ApplicationSetting::MODULES), $selected);
+        $impact = [];
+        if (in_array('reviewer_portal', $disabled, true)) {
+            $open = AssessmentPeriod::where('status', PeriodStatus::Open)->count();
+            if ($open > 0) {
+                $impact['open_periods'] = $open;
+            }
+        }
+        if (in_array('results', $disabled, true)) {
+            // Unresolved required receipts include overdue work; optional receipts count only
+            // while confirmation is still available. Held/superseded results are not actionable.
+            $periodIds = AssessmentPeriod::released()->whereNotNull('published_at')
+                ->whereIn('employee_portal_policy->confirmation', ['required', 'optional'])
+                ->get(['id', 'published_at', 'employee_portal_policy'])
+                ->filter(function (AssessmentPeriod $period): bool {
+                    $deadline = EmployeePortalPolicy::deadline($period);
+
+                    return $period->employee_portal_policy['confirmation'] === 'required' || $deadline === null || now() < $deadline;
+                })->pluck('id');
+            $pending = EmployeePortal::results()->published()->whereIn('assessment_period_id', $periodIds)
+                ->whereDoesntHave('acknowledgement')->whereDoesntHave('administrativeFollowup')->count();
+            $clarifications = EmployeePortal::results()->published()
+                ->whereHas('acknowledgement', fn ($query) => $query->where('clarification_requested', true)->whereNull('resolved_at'))->count();
+            if ($pending > 0 || $clarifications > 0) {
+                $impact['pending_confirmations'] = $pending;
+                $impact['pending_clarifications'] = $clarifications;
+            }
+        }
+
+        return $impact;
+    }
+
+    private function moduleImpactDescription(): string
+    {
+        $impact = $this->pendingModuleImpact ?? [];
+        $messages = [];
+        if (isset($impact['open_periods'])) {
+            $messages[] = 'Portal Penilai: '.$impact['open_periods'].' periode berstatus terbuka terdampak; penilai tidak dapat mengakses portal.';
+        }
+        if (isset($impact['pending_confirmations'])) {
+            $messages[] = 'Hasil dan Laporan: '.$impact['pending_confirmations'].' konfirmasi belum tuntas dan '.$impact['pending_clarifications'].' klarifikasi belum selesai terdampak; akses hasil dan tindak lanjut pegawai tidak tersedia.';
+        }
+        $messages[] = 'Data tetap tersimpan. Tenggat tetap berjalan. Aktifkan kembali modul untuk memulihkan akses sesuai izin dan status periode.';
+
+        return implode(' ', $messages);
     }
 
     private function versionOf(ApplicationSetting $record): string
