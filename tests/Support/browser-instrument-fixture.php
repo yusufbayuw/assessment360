@@ -70,6 +70,16 @@ foreach ([AdminRole::SuperAdministrator, AdminRole::Analyst, AdminRole::Monitor]
         'active' => true,
     ]);
 }
+// Distinct administrator identities for the shared-NAT regression; ordinary native login.
+foreach (range(1, 10) as $index) {
+    User::factory()->create([
+        'name' => 'Admin REV-01 '.$index,
+        'email' => "rev01-admin-{$index}@example.test",
+        'password' => $password,
+        'role' => AdminRole::HumanResources,
+        'active' => true,
+    ]);
+}
 $template = InstrumentTemplate::create(['code' => 'BROWSER-QA', 'name' => 'Instrumen Browser QA']);
 $builder = app(InstrumentBuilder::class);
 $empty = $builder->start($actor, $template->id);

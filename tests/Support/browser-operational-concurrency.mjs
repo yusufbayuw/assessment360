@@ -90,6 +90,33 @@ try {
     await save(stale).click();
     await stale.getByText('Pengaturan disimpan', { exact: true }).waitFor();
     console.log('PASS FINAL-02: two authenticated tabs, preserved draft, stale save warning on desktop/mobile, reload and save');
+
+    // REV-01: each administrator uses a distinct cookie jar and the real Filament form.
+    const adminContexts = [];
+    try {
+        const admins = await Promise.all(Array.from({ length: 10 }, async (_, i) => {
+            const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+            adminContexts.push(ctx);
+            const login = await ctx.newPage();
+            await login.goto(base + '/admin/login');
+            await login.locator('input[type=email]').fill('rev01-admin-' + (i + 1) + '@example.test');
+            await login.locator('input[type=password]').fill(process.env.BROWSER_QA_PASSWORD);
+            return login;
+        }));
+        const start = Date.now();
+        const times = await Promise.all(admins.map(async login => {
+            const began = Date.now();
+            await login.locator('button[type=submit]').click();
+            await login.waitForURL(url => url.pathname === '/admin' || url.pathname === '/admin/');
+            return Date.now() - began;
+        }));
+        assert.ok(Date.now() - start < 60000, 'Ten valid administrator sign-ins must succeed in one limiter window');
+        await admins.at(-1).screenshot({ path: path.join(screenshots, 'rev01-admin-shared-ip-mobile.png') });
+        console.log('PASS REV-01: 10 concurrent native admin logins from one shared IP with persistent cache; max=' + Math.max(...times) + 'ms');
+    } finally {
+        await Promise.all(adminContexts.map(ctx => ctx.close()));
+    }
+
 } catch (error) {
     const target = stale ?? first;
     if (target) {
