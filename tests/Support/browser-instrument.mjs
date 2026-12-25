@@ -393,7 +393,7 @@ try {
     await open(base + '/admin/completion-progress?period=' + fixture.portalPeriod);
     await page.getByRole('link', { name: 'Daftar Penilai Belum Selesai', exact: true }).click();
     await page.waitForURL(url => url.pathname === '/admin/reviewer-accounts' && url.searchParams.get('filters[completion][value]') === 'incomplete');
-    await page.getByRole('row').filter({ hasText: fixture.portalAccount.username }).getByText('1 belum selesai', { exact: true }).waitFor();
+    await page.getByRole('row').filter({ hasText: fixture.portalAccount.username }).getByText('0 / 1 selesai', { exact: true }).waitFor();
     assert.equal(await page.locator('table tbody tr').filter({ has: page.locator('input[type=checkbox]') }).count(), 1);
     await page.screenshot({ path: path.join(screenshots, 'reviewer-follow-up.png'), animations: 'disabled' });
     console.log('PASS role workspace, internal bulk issuance preview/repeat, readiness and scoped follow-up');
