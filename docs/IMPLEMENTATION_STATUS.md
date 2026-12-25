@@ -1,11 +1,11 @@
 # Implementation status
 
-## Current release baseline — 24 December 2026
+## Current release baseline — 25 December 2026 (WIB)
 
-Main at `a841bf64727c7ffbc46d1a6bdb7245339f5e7f61` (PR #40):
-[CI run 51585440749](https://github.com/yusufbayuw/assessment360/actions/runs/51585440749)
-passed SQLite and MariaDB (169 tests; 5,403 and 5,406 assertions respectively),
-migration, build, formatting and Chromium QA.
+Main at `3aaee849af0fe4201ed298a1e0810127a2bf17aa` (PR #41, REV-05):
+[CI run 51686888767](https://github.com/yusufbayuw/assessment360/actions/runs/51686888767)
+passed SQLite and MariaDB, migration lifecycle, locked build, formatting,
+Blade compilation and isolated synthetic Chromium QA.
 
 | PRD roadmap | Delivered scope | Repository status |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ migration, build, formatting and Chromium QA.
 | REV-02 (#36–38) | Non-destructive correction, review-only retention, administrative resolution | Merged; [Governance SOP](GOVERNANCE_SOP.md) |
 | REV-03 (#39) | Mobile instrument-builder navigation simplification | Merged |
 | REV-04 (#40) | Settings recovery and module impact confirmation | Merged |
-| REV-05 | Accessibility/error recovery, synthetic persona QA and release acceptance checklist | Review candidate; exact-commit CI and approval required |
+| REV-05 (#41) | Accessibility/error recovery, synthetic persona QA and release acceptance checklist | Merged; main CI passed |
 
 Use [Release acceptance](RELEASE_ACCEPTANCE.md) for current technical checks
 and open operational gates RC-01 through RC-04. The PR is not deployment

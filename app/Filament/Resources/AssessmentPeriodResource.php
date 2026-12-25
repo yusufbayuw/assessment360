@@ -236,6 +236,8 @@ class AssessmentPeriodResource extends Resource
                 ->visible(fn (): bool => RetentionReview::allowed(Auth::guard('web')->user()))
                 ->color(fn (string $state): string => in_array($state, ['Ditahan', 'Perlu tinjauan', 'Perlu verifikasi tanggal'], true) ? 'warning' : 'gray'),
         ])->filters([
+            SelectFilter::make('id')->label('Periode')->searchable()
+                ->options(fn (): array => AssessmentPeriod::orderBy('name')->pluck('name', 'id')->all()),
             Filter::make('retention_due')->label('Perlu tinjauan retensi')
                 ->visible(fn (): bool => RetentionReview::allowed(Auth::guard('web')->user()))
                 ->query(fn ($query) => RetentionReview::allowed(Auth::guard('web')->user()) ? RetentionReview::due($query) : $query),

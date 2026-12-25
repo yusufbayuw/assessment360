@@ -26,6 +26,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Url;
 
 class ProcessResults extends Page implements HasTable
 {
@@ -39,6 +40,31 @@ class ProcessResults extends Page implements HasTable
 
     protected string $view = 'filament.pages.operations-table';
 
+    private const array PERIOD_STATUSES = [
+        PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized,
+        PeriodStatus::Published, PeriodStatus::Archived,
+    ];
+
+    #[Url(as: 'filters')]
+    public ?array $tableFilters = null;
+
+    public static function hasPeriodContext(?AssessmentPeriod $period): bool
+    {
+        return $period !== null && in_array($period->status, self::PERIOD_STATUSES, true);
+    }
+
+    public static function urlForPeriod(?AssessmentPeriod $period): string
+    {
+        return static::getUrl(static::hasPeriodContext($period)
+            ? ['filters' => ['id' => ['value' => $period->id]]]
+            : []);
+    }
+
+    private static function periodStatuses(): array
+    {
+        return array_map(fn (PeriodStatus $status): string => $status->value, self::PERIOD_STATUSES);
+    }
+
     public static function canAccess(): bool
     {
         return ApplicationSetting::enabled('results') && (Auth::guard('web')->user()?->hasPermission('results.process') || Auth::guard('web')->user()?->hasPermission('publication'));
@@ -48,9 +74,7 @@ class ProcessResults extends Page implements HasTable
     {
         abort_unless(static::canAccess(), 403);
 
-        return $table->stackedOnMobile()->query(AssessmentPeriod::query()->with(['processedBy', 'publishedBy', 'approvalSubmittedBy', 'replacementPeriod'])->whereIn('status', [
-            PeriodStatus::Closed->value, PeriodStatus::Processing->value, PeriodStatus::Finalized->value, PeriodStatus::Published->value, PeriodStatus::Archived->value,
-        ]))->heading('Periode Siap Diproses atau Dipublikasikan')->columns([
+        return $table->stackedOnMobile()->query(AssessmentPeriod::query()->with(['processedBy', 'publishedBy', 'approvalSubmittedBy', 'replacementPeriod'])->whereIn('status', self::periodStatuses()))->heading('Periode Siap Diproses atau Dipublikasikan')->columns([
             TextColumn::make('name')->label('Periode')->searchable()->sortable()->wrap(),
             TextColumn::make('status')->label('Status')->badge()->sortable()->formatStateUsing(fn (PeriodStatus $state, AssessmentPeriod $record): string => $state === PeriodStatus::Finalized && $record->publication_policy === PublicationApprovalPolicy::MakerChecker ? ($record->approval_return_reason !== null ? 'Perlu klarifikasi' : 'Menunggu pemeriksa') : $state->label())
                 ->color(fn (PeriodStatus $state): string => match ($state) {
@@ -67,6 +91,8 @@ class ProcessResults extends Page implements HasTable
             TextColumn::make('publishedBy.name')->label('Pemeriksa')->placeholder('—')->wrap(),
             TextColumn::make('ends_at')->label('Tenggat')->dateTime(timezone: ApplicationSetting::current()->timezone)->sortable(),
         ])->filters([
+            SelectFilter::make('id')->label('Periode')->searchable()
+                ->options(fn (): array => AssessmentPeriod::whereIn('status', self::periodStatuses())->orderBy('name')->pluck('name', 'id')->all()),
             SelectFilter::make('status')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring periode berdasarkan tahap hasil.')->hintIcon('heroicon-o-information-circle', 'Menampilkan tahap tertutup, proses, final atau publikasi. Memilih filter tidak menghitung hasil dan tidak menyetujui publikasi.'))->label('Status')->options(collect([PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published, PeriodStatus::Archived])->mapWithKeys(fn (PeriodStatus $status): array => [$status->value => $status->label()])->all()),
         ])->recordActions([
             Action::make('readiness')->label('Periksa Kecukupan')->color('gray')

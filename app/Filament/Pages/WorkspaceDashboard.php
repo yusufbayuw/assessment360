@@ -152,8 +152,11 @@ class WorkspaceDashboard extends Dashboard
             $add('Mapping penilai', 'Susun pasangan atau koreksi penugasan.', MapReviewers::getUrl($periodArgs), 'heroicon-o-user-group');
         }
         if (ProcessResults::canAccess()) {
-            $count = AssessmentPeriod::visibleTo(Auth::guard('web')->user())->whereIn('status', ['closed', 'finalized'])->count();
-            $add('Pengolahan dan publikasi', 'Periksa periode yang siap diolah atau disetujui publikasinya.', ProcessResults::getUrl(), 'heroicon-o-document-check', $count);
+            $contextual = ProcessResults::hasPeriodContext($period);
+            $count = $contextual
+                ? (int) in_array($period->status->value, ['closed', 'finalized'], true)
+                : AssessmentPeriod::visibleTo($actor)->whereIn('status', ['closed', 'finalized'])->count();
+            $add('Pengolahan dan publikasi', $contextual ? 'Periode: '.$period->name.'.' : 'Periksa semua periode yang siap diolah atau disetujui publikasinya.', ProcessResults::urlForPeriod($period), 'heroicon-o-document-check', $count);
         }
         $reportPeriod = null;
         if ($canResults) {
@@ -173,7 +176,9 @@ class WorkspaceDashboard extends Dashboard
             $add('Ekspor dan unduhan', 'Buat dan unduh dokumen sesuai hak akses.', ReportFiles::getUrl($exportArgs), 'heroicon-o-arrow-down-tray');
         }
         if (AssessmentPeriodResource::canAccess()) {
-            $add('Persiapan periode', 'Atur peserta, instrumen dan jadwal.', AssessmentPeriodResource::getUrl(), 'heroicon-o-calendar-days');
+            $add($period ? 'Kelola periode terpilih' : 'Persiapan periode',
+                $period ? 'Periode: '.$period->name.'. Hapus filter untuk melihat seluruh periode.' : 'Atur peserta, instrumen dan jadwal.',
+                AssessmentPeriodResource::getUrl(parameters: $period ? ['filters' => ['id' => ['value' => $period->id]]] : []), 'heroicon-o-calendar-days');
         }
         if (InstrumentVersionResource::canAccess()) {
             $add('Versi instrumen', 'Susun dimensi, indikator dan pertanyaan.', InstrumentVersionResource::getUrl(), 'heroicon-o-rectangle-stack');
