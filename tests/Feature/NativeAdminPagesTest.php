@@ -231,11 +231,9 @@ class NativeAdminPagesTest extends TestCase
             PositionResource::class => $all,
             EmployeeResource::class => $all,
             ReviewerCategoryResource::class => $all,
-            InstrumentTemplateResource::class => $operators,
             InstrumentVersionResource::class => $operators,
             ScoringPolicyResource::class => $operators,
             AssessmentPeriodResource::class => $operators,
-            IssueReviewerAccounts::class => $operators,
             ReviewerAccountResource::class => $operators,
             MapReviewers::class => $operators,
             ManageAssignments::class => $operators,
@@ -258,6 +256,10 @@ class NativeAdminPagesTest extends TestCase
             $paths[$page] = parse_url($page::getUrl(panel: 'admin'), PHP_URL_PATH);
         }
 
+        foreach ([InstrumentTemplateResource::class, IssueReviewerAccounts::class] as $page) {
+            $paths[$page] = parse_url($page::getUrl(panel: 'admin'), PHP_URL_PATH);
+        }
+
         // Filament's NavigationManager is request-scoped. Each dataset receives a
         // fresh Laravel application, rather than reusing mounted navigation after
         // switching users inside one feature-test application instance.
@@ -267,6 +269,8 @@ class NativeAdminPagesTest extends TestCase
         $user = User::factory()->create(['role' => $role, 'active' => true]);
         $response = $this->actingAs($user, 'web')->get('/admin')->assertOk();
         $visible = $this->sidebarPaths($response->getContent(), $paths);
+        $this->assertNotContains($paths[InstrumentTemplateResource::class], $visible);
+        $this->assertNotContains($paths[IssueReviewerAccounts::class], $visible);
         if ($masterOnly) {
             foreach ([InstrumentVersionResource::class, AssessmentPeriodResource::class, IssueReviewerAccounts::class, ReviewerAccountResource::class, MapReviewers::class, ManageAssignments::class, CompletionProgress::class, ProcessResults::class, AggregateResultResource::class, Settings::class, UserResource::class] as $page) {
                 $this->assertNotContains($paths[$page], $visible);

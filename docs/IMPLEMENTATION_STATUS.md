@@ -2,8 +2,8 @@
 
 ## Current release baseline — 25 December 2026 (WIB)
 
-Main at `3aaee849af0fe4201ed298a1e0810127a2bf17aa` (PR #41, REV-05):
-[CI run 51686888767](https://github.com/yusufbayuw/assessment360/actions/runs/51686888767)
+Main at `db5cd73ae2c4f580fc6b87d04805c1646e228dfc` (PR #42, SIM-01/05/06):
+[CI run 51713759316](https://github.com/yusufbayuw/assessment360/actions/runs/51713759316)
 passed SQLite and MariaDB, migration lifecycle, locked build, formatting,
 Blade compilation and isolated synthetic Chromium QA.
 
@@ -19,6 +19,19 @@ Use [Release acceptance](RELEASE_ACCEPTANCE.md) for current technical checks
 and open operational gates RC-01 through RC-04. The PR is not deployment
 approval. No new business policy, role, module, schema or dependency is part
 of REV-05.
+
+## Simplification roadmap
+
+| ID | Scope | Repository status |
+| --- | --- | --- |
+| SIM-01, SIM-05, SIM-06 (#42) | Period context, development follow-up, documentation | Merged; main CI passed |
+| SIM-02 | Single instrument navigation entry; templates and versions retain routes and permissions | Review candidate |
+| SIM-03 | Account workspace with direct period-aware individual and bulk issuance | Review candidate |
+| SIM-04 | Basic and collapsible advanced period settings; visible effective publication policy | Review candidate |
+
+SIM-02–04 preserve existing schema, modules, permissions, credential boundaries,
+validation and period lifecycle. Exact-commit regression and synthetic browser
+acceptance are required before merge. RC-01–04 remain open.
 
 ## Historical milestone notes
 

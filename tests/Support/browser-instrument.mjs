@@ -189,13 +189,14 @@ try {
     const sidebarPaths = await sidebar.locator('a[href]').evaluateAll(links => links.map(link => new URL(link.href).pathname));
     const expectedWorkflow = [
         '/admin/organizational-units', '/admin/positions', '/admin/employees', '/admin/reviewer-categories',
-        '/admin/instrument-templates', '/admin/instrument-versions', '/admin/scoring-policies', '/admin/assessment-periods',
-        '/admin/issue-reviewer-accounts', '/admin/reviewer-accounts', '/admin/map-reviewers', '/admin/manage-assignments', '/admin/completion-progress',
+        '/admin/instrument-versions', '/admin/scoring-policies', '/admin/assessment-periods',
+        '/admin/reviewer-accounts', '/admin/map-reviewers', '/admin/manage-assignments', '/admin/completion-progress',
         '/admin/process-results', '/admin/employee-acknowledgements', '/admin/aggregate-results', '/admin/unit-analytics', '/admin/development-plans',
         '/admin/report-files', '/admin/import-data',
     ];
     const systemPaths = ['/admin/settings', '/admin/role-permissions', '/admin/users', '/admin/document-templates', '/admin/audit-entries'];
-    assert.deepEqual(sidebarPaths.filter(item => expectedWorkflow.includes(item) || systemPaths.includes(item)), expectedWorkflow);
+    const legacyNavigationPaths = ['/admin/instrument-templates', '/admin/issue-reviewer-accounts'];
+    assert.deepEqual(sidebarPaths.filter(item => expectedWorkflow.includes(item) || systemPaths.includes(item) || legacyNavigationPaths.includes(item)), expectedWorkflow);
     await page.screenshot({ path: path.join(screenshots, 'workflow-sidebar-sdm.png') });
     console.log('PASS actual SDM sidebar workflow order and restricted system menu absence');
     const clippedLabels = await sidebar.locator('.fi-sidebar-item-label').evaluateAll(labels => labels
