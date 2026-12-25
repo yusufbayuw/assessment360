@@ -76,8 +76,8 @@ class ImportData extends Page implements HasTable
                 ->helperText('Pilih jenis data sebelum mengunduh template XLSX.')
                 ->hintIcon('heroicon-o-information-circle', 'Setiap jenis memiliki kolom dan validasi berbeda. Mengganti pilihan membatalkan pratinjau lama. Sistem memvalidasi isi sebelum konfirmasi; unggahan saja belum menyimpan data.')->label('Data yang Diimpor')->required()->options(static::types())->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview()),
             Select::make('period')
-                ->helperText('Pilih periode tujuan impor mapping.')
-                ->hintIcon('heroicon-o-information-circle', 'Hanya untuk impor penugasan. Periode harus terjadwal/terbuka dan belum berakhir. Akun, peserta, kategori, hubungan, kuota dan instrumen harus cocok dengan periode. Kolom alasan_pengecualian opsional hanya untuk Administrator Sistem jika kebijakan mengizinkan; mapping existing yang identik tidak dibuat ulang.')->label('Periode')->required()->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview())->visible(fn (Get $get): bool => $get('kind') === 'assignments')
+                ->helperText('Pilih periode tujuan impor penugasan.')
+                ->hintIcon('heroicon-o-information-circle', 'Hanya untuk impor penugasan. Periode harus terjadwal/terbuka dan belum berakhir. Akun, peserta, kategori, hubungan, kuota dan instrumen harus cocok dengan periode. Kolom alasan_pengecualian opsional hanya untuk Administrator Sistem jika kebijakan mengizinkan; penugasan yang sudah ada dan identik tidak dibuat ulang.')->label('Periode')->required()->searchable()->live()->afterStateUpdated(fn () => $this->resetPreview())->visible(fn (Get $get): bool => $get('kind') === 'assignments')
                 ->options(fn (): array => AssessmentPeriod::whereIn('status', [PeriodStatus::Scheduled->value, PeriodStatus::Open->value])
                     ->where('ends_at', '>', now())->pluck('name', 'id')->all()),
             FileUpload::make('file')
@@ -174,7 +174,7 @@ class ImportData extends Page implements HasTable
         $master = app(MasterSpreadsheet::class);
         $types = array_filter(MasterSpreadsheet::TYPES, fn (string $type): bool => Gate::allows('create', $master->model($type)), ARRAY_FILTER_USE_KEY);
         if (Gate::allows('create', AssessmentAssignment::class)) {
-            $types['assignments'] = 'Mapping Penilai';
+            $types['assignments'] = 'Atur Penugasan Penilai';
         }
 
         return $types;

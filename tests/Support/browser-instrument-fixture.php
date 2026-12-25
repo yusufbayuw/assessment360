@@ -312,7 +312,15 @@ $sharedAccounts = app(ReviewerCredentials::class)->issue($actor, $sharedPeriod->
     'type' => 'external_unidentified', 'quantity' => 36,
 ], (string) Str::uuid());
 
+$guidedDraft = AssessmentPeriod::create([
+    'name' => 'QA Guided Draf',
+    'year' => now()->year,
+    'starts_at' => now()->addDays(2),
+    'ends_at' => now()->addDays(3),
+]);
+
 echo json_encode([
+    'guidedDraft' => $guidedDraft->id,
     'sharedIpAccounts' => array_map(fn (array $entry): array => [
         'username' => $entry['account']->username, 'password' => $entry['password'],
     ], $sharedAccounts),

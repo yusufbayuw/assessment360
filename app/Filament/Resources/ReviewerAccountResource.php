@@ -20,6 +20,7 @@ use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
@@ -49,11 +50,22 @@ class ReviewerAccountResource extends Resource
             ->addSelect(['credential_copy_present' => DB::table('reviewer_letter_secrets')->selectRaw('1')->whereColumn('reviewer_account_id', 'reviewer_accounts.id')])
             ->when(Auth::guard('web')->user()?->hasPermission('recipients') ?? false, fn ($query) => $query->with('recipient.employee')))
             ->columns([
-                TextColumn::make('username')->label('Nama Pengguna')->searchable()->sortable(),
-                TextColumn::make('period.name')->label('Periode')->searchable()->sortable(),
+                TextColumn::make('username')->label('Nama Pengguna')->searchable()->sortable()->wrap(),
+                TextColumn::make('access')->label('Akses')->badge()
+                    ->state(fn (ReviewerAccount $record): string => $record->revoked_at !== null ? 'Dicabut' : ($record->period->status === PeriodStatus::Draft ? 'Periode draf' : ($record->usable() ? 'Aktif' : 'Kedaluwarsa')))
+                    ->color(fn (string $state): string => match ($state) {
+                        'Aktif' => 'success',
+                        'Dicabut' => 'danger',
+                        default => 'gray',
+                    })
+                    ->description(fn (ReviewerAccount $record): string => 'Kredensial: '.self::credentialStatus($record)),
                 TextColumn::make('assignments_count')->label('Penugasan')->sortable()
-                    ->description(fn (ReviewerAccount $record): ?string => $record->assignments_count > 0 ? $record->remaining_count.' belum selesai' : null),
-                TextColumn::make('recipient_display')->label('Penerima')
+                    ->formatStateUsing(fn (ReviewerAccount $record): string => ($record->assignments_count - $record->remaining_count).' / '.$record->assignments_count.' selesai'),
+                TextColumn::make('expires_at')->label('Batas Akses')
+                    ->state(fn (ReviewerAccount $record) => $record->expires_at?->min($record->period->ends_at) ?? $record->period->ends_at)
+                    ->dateTime(timezone: ApplicationSetting::current()->timezone),
+                TextColumn::make('period.name')->label('Periode')->searchable()->sortable()->wrap(),
+                TextColumn::make('recipient_display')->label('Penerima')->visibleFrom('md')->wrap()
                     ->visible(fn (): bool => Auth::guard('web')->user()?->hasPermission('recipients') ?? false)
                     ->state(fn (ReviewerAccount $record): ?string => Auth::guard('web')->user()->hasPermission('recipients') ? $record->recipient?->displayName() : null)
                     // The external name is encrypted; do not try to search ciphertext or expose it.
@@ -61,22 +73,6 @@ class ReviewerAccountResource extends Resource
                         ? $query->whereHas('recipient.employee', fn (Builder $employee): Builder => $employee->where(fn (Builder $person): Builder => $person
                             ->where('full_name', 'like', '%'.$search.'%')->orWhere('employee_number', 'like', '%'.$search.'%')))
                         : $query->whereRaw('1 = 0')),
-                TextColumn::make('credential_status')->label('Kredensial')->badge()
-                    ->state(fn (ReviewerAccount $record): string => ! app(ReviewerLetterSecrets::class)->eligible($record) ? 'Tidak aktif'
-                        : ($record->credential_copy_present ? 'Tersedia' : 'Perlu reset'))
-                    ->color(fn (string $state): string => match ($state) {
-                        'Tersedia' => 'success', 'Perlu reset' => 'warning', default => 'gray',
-                    }),
-                TextColumn::make('access')->label('Akses')->badge()
-                    ->state(fn (ReviewerAccount $record): string => $record->revoked_at !== null ? 'Dicabut' : ($record->period->status === PeriodStatus::Draft ? 'Periode draf' : ($record->usable() ? 'Aktif' : 'Kedaluwarsa')))
-                    ->color(fn (string $state): string => match ($state) {
-                        'Aktif' => 'success',
-                        'Dicabut' => 'danger',
-                        default => 'gray',
-                    }),
-                TextColumn::make('expires_at')->label('Batas Akses')
-                    ->state(fn (ReviewerAccount $record) => $record->expires_at?->min($record->period->ends_at) ?? $record->period->ends_at)
-                    ->dateTime(timezone: ApplicationSetting::current()->timezone),
             ])->filters([
                 SelectFilter::make('assessment_period_id')->modifyFormFieldUsing(fn ($field) => $field->helperText('Saring akun berdasarkan periode.')->hintIcon('heroicon-o-information-circle', 'Akun penilai berlaku pada periode asalnya. Filter hanya membatasi daftar; tidak memindahkan akun.'))->label('Periode')->relationship('period', 'name')->searchable()->preload(),
                 SelectFilter::make('completion')->modifyFormFieldUsing(fn ($field) => $field->helperText('Tampilkan akun yang masih mempunyai tugas tertunda.')->hintIcon('heroicon-o-information-circle', 'Menghitung penugasan yang belum selesai. Akun dapat tetap muncul meskipun aksesnya dicabut atau kedaluwarsa; periksa status akses sebelum tindak lanjut.'))->label('Tindak Lanjut')->options(['incomplete' => 'Ada penugasan belum selesai'])
@@ -103,11 +99,21 @@ class ReviewerAccountResource extends Resource
             ])->recordActions([
                 Action::make('credentials')->label('Kredensial')->icon('heroicon-o-key')->authorize('print')
                     ->url(fn (ReviewerAccount $record): string => IssueReviewerAccounts::getUrl(['operation' => 'print', 'account_ids' => [$record->id]])),
-                Action::make('map')->label('Mapping Penilai')->icon('heroicon-o-user-group')
+                Action::make('map')->label('Atur Penugasan Penilai')->icon('heroicon-o-user-group')
                     ->visible(fn (ReviewerAccount $record): bool => MapReviewers::canAccess() && app(ReviewerLetterSecrets::class)->eligible($record))
                     ->url(fn (ReviewerAccount $record): string => MapReviewers::getUrl(['period' => $record->assessment_period_id, 'reviewer' => $record->id])),
                 ActionGroup::make([
-                    Action::make('manageAssignments')->label('Kelola Penugasan')->icon('heroicon-o-clipboard-document-list')
+                    Action::make('details')->label('Detail akun')->icon('heroicon-o-information-circle')->authorize('view')
+                        ->modalHeading('Detail akun penilai')
+                        ->schema(fn (ReviewerAccount $record): array => [
+                            TextEntry::make('username')->label('Nama pengguna')->state($record->username),
+                            TextEntry::make('period')->label('Periode')->state($record->period->name),
+                            TextEntry::make('credential')->label('Kredensial')->state(self::credentialStatus($record)),
+                            ...(Auth::guard('web')->user()?->hasPermission('recipients') ? [
+                                TextEntry::make('recipient')->label('Penerima')->state($record->recipient?->displayName())->placeholder('Tidak ada penerima'),
+                            ] : []),
+                        ])->modalSubmitAction(false)->modalCancelActionLabel('Tutup'),
+                    Action::make('manageAssignments')->label('Penugasan yang Sudah Dibuat')->icon('heroicon-o-clipboard-document-list')
                         ->visible(fn (): bool => ManageAssignments::canAccess())
                         ->url(fn (ReviewerAccount $record): string => ManageAssignments::getUrl(['period' => $record->assessment_period_id, 'reviewer' => $record->id])),
                     self::accessAction('extend'),
@@ -141,6 +147,12 @@ class ReviewerAccountResource extends Resource
                         }),
                 ])->label('Aksi Massal')->visible(fn (): bool => Gate::allows('create', ReviewerAccount::class)),
             ])->defaultSort('id', 'desc');
+    }
+
+    private static function credentialStatus(ReviewerAccount $record): string
+    {
+        return ! app(ReviewerLetterSecrets::class)->eligible($record) ? 'Tidak aktif'
+            : ($record->credential_copy_present ? 'Tersedia' : 'Perlu reset');
     }
 
     private static function accessFields(): array

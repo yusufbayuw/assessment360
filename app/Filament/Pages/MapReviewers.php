@@ -33,7 +33,7 @@ class MapReviewers extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static ?string $title = 'Mapping Penilai';
+    protected static ?string $title = 'Atur Penugasan Penilai';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
 
@@ -79,9 +79,9 @@ class MapReviewers extends Page implements HasTable
             Action::make('readiness')->label('Periksa Kesiapan')->icon('heroicon-o-clipboard-document-check')->color('gray')
                 ->visible(fn (): bool => AssessmentReadiness::canAccess())
                 ->url(fn (): string => AssessmentReadiness::getUrl(['period' => $this->data['period_id'] ?? null])),
-            Action::make('manageAssignments')->label('Kelola Penugasan')->icon('heroicon-o-clipboard-document-list')
+            Action::make('manageAssignments')->label('Penugasan yang Sudah Dibuat')->icon('heroicon-o-clipboard-document-list')
                 ->url(fn (): string => ManageAssignments::getUrl(['period' => $this->data['period_id'] ?? null])),
-            Action::make('importMapping')->label('Impor Mapping Excel')->color('gray')->icon('heroicon-o-arrow-up-tray')
+            Action::make('importMapping')->label('Impor Penugasan Excel')->color('gray')->icon('heroicon-o-arrow-up-tray')
                 ->visible(fn (): bool => array_key_exists('assignments', ImportData::types()))
                 ->url(fn (): string => ImportData::getUrl(['kind' => 'assignments', 'period' => $this->data['period_id'] ?? null])),
         ];
@@ -92,7 +92,7 @@ class MapReviewers extends Page implements HasTable
         return $schema->statePath('data')->columns(2)->components([
             Select::make('period_id')
                 ->helperText('Pilih periode dengan peserta dan aturan yang sudah dibekukan.')
-                ->hintIcon('heroicon-o-information-circle', 'Periode harus terjadwal atau terbuka dan belum berakhir. Mengganti periode mengosongkan pilihan kategori, akun, peserta dan unit. Mapping dibuat hanya setelah pratinjau dan konfirmasi.')->label('Periode')->required()->searchable()->live()
+                ->hintIcon('heroicon-o-information-circle', 'Periode harus terjadwal atau terbuka dan belum berakhir. Mengganti periode mengosongkan pilihan kategori, akun, peserta dan unit. Penugasan dibuat hanya setelah pratinjau dan konfirmasi.')->label('Periode')->required()->searchable()->live()
                 ->options(fn (): array => WorkspacePeriod::issuable()->pluck('name', 'id')->all())
                 ->afterStateUpdated(function (Set $set): void {
                     foreach (['category_id', 'reviewer_id', 'reviewer_ids', 'participant_id', 'participant_ids', 'unit_id'] as $field) {
@@ -102,7 +102,7 @@ class MapReviewers extends Page implements HasTable
                 }),
             Select::make('mode')
                 ->helperText('Pilih pola hubungan penilai dan pegawai.')
-                ->hintIcon('heroicon-o-information-circle', 'Satu penilai ke banyak peserta, satu peserta ke banyak penilai, unit, hierarki, atau penilaian diri otomatis. Mode diri mencari akun internal milik peserta; mode lain tetap memerlukan kategori dan akun yang sesuai. Sistem menolak pasangan ganda dengan kategori berbeda.')->label('Cara Mapping')->required()->live()->options([
+                ->hintIcon('heroicon-o-information-circle', 'Satu penilai ke banyak peserta, satu peserta ke banyak penilai, unit, hierarki, atau penilaian diri otomatis. Mode diri mencari akun internal milik peserta; mode lain tetap memerlukan kategori dan akun yang sesuai. Sistem menolak pasangan ganda dengan kategori berbeda.')->label('Cara Menentukan Penilai')->required()->live()->options([
                     'reviewer' => 'Satu penilai ke beberapa pegawai',
                     'employee' => 'Satu pegawai ke beberapa penilai',
                     'unit' => 'Penilai ke seluruh peserta dalam satu unit',
@@ -254,7 +254,7 @@ class MapReviewers extends Page implements HasTable
                 }),
             ])
             ->headerActions([
-                Action::make('confirmMapping')->label('Konfirmasi Mapping')->icon('heroicon-o-check-circle')
+                Action::make('confirmMapping')->label('Konfirmasi Penugasan')->icon('heroicon-o-check-circle')
                     ->visible(fn (): bool => $this->preview !== [])
                     ->requiresConfirmation()->modalDescription('Terapkan seluruh pasangan pada pratinjau?')
                     ->action(fn () => $this->confirmMapping(app(AssignmentMapping::class))),

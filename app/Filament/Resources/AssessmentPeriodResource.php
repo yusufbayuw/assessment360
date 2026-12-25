@@ -329,9 +329,9 @@ class AssessmentPeriodResource extends Resource
                             ->hintIcon('heroicon-o-information-circle', 'Alasan wajib dicatat untuk audit. Hanya dapat kembali ke draf sebelum ada draf jawaban, respons atau hasil. Penugasan yang belum disentuh dan snapshot peserta dihapus, tetapi akun tetap ada.')->label('Alasan')->options(fn (): array => AdministrativeMasterData::options('period'))->required(),
                         Checkbox::make('confirmed')
                             ->helperText('Centang setelah memahami dampaknya.')
-                            ->hintIcon('heroicon-o-information-circle', 'Wajib untuk melanjutkan. Mapping lama yang belum disentuh dibuang dan harus dibuat ulang setelah jadwal baru; akun penilai tetap ada dan versi instrumen yang pernah dibekukan tetap beku.')->label('Saya memahami penugasan yang belum disentuh akan dihapus dan perlu dibuat ulang. Akun penilai tetap ada.')->accepted()->required(),
+                            ->hintIcon('heroicon-o-information-circle', 'Wajib untuk melanjutkan. Penugasan lama yang belum disentuh dibuang dan harus dibuat ulang setelah jadwal baru; akun penilai tetap ada dan versi instrumen yang pernah dibekukan tetap beku.')->label('Saya memahami penugasan yang belum disentuh akan dihapus dan perlu dibuat ulang. Akun penilai tetap ada.')->accepted()->required(),
                     ])
-                    ->modalDescription('Hanya tersedia sebelum ada draf atau jawaban terkirim. Versi instrumen yang pernah dibekukan tetap beku. Setelah memperbaiki konfigurasi, jadwalkan kembali dan buat ulang mapping.')
+                    ->modalDescription('Hanya tersedia sebelum ada draf atau jawaban terkirim. Versi instrumen yang pernah dibekukan tetap beku. Setelah memperbaiki konfigurasi, jadwalkan kembali dan buat ulang penugasan.')
                     ->action(fn (AssessmentPeriod $record, array $data) => app(PeriodLifecycle::class)->returnToDraft(Auth::guard('web')->user(), $record->id, $data['reason'])),
                 Action::make('issueReviewers')->label('Terbitkan Akun Penilai')->icon('heroicon-o-user-plus')
                     ->visible(fn (AssessmentPeriod $record): bool => IssueReviewerAccounts::canAccess()

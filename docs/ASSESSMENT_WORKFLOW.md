@@ -15,7 +15,7 @@
 3. Distribute letters individually. In Akun Penilai, choose Kredensial, confirm confidentiality, and view/copy or download PDF or Excel with the existing password when an encrypted copy exists. Old print bookmarks redirect to this confirmed workflow. Older accounts without a copy require reset once; reset ends existing sessions. The optional assessed-employee list is hidden by default; the portal is authoritative.
 4. At the scheduled start, reviewers can sign in, save a server-side draft, review it and submit it. Monitor completion and follow up using the separate monitoring page.
 5. A deadline extension requires an allowed reason. A closed period can be reopened by extending its deadline before processing results. Per-account or same-period batch access extension does not rotate credentials. Restore a revoked account with a new password and download its credentials.
-6. Kelola Penugasan lets SDM and Super Admin replace or cancel an unsubmitted assignment with a reason and explicit confirmation. A replaced assignment gets a fresh ID; drafts are discarded without being read. Completed submissions remain immutable.
+6. Penugasan yang Sudah Dibuat lets SDM and Super Admin replace or cancel an unsubmitted assignment with a reason and explicit confirmation. A replaced assignment gets a fresh ID; drafts are discarded without being read. Completed submissions remain immutable.
 7. Before any existing draft or completed response, use Kembalikan ke Draf to correct a scheduled/open period. Untouched pending mappings and frozen participant snapshots are removed; existing reviewer accounts, credentials and participant plan overrides remain. Previously frozen instrument versions stay immutable. Reschedule and remap before distributing assignments again.
 
 ## Close and release
@@ -58,3 +58,21 @@ resolve that request once, without changing the result. Timestamps and actions
 are audited; text is encrypted at rest and is not copied into audit events.
 Do not include or disclose reviewer identities in feedback or clarification.
 When the deadline passes, reading remains available but new confirmation closes.
+
+## Guided Workspace
+
+The dashboard selects the existing operational period by default when available.
+Authorized configuration users can additionally select draft periods and review
+configuration readiness; drafts do not become eligible for account issuance or
+assignment mapping. The next-action block changes with the period status and
+permissions. The four-stage indicator describes current assessment context,
+not completion of development activities. Held, replaced or superseded results
+are not recommended for use. Historical published reports, when available, are
+explicitly labelled with their own period rather than treated as current results.
+
+When no period is visible, authorized configuration users get links to the
+existing master data, instrument, scoring and period screens, not an additional
+wizard. Other roles see only their authorized workspace. In Akun Penilai the
+mobile summary prioritizes access, credential state, completion and effective
+deadline; use Detail akun for the recipient when authorized. No password,
+answer content or recipient identity is added to the existing access boundary.

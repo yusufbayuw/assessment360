@@ -61,7 +61,7 @@ class NativeAdminPagesTest extends TestCase
         }
         $this->get(MapReviewers::getUrl(panel: 'admin'))->assertOk()
             ->assertSee('Pilih periode dengan peserta dan aturan yang sudah dibekukan.')
-            ->assertSee('Mapping dibuat hanya setelah pratinjau dan konfirmasi.');
+            ->assertSee('Penugasan dibuat hanya setelah pratinjau dan konfirmasi.');
         $this->get(ImportData::getUrl(panel: 'admin'))->assertOk()
             ->assertSee('Unggah template XLSX yang sesuai, maksimal 5 MB.')
             ->assertSee('Pratinjau dan konfirmasi diperlukan sebelum perubahan disimpan.');
