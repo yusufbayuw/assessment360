@@ -5,6 +5,14 @@ and G-10 (current documentation and release controls). The release candidate
 is the exact reviewed PR commit; this document is a checklist, not an approval
 record. All technical acceptance uses disposable synthetic records only.
 
+REV-05 was merged as PR #41. Main commit
+`3aaee849af0fe4201ed298a1e0810127a2bf17aa` passed
+[CI run 51686888767](https://github.com/yusufbayuw/assessment360/actions/runs/51686888767)
+on 25 December 2026 (WIB), including SQLite, MariaDB, migrations, locked build,
+Blade compilation, formatting and synthetic Chromium QA. This records the
+REV-05 baseline, not acceptance of a later candidate or operational sign-off.
+The four owner/operator gates below remain open.
+
 ## Technical acceptance
 
 | Persona | Representative synthetic UAT | Evidence |

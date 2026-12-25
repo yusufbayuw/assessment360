@@ -63,7 +63,7 @@ class CompletionProgress extends Page implements HasTable
                 ->url(fn (): string => AssessmentReadiness::getUrl(['period' => $this->data['period_id'] ?? null])),
             Action::make('processResults')->label('Pengolahan Hasil')->color('gray')->icon('heroicon-o-arrow-right')
                 ->visible(fn (): bool => ProcessResults::canAccess() && in_array($this->selectedPeriod()?->status, [PeriodStatus::Closed, PeriodStatus::Processing, PeriodStatus::Finalized, PeriodStatus::Published], true))
-                ->url(fn (): string => ProcessResults::getUrl()),
+                ->url(fn (): string => ProcessResults::urlForPeriod($this->selectedPeriod())),
         ];
     }
 

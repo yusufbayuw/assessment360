@@ -318,6 +318,11 @@ echo json_encode([
     ], $sharedAccounts),
     'longPortalAccount' => ['username' => $longIssued['account']->username, 'password' => $longIssued['password']],
     'reportPeriod' => $reportPeriod->id,
+    'taskContinuity' => [
+        'periodName' => $reportPeriod->name,
+        'otherReportUrl' => AggregateResultResource::getUrl('view', ['record' => AggregateResult::where('assessment_period_id', $reportPeriod->id)->where('id', '!=', $reportResult->id)->firstOrFail()], panel: 'admin'),
+        'otherParticipantLabel' => $reportPeriod->participants()->where('id', '!=', $reportTarget->id)->firstOrFail()->identity_snapshot['name'].' · '.$reportPeriod->name,
+    ],
     'employeePortal' => ['username' => $scenario->employee->employee_number, 'result' => $reportResult->id, 'otherResult' => AggregateResult::where('assessment_period_id', $reportPeriod->id)->where('id', '!=', $reportResult->id)->firstOrFail()->id],
     'reportUrl' => AggregateResultResource::getUrl('view', ['record' => $reportResult], panel: 'admin'),
     'empty' => $empty->id,

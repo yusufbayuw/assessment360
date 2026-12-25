@@ -126,6 +126,7 @@ jobs:
           # Preserve the legacy UI scenarios' request-local cache. Their synthetic
           # administrator sign-ins must not consume the concurrency suite's budget.
           start_browser_server
+          node tests/Support/browser-task-continuity.mjs
           node tests/Support/browser-instrument.mjs
           node tests/Support/browser-scoring-policy.mjs
           stop_browser_server
