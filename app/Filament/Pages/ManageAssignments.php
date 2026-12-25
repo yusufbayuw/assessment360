@@ -34,7 +34,7 @@ class ManageAssignments extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static ?string $title = 'Kelola Penugasan';
+    protected static ?string $title = 'Penugasan yang Sudah Dibuat';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
 
@@ -82,7 +82,7 @@ class ManageAssignments extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('map')->label('Tambah Mapping')->icon('heroicon-o-plus')
+            Action::make('map')->label('Tambah Penugasan')->icon('heroicon-o-plus')
                 ->url(fn (): string => MapReviewers::getUrl(['period' => $this->data['period_id'] ?? null, 'reviewer' => $this->data['reviewer_id'] ?? null])),
         ];
     }

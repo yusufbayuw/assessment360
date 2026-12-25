@@ -2,8 +2,8 @@
 
 ## Current release baseline — 25 December 2026 (WIB)
 
-Main at `db5cd73ae2c4f580fc6b87d04805c1646e228dfc` (PR #42, SIM-01/05/06):
-[CI run 51713759316](https://github.com/yusufbayuw/assessment360/actions/runs/51713759316)
+Main at `009313462e8208a314f6b2c716191a0ef072bc10` (PR #43, SIM-02/03/04):
+[CI run 51720132058](https://github.com/yusufbayuw/assessment360/actions/runs/51720132058)
 passed SQLite and MariaDB, migration lifecycle, locked build, formatting,
 Blade compilation and isolated synthetic Chromium QA.
 
@@ -25,13 +25,25 @@ of REV-05.
 | ID | Scope | Repository status |
 | --- | --- | --- |
 | SIM-01, SIM-05, SIM-06 (#42) | Period context, development follow-up, documentation | Merged; main CI passed |
-| SIM-02 | Single instrument navigation entry; templates and versions retain routes and permissions | Review candidate |
-| SIM-03 | Account workspace with direct period-aware individual and bulk issuance | Review candidate |
-| SIM-04 | Basic and collapsible advanced period settings; visible effective publication policy | Review candidate |
+| SIM-02 | Single instrument navigation entry; templates and versions retain routes and permissions | Merged; main CI passed |
+| SIM-03 | Account workspace with direct period-aware individual and bulk issuance | Merged; main CI passed |
+| SIM-04 | Basic and collapsible advanced period settings; visible effective publication policy | Merged; main CI passed |
 
 SIM-02–04 preserve existing schema, modules, permissions, credential boundaries,
 validation and period lifecycle. Exact-commit regression and synthetic browser
 acceptance are required before merge. RC-01–04 remain open.
+
+## Guided Workspace UX (review candidate)
+
+| ID | Scope |
+| --- | --- |
+| UX-01 | Period-status guidance, one contextual next action when authorized, grouped quick access |
+| UX-02 | Permission-aware first-use setup guide using existing resources; no new setup state |
+| UX-03 | Consistent Indonesian labels for assignment configuration and context |
+| UX-04 | Compact mobile account summary and authorized read-only details |
+
+No changes to scoring, lifecycle, role policies, anonymity, schema or dependencies.
+Exact-commit regression and browser QA are required before merge; RC-01–04 remain open.
 
 ## Historical milestone notes
 
