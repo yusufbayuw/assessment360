@@ -37,7 +37,7 @@ class ReviewerAccountResource extends Resource
 
     protected static ?string $modelLabel = 'Akun Penilai';
 
-    protected static ?string $navigationLabel = 'Daftar Akun Penilai';
+    protected static ?string $navigationLabel = 'Akun Penilai';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
 

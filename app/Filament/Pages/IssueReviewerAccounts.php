@@ -33,6 +33,8 @@ class IssueReviewerAccounts extends Page
 {
     protected static ?string $title = 'Penerbitan Akun & Surat';
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|\UnitEnum|null $navigationGroup = 'Pelaksanaan';
 
     protected static ?int $navigationSort = 210;

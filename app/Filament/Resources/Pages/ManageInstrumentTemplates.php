@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Pages;
 
 use App\Filament\Resources\InstrumentTemplateResource;
 use App\Filament\Resources\InstrumentVersionResource;
-use App\Models\InstrumentTemplate;
 use Filament\Actions\Action;
 
 class ManageInstrumentTemplates extends ManageConfiguration
@@ -15,8 +14,8 @@ class ManageInstrumentTemplates extends ManageConfiguration
     {
         return [
             ...parent::getHeaderActions(),
-            Action::make('versions')->label('Kelola Versi Instrumen')->color('gray')->icon('heroicon-o-arrow-right')
-                ->visible(fn (): bool => InstrumentVersionResource::canAccess() && InstrumentTemplate::query()->exists())
+            Action::make('versions')->label('Kembali ke Instrumen Penilaian')->color('gray')->icon('heroicon-o-arrow-left')
+                ->visible(fn (): bool => InstrumentVersionResource::canAccess())
                 ->url(InstrumentVersionResource::getUrl()),
         ];
     }

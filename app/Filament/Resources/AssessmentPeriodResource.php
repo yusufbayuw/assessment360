@@ -37,6 +37,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -64,44 +65,58 @@ class AssessmentPeriodResource extends Resource
         $timezone = ApplicationSetting::current()->timezone;
 
         return $schema->components([
-            TextInput::make('name')
-                ->helperText('Nama periode yang membedakan siklus penilaian.')
-                ->hintIcon('heroicon-o-information-circle', 'Wajib dan unik, maksimal 255 karakter. Ditampilkan pada dashboard, portal, surat dan laporan. Gunakan nama yang memudahkan pemilihan periode.')->label('Nama Periode')->maxLength(255)->unique(ignoreRecord: true)->required(),
-            Textarea::make('description')
-                ->helperText('Opsional, jelaskan tujuan atau cakupan siklus.')
-                ->hintIcon('heroicon-o-information-circle', 'Maksimal 4.000 karakter. Deskripsi memberikan konteks periode, termasuk bagi penilai; tidak mengubah aturan skor atau batas akses. Jangan cantumkan informasi rahasia.')->label('Deskripsi')->maxLength(4000),
-            TextInput::make('year')
-                ->helperText('Tahun referensi administratif.')
-                ->hintIcon('heroicon-o-information-circle', 'Bilangan bulat 2000–2200. Digunakan untuk mengelompokkan periode, bukan untuk membuka atau menutup pengisian; waktu aktual ditentukan oleh Mulai dan Tenggat.')->label('Tahun')->integer()->minValue(2000)->maxValue(2200)->default(now($timezone)->year)->required(),
-            DateTimePicker::make('starts_at')
-                ->helperText('Waktu mulai pengisian.')
-                ->hintIcon('heroicon-o-information-circle', 'Gunakan zona waktu tampilan aplikasi. Harus lebih awal dari tenggat. Jadwal membuka periode otomatis ketika waktunya tiba; akun yang masih berlaku baru dapat mengisi saat periode terbuka.')->label('Mulai')->timezone($timezone)->seconds(false)->required(),
-            DateTimePicker::make('ends_at')
-                ->helperText('Waktu terakhir penilaian dapat dikirim.')
-                ->hintIcon('heroicon-o-information-circle', 'Harus setelah waktu mulai dan masih di masa depan saat penjadwalan. Sistem menutup periode otomatis dan menolak perubahan jawaban setelah tenggat, meskipun scheduler terlambat.')->label('Tenggat')->timezone($timezone)->seconds(false)->after('starts_at')->required(),
-            DateTimePicker::make('publish_not_before')
-                ->helperText('Opsional, waktu paling awal untuk menyetujui publikasi.')
-                ->hintIcon('heroicon-o-information-circle', 'Harus sama dengan atau setelah tenggat. Mengisi tanggal ini menunda persetujuan publikasi hingga waktu tersebut; hasil tetap harus diproses dan disetujui manual. Kosong bukan berarti publikasi otomatis.')->label('Publikasi Paling Awal')->timezone($timezone)->seconds(false)->afterOrEqual('ends_at'),
-            Select::make('publication_policy')->label('Kebijakan Persetujuan Publikasi')
-                ->options(collect(PublicationApprovalPolicy::cases())->mapWithKeys(fn (PublicationApprovalPolicy $policy): array => [$policy->value => $policy->label()])->all())
-                ->default(PublicationApprovalPolicy::MakerChecker->value)->required()
-                ->disabled(fn (): bool => ! Auth::guard('web')->user()->hasPermission('system'))
-                ->helperText('Maker-checker: pemeriksa harus berbeda dari pemroses dan pengaju terakhir. Persetujuan langsung: satu pengguna berwenang dapat memproses dan menerbitkan. Hanya Administrator Sistem dapat mengubah kebijakan pada draf.'),
-            Select::make('scope_unit_ids')
-                ->helperText('Pilih unit dengan pegawai yang akan dinilai.')
-                ->hintIcon('heroicon-o-information-circle', 'Pilih unit aktif. Cakupan menghasilkan peserta dari pegawai aktif dengan unit dan jabatan aktif. Gabungkan dengan pegawai tambahan bila perlu. Daftar peserta dibekukan saat penjadwalan.')->label('Unit Peserta')->multiple()->searchable()
-                ->options(fn (): array => OrganizationalUnit::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
-            Toggle::make('include_subunits')
-                ->hintIcon('heroicon-o-information-circle', 'Aktif berarti cakupan unit yang dipilih juga mencakup unit turunannya yang memenuhi syarat aktif. Tidak menambah unit di luar hierarki. Berlaku saat penyusunan cakupan sebelum snapshot peserta dibekukan.')->label('Sertakan subunit aktif')->default(false)->helperText('Opsional: cakupan unit mencakup turunannya.'),
-            Select::make('scope_employee_ids')
-                ->helperText('Tambahkan peserta tertentu di luar pilihan unit.')
-                ->hintIcon('heroicon-o-information-circle', 'Pilih pegawai aktif yang memiliki unit dan jabatan aktif. Pilihan digabung dengan cakupan unit tanpa duplikasi. Peserta yang dipilih di sini ikut dinilai, bukan otomatis menjadi penilai.')->label('Pegawai Tambahan')->multiple()->searchable()
-                ->getSearchResultsUsing(fn (string $search): array => Employee::where('active', true)->where('full_name', 'like', '%'.$search.'%')->limit(50)->pluck('full_name', 'id')->all())
-                ->getOptionLabelsUsing(fn (array $values): array => Employee::whereKey($values)->pluck('full_name', 'id')->all())
-                ->rules(['array']),
-            Select::make('scoring_policy_id')
-                ->hintIcon('heroicon-o-information-circle', 'Template menjadi konfigurasi bagi peserta tanpa override khusus. Boleh kosong hanya jika seluruh peserta memiliki konfigurasi sendiri. Kategori, bobot, minimum, anonimitas dan versi yang berlaku disalin ke snapshot saat periode dijadwalkan.')->label('Template Pembobotan Default (opsional)')->relationship('scoringPolicy', 'name')->searchable()->preload()->exists('scoring_policies', 'id')
-                ->helperText('Pilih satu template untuk mayoritas peserta. Kosongkan hanya jika seluruh peserta diatur khusus. Bobot dan minimum penilai berasal dari template ini.'),
+            Section::make('Konfigurasi Dasar')->columns(2)->columnSpanFull()->schema([
+                TextInput::make('name')
+                    ->helperText('Nama periode yang membedakan siklus penilaian.')
+                    ->hintIcon('heroicon-o-information-circle', 'Wajib dan unik, maksimal 255 karakter. Ditampilkan pada dashboard, portal, surat dan laporan. Gunakan nama yang memudahkan pemilihan periode.')->label('Nama Periode')->maxLength(255)->unique(ignoreRecord: true)->required(),
+                Textarea::make('description')
+                    ->helperText('Opsional, jelaskan tujuan atau cakupan siklus.')
+                    ->hintIcon('heroicon-o-information-circle', 'Maksimal 4.000 karakter. Deskripsi memberikan konteks periode, termasuk bagi penilai; tidak mengubah aturan skor atau batas akses. Jangan cantumkan informasi rahasia.')->label('Deskripsi')->maxLength(4000),
+                TextInput::make('year')
+                    ->helperText('Tahun referensi administratif.')
+                    ->hintIcon('heroicon-o-information-circle', 'Bilangan bulat 2000–2200. Digunakan untuk mengelompokkan periode, bukan untuk membuka atau menutup pengisian; waktu aktual ditentukan oleh Mulai dan Tenggat.')->label('Tahun')->integer()->minValue(2000)->maxValue(2200)->default(now($timezone)->year)->required(),
+                DateTimePicker::make('starts_at')
+                    ->helperText('Waktu mulai pengisian.')
+                    ->hintIcon('heroicon-o-information-circle', 'Gunakan zona waktu tampilan aplikasi. Harus lebih awal dari tenggat. Jadwal membuka periode otomatis ketika waktunya tiba; akun yang masih berlaku baru dapat mengisi saat periode terbuka.')->label('Mulai')->timezone($timezone)->seconds(false)->required(),
+                DateTimePicker::make('ends_at')
+                    ->helperText('Waktu terakhir penilaian dapat dikirim.')
+                    ->hintIcon('heroicon-o-information-circle', 'Harus setelah waktu mulai dan masih di masa depan saat penjadwalan. Sistem menutup periode otomatis dan menolak perubahan jawaban setelah tenggat, meskipun scheduler terlambat.')->label('Tenggat')->timezone($timezone)->seconds(false)->after('starts_at')->required(),
+                Select::make('scope_unit_ids')
+                    ->helperText('Pilih unit dengan pegawai yang akan dinilai.')
+                    ->hintIcon('heroicon-o-information-circle', 'Pilih unit aktif. Cakupan menghasilkan peserta dari pegawai aktif dengan unit dan jabatan aktif. Gabungkan dengan pegawai tambahan bila perlu. Daftar peserta dibekukan saat penjadwalan.')->label('Unit Peserta')->multiple()->searchable()
+                    ->options(fn (): array => OrganizationalUnit::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
+                Toggle::make('include_subunits')
+                    ->hintIcon('heroicon-o-information-circle', 'Aktif berarti cakupan unit yang dipilih juga mencakup unit turunannya yang memenuhi syarat aktif. Tidak menambah unit di luar hierarki. Berlaku saat penyusunan cakupan sebelum snapshot peserta dibekukan.')->label('Sertakan subunit aktif')->default(false)->helperText('Opsional: cakupan unit mencakup turunannya.'),
+                Select::make('scope_employee_ids')
+                    ->helperText('Tambahkan peserta tertentu di luar pilihan unit.')
+                    ->hintIcon('heroicon-o-information-circle', 'Pilih pegawai aktif yang memiliki unit dan jabatan aktif. Pilihan digabung dengan cakupan unit tanpa duplikasi. Peserta yang dipilih di sini ikut dinilai, bukan otomatis menjadi penilai.')->label('Pegawai Tambahan')->multiple()->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => Employee::where('active', true)->where('full_name', 'like', '%'.$search.'%')->limit(50)->pluck('full_name', 'id')->all())
+                    ->getOptionLabelsUsing(fn (array $values): array => Employee::whereKey($values)->pluck('full_name', 'id')->all())
+                    ->rules(['array']),
+                Select::make('scoring_policy_id')
+                    ->hintIcon('heroicon-o-information-circle', 'Template menjadi konfigurasi bagi peserta tanpa override khusus. Boleh kosong hanya jika seluruh peserta memiliki konfigurasi sendiri. Kategori, bobot, minimum, anonimitas dan versi yang berlaku disalin ke snapshot saat periode dijadwalkan.')->label('Template Pembobotan Default (opsional)')->relationship('scoringPolicy', 'name')->searchable()->preload()->exists('scoring_policies', 'id')
+                    ->helperText('Pilih satu template untuk mayoritas peserta. Kosongkan hanya jika seluruh peserta diatur khusus. Bobot dan minimum penilai berasal dari template ini.'),
+            ]),
+            Section::make('Instrumen Khusus Jabatan dan Kategori')
+                ->description('Opsional jika versi instrumen sudah tercakup dalam template atau konfigurasi peserta.')
+                ->collapsible()->collapsed()->columnSpanFull()->schema([
+                    Repeater::make('rules')
+                        ->hintIcon('heroicon-o-information-circle', 'Maksimal 300 aturan unik berdasarkan pasangan jabatan dan kategori aktif. Digunakan ketika kategori pada konfigurasi peserta tidak menetapkan versi instrumen sendiri. Kategori berbobot positif wajib memiliki instrumen yang valid saat penjadwalan.')->label('Instrumen Default per Jabatan dan Kategori (opsional)')->helperText('Gunakan aturan ini jika versi instrumen belum dipilih pada template pembobotan atau konfigurasi peserta. Tidak perlu mengulang aturan yang sudah tercakup.')->defaultItems(0)->maxItems(300)->columns(3)->schema([
+                            Select::make('position_id')
+                                ->helperText('Jabatan peserta yang menerima instrumen.')
+                                ->hintIcon('heroicon-o-information-circle', 'Aturan berlaku bagi jabatan pegawai yang dinilai, bukan jabatan penilai. Pasangan jabatan dan kategori hanya boleh ditetapkan satu kali.')->label('Jabatan')->searchable()->required()
+                                ->options(fn (): array => Position::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
+                            Select::make('reviewer_category_id')
+                                ->helperText('Kategori penilai untuk jabatan tersebut.')
+                                ->hintIcon('heroicon-o-information-circle', 'Pilih kategori aktif yang digunakan dalam konfigurasi pembobotan. Kategori dan jabatan menentukan instrumen default; instrumen eksplisit pada konfigurasi peserta lebih diutamakan.')->label('Kategori Penilai')->searchable()->required()
+                                ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
+                            Select::make('instrument_version_id')
+                                ->helperText('Pilih versi kuesioner untuk pasangan ini.')
+                                ->hintIcon('heroicon-o-information-circle', 'Versi harus memiliki definisi valid dan tidak sedang memiliki draf penyuntingan saat dijadwalkan. Setelah digunakan dalam snapshot, versi dibekukan agar penilaian konsisten.')->label('Versi Instrumen')->searchable()->required()
+                                ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
+                                    ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
+                        ]),
+                ]),
             Section::make('Interpretasi Hasil (opsional)')->description('Tetapkan standar pelaporan sebelum periode dijadwalkan. Kosongkan predikat dan target jika organisasi belum menetapkannya.')
                 ->statePath('result_interpretation_policy')->collapsible()->collapsed()->columnSpanFull()->schema([
                     Repeater::make('bands')->label('Predikat berdasarkan skor agregat')->defaultItems(0)->maxItems(20)->reorderable(false)
@@ -129,21 +144,22 @@ class AssessmentPeriodResource extends Resource
                         ->visible(fn ($get): bool => $get('enabled') && $get('confirmation') !== 'none')
                         ->helperText('Kosong berarti tanpa tenggat. Setelah tenggat, hasil tetap dapat dibaca.'),
                 ]),
-            Repeater::make('rules')
-                ->hintIcon('heroicon-o-information-circle', 'Maksimal 300 aturan unik berdasarkan pasangan jabatan dan kategori aktif. Digunakan ketika kategori pada konfigurasi peserta tidak menetapkan versi instrumen sendiri. Kategori berbobot positif wajib memiliki instrumen yang valid saat penjadwalan.')->label('Instrumen Default per Jabatan dan Kategori (opsional)')->helperText('Gunakan aturan ini jika versi instrumen belum dipilih pada template pembobotan atau konfigurasi peserta. Tidak perlu mengulang aturan yang sudah tercakup.')->defaultItems(0)->maxItems(300)->columns(3)->schema([
-                    Select::make('position_id')
-                        ->helperText('Jabatan peserta yang menerima instrumen.')
-                        ->hintIcon('heroicon-o-information-circle', 'Aturan berlaku bagi jabatan pegawai yang dinilai, bukan jabatan penilai. Pasangan jabatan dan kategori hanya boleh ditetapkan satu kali.')->label('Jabatan')->searchable()->required()
-                        ->options(fn (): array => Position::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
-                    Select::make('reviewer_category_id')
-                        ->helperText('Kategori penilai untuk jabatan tersebut.')
-                        ->hintIcon('heroicon-o-information-circle', 'Pilih kategori aktif yang digunakan dalam konfigurasi pembobotan. Kategori dan jabatan menentukan instrumen default; instrumen eksplisit pada konfigurasi peserta lebih diutamakan.')->label('Kategori Penilai')->searchable()->required()
-                        ->options(fn (): array => ReviewerCategory::where('active', true)->orderBy('name')->pluck('name', 'id')->all()),
-                    Select::make('instrument_version_id')
-                        ->helperText('Pilih versi kuesioner untuk pasangan ini.')
-                        ->hintIcon('heroicon-o-information-circle', 'Versi harus memiliki definisi valid dan tidak sedang memiliki draf penyuntingan saat dijadwalkan. Setelah digunakan dalam snapshot, versi dibekukan agar penilaian konsisten.')->label('Versi Instrumen')->searchable()->required()
-                        ->options(fn (): array => InstrumentVersion::with('instrumentTemplate')->orderByDesc('id')->get()
-                            ->mapWithKeys(fn (InstrumentVersion $version): array => [$version->id => $version->instrumentTemplate->name.' v'.$version->version])->all()),
+            Section::make('Kebijakan dan Waktu Publikasi')
+                ->description(function (Get $get, ?AssessmentPeriod $record): string {
+                    $value = $get('publication_policy');
+                    $policy = $value instanceof PublicationApprovalPolicy ? $value : PublicationApprovalPolicy::tryFrom((string) $value);
+
+                    return 'Kebijakan publikasi: '.($policy ?? $record?->publication_policy ?? PublicationApprovalPolicy::MakerChecker)->label();
+                })
+                ->collapsible()->collapsed()->columnSpanFull()->schema([
+                    DateTimePicker::make('publish_not_before')
+                        ->helperText('Opsional, waktu paling awal untuk menyetujui publikasi.')
+                        ->hintIcon('heroicon-o-information-circle', 'Harus sama dengan atau setelah tenggat. Mengisi tanggal ini menunda persetujuan publikasi hingga waktu tersebut; hasil tetap harus diproses dan disetujui manual. Kosong bukan berarti publikasi otomatis.')->label('Publikasi Paling Awal')->timezone($timezone)->seconds(false)->afterOrEqual('ends_at'),
+                    Select::make('publication_policy')->label('Kebijakan Persetujuan Publikasi')
+                        ->options(collect(PublicationApprovalPolicy::cases())->mapWithKeys(fn (PublicationApprovalPolicy $policy): array => [$policy->value => $policy->label()])->all())
+                        ->default(PublicationApprovalPolicy::MakerChecker->value)->required()->live()
+                        ->disabled(fn (): bool => ! Auth::guard('web')->user()->hasPermission('system'))
+                        ->helperText('Maker-checker: pemeriksa harus berbeda dari pemroses dan pengaju terakhir. Persetujuan langsung: satu pengguna berwenang dapat memproses dan menerbitkan. Hanya Administrator Sistem dapat mengubah kebijakan pada draf.'),
                 ]),
         ]);
     }
