@@ -102,7 +102,12 @@ try {
     await open('/admin/map-reviewers?period=' + fixture.portalPeriod);
     await page.getByRole('heading', { name: 'Atur Penugasan Penilai', exact: true }).waitFor();
     await page.locator('label').filter({ hasText: 'Cara Menentukan Penilai' }).waitFor();
-    await page.getByRole('link', { name: 'Penugasan yang Sudah Dibuat', exact: true }).waitFor();
+    const manage = page.locator('#fi-main-content').getByRole('link', { name: 'Penugasan yang Sudah Dibuat', exact: true });
+    await manage.waitFor();
+    assert.equal(new URL(await manage.getAttribute('href'), base).searchParams.get('period'), String(fixture.portalPeriod));
+    await capture('ux03-mapping-320');
+    await manage.click();
+    await page.waitForURL(url => url.pathname === '/admin/manage-assignments');
     assert.deepEqual(errors, []);
     console.log('PASS UX-03 consistent labels without route changes');
 } catch (error) {
